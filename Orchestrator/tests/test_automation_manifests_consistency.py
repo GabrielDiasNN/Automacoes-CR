@@ -1,4 +1,4 @@
-"""Consistência estrutural dos automation.manifest.json reais das 6 automações.
+"""Consistência estrutural dos automation.manifest.json reais das 7 automações.
 
 Regressão do achado #16 (revisão de design): OBs Fluxo Sem Tingimento tinha
 uma chave `script_path` solta na raiz do manifesto, nunca lida pelo preflight
@@ -19,6 +19,7 @@ _AUTOMATION_DIRS = [
     "OBs Paradas Fase",
     "OBs Fluxo Sem Tingimento",
     "OBs Restricao Branco",
+    "OBs Vendas Programadas",
 ]
 
 

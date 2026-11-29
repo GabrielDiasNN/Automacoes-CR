@@ -1,14 +1,13 @@
 # {
-#   "version": "2.3.0",
+#   "version": "3.0.0",
 #   "contract": "exit-0=cards-e-manifesto-gerados, exit-2=nada-a-enviar, exit-1=erro",
-#   "description": "Le orb_result.json e gera card(s) PNG e cards_manifest.json"
+#   "description": "Le orb_result.json e gera card(s) PNG 2x e cards_manifest.json"
 # }
 """Camada de apresentacao do ORB-07.
 
 Le orb_result.json (ja validado pelo extrator), pagina as OBs em cards visuais
-em PNG (`card.png` quando 1 pagina ou `card_01.png`..`card_NN.png` em lote)
+em PNG 2x (`card.png` quando 1 pagina ou `card_01.png`..`card_NN.png` em lote)
 com legenda pesquisavel no WhatsApp e grava `cards_manifest.json`.
-O envio em si e do run.ps1 via lib/Send-WhatsApp.ps1.
 """
 
 import os
@@ -22,6 +21,7 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 )
 
+import card_render as cr
 from automation_log import ensure_utf8_streams, make_logger
 from card_pagination import (
     DEFAULT_MAX_MESSAGE_CHARS,
@@ -31,38 +31,19 @@ from card_pagination import (
     write_atomic_text,
 )
 from card_render import (
-    CARD_W,
-    COL_GAP,
-    DIVIDER_COLOR,
-    DOT_GAP,
-    DOT_RADIUS,
-    FOOTER_BG,
     FOOTER_H,
     HEADER_H,
-    HEADER_TEXT,
     MAX_CARD_ROWS,
     OB_ROW_H,
     PAD,
+    SCALE,
+    SOLID_CYAN,
+    SUBBAR_H,
     SUMMARY_ROW_H,
-    TEXT_DIM,
-    TEXT_MAIN,
+    CardBox,
+    CardHeaderSpec,
     FontType,
     FormatMainConfig,
-    center_text_y,
-    coerce_nonneg_int,
-    draw_summary_banner,
-    fit_prefixed_detail,
-    fmt_entrega,
-    load_card_fonts,
-    load_font,
-    load_validated_payload,
-    resolve_manifest_path,
-    run_format_main,
-    sanitize_text,
-    save_card_image_atomic,
-    text_width,
-    truncate_message,
-    truncate_text,
 )
 
 __all__ = [
@@ -85,33 +66,31 @@ CARDS_MANIFEST_FILE = os.path.join(SCRIPT_DIR, "cards_manifest.json")
 
 log = make_logger("ORB-FORMAT")
 
-# ── Layout e paleta do card visual ────────────────────────────────────────────
-HEADER_COLOR = (56, 189, 248)
-ACCENT_COMPLETE = (34, 197, 94)
-ACCENT_PARTIAL = (245, 158, 11)
+CARD_W = 820
+COL_GAP = cr.COL_GAP
 MAX_MESSAGE_CHARS = DEFAULT_MAX_MESSAGE_CHARS
 
 # Reexportacoes de retrocompatibilidade para callers e testes unitarios
-_load_font = load_font
-_sanitize_text = sanitize_text
-_coerce_nonneg_int = coerce_nonneg_int
-_fmt_entrega = fmt_entrega
-_text_width = text_width
-_center_text_y = center_text_y
-_truncate_text = truncate_text
-_fit_prefixed_detail = fit_prefixed_detail
-_draw_summary_banner = draw_summary_banner
-_load_card_fonts = load_card_fonts
+_load_font = cr.load_font
+_sanitize_text = cr.sanitize_text
+_coerce_nonneg_int = cr.coerce_nonneg_int
+_fmt_entrega = cr.fmt_entrega
+_text_width = cr.text_width
+_center_text_y = cr.center_text_y
+_truncate_text = cr.truncate_text
+_fit_prefixed_detail = cr.fit_prefixed_detail
+_draw_summary_banner = cr.draw_summary_banner
+_load_card_fonts = cr.load_card_fonts
 _write_atomic_text = write_atomic_text
-_load_validated_payload = load_validated_payload
+_load_validated_payload = cr.load_validated_payload
 
 
 def _truncate_message(titulo: str, linhas: list[str]) -> str:
-    return truncate_message(titulo, linhas, max_chars=MAX_MESSAGE_CHARS)
+    return cr.truncate_message(titulo, linhas, max_chars=MAX_MESSAGE_CHARS)
 
 
 def _resolve_manifest_path() -> str:
-    return resolve_manifest_path(CARD_FILE, CARDS_MANIFEST_FILE)
+    return cr.resolve_manifest_path(CARD_FILE, CARDS_MANIFEST_FILE)
 
 
 def _fmt_reduzido(row: dict[str, Any]) -> str:
@@ -244,187 +223,178 @@ def build_message(
     return _truncate_message(titulo, linhas)
 
 
-def _draw_header(
-    draw: ImageDraw.ImageDraw,
-    rows: list[dict[str, Any]],
-    fonts: dict[str, FontType],
-    *,
-    page_info: tuple[int, int] | None = None,
-    total_batch_obs: int | None = None,
-) -> None:
-    draw.rectangle([(0, 0), (CARD_W, HEADER_H)], fill=HEADER_COLOR)
-
-    total_obs = len(rows)
-    parciais = len([row for row in rows if _is_parcial(row)])
-    completas = total_obs - parciais
-    ob_label = "OB" if total_obs == 1 else "OBs"
-    if page_info is not None:
-        total_geral = total_batch_obs if total_batch_obs is not None else total_obs
-        resumo_raw = (
-            f"Pág. {page_info[0]}/{page_info[1]} · {total_obs} de {total_geral} OBs"
-        )
-    elif parciais:
-        resumo_raw = (
-            f"{total_obs} {ob_label} "
-            f"({completas} completa{'s' if completas != 1 else ''}, "
-            f"{parciais} parcia{'is' if parciais != 1 else 'l'})"
-        )
-    else:
-        resumo_raw = f"{total_obs} {ob_label} completa{'s' if total_obs != 1 else ''}"
-
-    max_resumo_w = (CARD_W - 2 * PAD) // 2
-    resumo = _truncate_text(draw, resumo_raw, fonts["header_sub"], max_resumo_w)
-    resumo_x = CARD_W - PAD - _text_width(draw, resumo, fonts["header_sub"])
-    draw.text(
-        (resumo_x, _center_text_y(draw, resumo, fonts["header_sub"], 0, HEADER_H)),
-        resumo,
-        font=fonts["header_sub"],
-        fill=HEADER_TEXT,
-    )
-
-    titulo = _truncate_text(
-        draw,
-        "DEPÓSITO 95 — OBs RESTRIÇÃO BRANCO",
-        fonts["header"],
-        resumo_x - PAD - COL_GAP,
-    )
-    if titulo:
-        draw.text(
-            (PAD, _center_text_y(draw, titulo, fonts["header"], 0, HEADER_H)),
-            titulo,
-            font=fonts["header"],
-            fill=HEADER_TEXT,
-        )
-
-
-def _draw_ob_linha_principal(
-    draw: ImageDraw.ImageDraw,
-    row: dict[str, Any],
-    line_y0: int,
-    status_color: tuple[int, int, int],
-    fonts: dict[str, FontType],
-) -> None:
-    text_x0 = PAD + DOT_RADIUS * 2 + DOT_GAP
-    max_acao_w = CARD_W - PAD - text_x0 - COL_GAP - 80
-    acao = _truncate_text(draw, _fmt_acao_pecas(row), fonts["acao"], max_acao_w)
-    acao_x = CARD_W - PAD - _text_width(draw, acao, fonts["acao"])
-    if acao:
-        draw.text(
-            (acao_x, _center_text_y(draw, acao, fonts["acao"], line_y0, 24)),
-            acao,
-            font=fonts["acao"],
-            fill=status_color,
-        )
-
-    part_id_raw = (
-        f"OB {_fmt_numero_ob(row)}  ·  Art. {_fmt_codigo(row.get('CODIGO_ARTIGO_CRU'), 3)}"
-        f"  ·  Red. {_fmt_reduzido(row)}"
-    )
-    max_part_w = acao_x - text_x0 - COL_GAP
-    part_id = _truncate_text(draw, part_id_raw, fonts["ob"], max_part_w)
-    if not part_id:
-        return
-    draw.text(
-        (text_x0, _center_text_y(draw, part_id, fonts["ob"], line_y0, 24)),
-        part_id,
-        font=fonts["ob"],
-        fill=TEXT_MAIN,
-    )
-
-    id_end_x = text_x0 + _text_width(draw, part_id, fonts["ob"])
-    _, restricoes = _fmt_restricoes(row)
-    restr_fitted = _fit_prefixed_detail(
-        draw,
-        "  ·  Restr. ",
-        restricoes,
-        fonts["detalhe"],
-        acao_x - id_end_x - COL_GAP,
-    )
-    if restr_fitted:
-        draw.text(
-            (
-                id_end_x,
-                _center_text_y(draw, restr_fitted, fonts["detalhe"], line_y0, 24),
-            ),
-            restr_fitted,
-            font=fonts["detalhe"],
-            fill=TEXT_DIM,
-        )
-
-
-def _draw_ob_row(
-    draw: ImageDraw.ImageDraw,
-    row: dict[str, Any],
-    index: int,
-    fonts: dict[str, FontType],
-) -> None:
-    y0 = HEADER_H + index * OB_ROW_H
-    if index > 0:
-        draw.line([(PAD, y0), (CARD_W - PAD, y0)], fill=DIVIDER_COLOR, width=1)
-
-    status_color = ACCENT_PARTIAL if _is_parcial(row) else ACCENT_COMPLETE
-    dot_cy = y0 + OB_ROW_H // 2
-    draw.ellipse(
-        [(PAD, dot_cy - DOT_RADIUS), (PAD + DOT_RADIUS * 2, dot_cy + DOT_RADIUS)],
-        fill=status_color,
-    )
-
-    _draw_ob_linha_principal(draw, row, y0 + 4, status_color, fonts)
-
-    text_x0 = PAD + DOT_RADIUS * 2 + DOT_GAP
-    filial = _sanitize_text(row.get("NOME_CLIENTE"))
-    sub_text = _truncate_text(
-        draw,
-        f"{filial}  ·  Entrega: {_fmt_entrega(row.get('DT_ENTREGA'))}",
-        fonts["secundaria"],
-        CARD_W - PAD - text_x0,
-    )
-    if sub_text:
-        draw.text(
-            (
-                text_x0,
-                _center_text_y(draw, sub_text, fonts["secundaria"], y0 + 28, 22),
-            ),
-            sub_text,
-            font=fonts["secundaria"],
-            fill=TEXT_DIM,
-        )
-
-
-def _draw_footer(
-    draw: ImageDraw.ImageDraw,
-    rows: list[dict[str, Any]],
-    font: FontType,
-    footer_y: int,
-    *,
-    page_info: tuple[int, int] | None = None,
-) -> None:
-    draw.rectangle([(0, footer_y), (CARD_W, footer_y + FOOTER_H)], fill=FOOTER_BG)
-
+def _totais_pecas(rows: list[dict[str, Any]]) -> tuple[int, int]:
     total_restr = 0
     total_sem_restr = 0
     for row in rows:
         _, alocadas, faltantes = _pecas_alocadas_e_faltantes(row)
         total_restr += alocadas
         total_sem_restr += faltantes
+    return total_restr, total_sem_restr
 
-    n_obs = len(rows)
-    ob_label = "OB" if n_obs == 1 else "OBs"
-    partes = [f"{n_obs} {ob_label}", f"{total_restr} pçs c/ restrição"]
+
+def _build_header_spec(
+    rows: list[dict[str, Any]],
+    page_info: tuple[int, int] | None,
+    total_batch_obs: int | None,
+) -> CardHeaderSpec:
+    total_obs = len(rows)
+    parciais = len([row for row in rows if _is_parcial(row)])
+    completas = total_obs - parciais
+    if parciais:
+        subtitle = (
+            f"Peças restritas disponíveis · {completas} completa{'s' if completas != 1 else ''}, "
+            f"{parciais} parcia{'is' if parciais != 1 else 'l'}"
+        )
+    else:
+        subtitle = "Peças restritas disponíveis · todas completas"
+
     if page_info is not None:
-        partes.insert(0, f"Pág. {page_info[0]}/{page_info[1]}")
+        total_geral = total_batch_obs if total_batch_obs is not None else total_obs
+        right_text = (
+            f"Pág. {page_info[0]}/{page_info[1]} · {total_obs} de {total_geral} OBs"
+        )
+    else:
+        right_text = f"{total_obs} {'OB' if total_obs == 1 else 'OBs'}"
+
+    total_restr, total_sem_restr = _totais_pecas(rows)
+    right_sub = f"{total_restr} pçs restr."
+    if total_sem_restr > 0:
+        right_sub += f" + {total_sem_restr} s/ restr."
+
+    return CardHeaderSpec(
+        title="Depósito 95 · OBs Restrição Branco",
+        subtitle=subtitle,
+        right_text=right_text,
+        accent=SOLID_CYAN,
+        right_sub=right_sub,
+    )
+
+
+def _draw_ob_line1(
+    draw: ImageDraw.ImageDraw,
+    row: dict[str, Any],
+    y_and_bound: tuple[int, int, int],
+    fonts: dict[str, FontType],
+) -> None:
+    line1_y, left_x, max_left_w = y_and_bound
+    ob_txt = _truncate_text(draw, f"OB {_fmt_numero_ob(row)}", fonts["ob"], max_left_w)
+    if ob_txt:
+        draw.text((left_x, line1_y), ob_txt, font=fonts["ob"], fill=cr.TEXT_MAIN)
+        ob_w = _text_width(draw, ob_txt, fonts["ob"])
+        art_red = f"Art. {_fmt_codigo(row.get('CODIGO_ARTIGO_CRU'), 3)} · Red. {_fmt_reduzido(row)}"
+        cod_fit = _fit_prefixed_detail(
+            draw, "  ·  ", art_red, fonts["secundaria_mono"], max_left_w - ob_w
+        )
+        if cod_fit:
+            draw.text(
+                (left_x + ob_w, line1_y + cr.scale_px(2)),
+                cod_fit,
+                font=fonts["secundaria_mono"],
+                fill=cr.TEXT_SECONDARY,
+            )
+
+
+def _draw_ob_row_bg(
+    draw: ImageDraw.ImageDraw,
+    index: int,
+    y0: int,
+    h_px: int,
+    status_color: tuple[int, int, int],
+) -> None:
+    draw.rectangle(
+        [(0, y0), (cr.scale_px(CARD_W), y0 + h_px)],
+        fill=cr.BG_CANVAS if index % 2 == 0 else cr.BG_SURFACE,
+    )
+    draw.rectangle(
+        [(0, y0), (cr.scale_px(cr.ROW_ACCENT_W), y0 + h_px)], fill=status_color
+    )
+    draw.line(
+        [(0, y0 + h_px - SCALE), (cr.scale_px(CARD_W), y0 + h_px - SCALE)],
+        fill=cr.BORDER_SUBTLE,
+        width=SCALE,
+    )
+
+
+def _draw_ob_cliente_restr(
+    draw: ImageDraw.ImageDraw,
+    row: dict[str, Any],
+    line2_bounds: tuple[int, int, int],
+    fonts: dict[str, FontType],
+) -> None:
+    line2_y, left_x, max_left_w = line2_bounds
+    cli_txt = f"{_sanitize_text(row.get('NOME_CLIENTE'))} · Entr. {_fmt_entrega(row.get('DT_ENTREGA'))}"
+    cli_fit = _truncate_text(draw, cli_txt, fonts["secundaria"], max_left_w)
+    if cli_fit:
+        draw.text(
+            (left_x, line2_y), cli_fit, font=fonts["secundaria"], fill=cr.TEXT_DIM
+        )
+        cli_w = _text_width(draw, cli_fit, fonts["secundaria"])
+        _, restricoes = _fmt_restricoes(row)
+        restr_fitted = _fit_prefixed_detail(
+            draw, "  ·  Restr. ", restricoes, fonts["secundaria"], max_left_w - cli_w
+        )
+        if restr_fitted:
+            draw.text(
+                (left_x + cli_w, line2_y),
+                restr_fitted,
+                font=fonts["secundaria"],
+                fill=cr.TEXT_SECONDARY,
+            )
+
+
+def _draw_ob_row(
+    draw: ImageDraw.ImageDraw,
+    row: dict[str, Any],
+    row_ctx: tuple[int, int, int],
+    fonts: dict[str, FontType],
+) -> None:
+    y0, h_px = cr.scale_px(row_ctx[1]), cr.scale_px(row_ctx[2])
+    status_color = cr.SIGNAL_AMBER if _is_parcial(row) else cr.SIGNAL_GREEN
+    _draw_ob_row_bg(draw, row_ctx[0], y0, h_px, status_color)
+
+    line1_y = y0 + max(cr.scale_px(6), (h_px - cr.scale_px(38)) // 2)
+    left_x, right_edge = cr.scale_px(PAD), cr.scale_px(CARD_W - PAD)
+    acao_fit = _truncate_text(
+        draw, _fmt_acao_pecas(row), fonts["acao"], cr.scale_px(292)
+    )
+    acao_x = right_edge - (
+        _text_width(draw, acao_fit, fonts["acao"]) if acao_fit else 0
+    )
+    if acao_fit:
+        draw.text(
+            (acao_x, line1_y + cr.scale_px(1)),
+            acao_fit,
+            font=fonts["acao"],
+            fill=status_color,
+        )
+
+    max_left_w = max(
+        0, (acao_x - cr.scale_px(COL_GAP) if acao_fit else right_edge) - left_x
+    )
+    _draw_ob_line1(draw, row, (line1_y, left_x, max_left_w), fonts)
+    _draw_ob_cliente_restr(
+        draw, row, (line1_y + cr.scale_px(21), left_x, max_left_w), fonts
+    )
+
+
+def _build_footer_texts(
+    rows: list[dict[str, Any]],
+    page_info: tuple[int, int] | None,
+) -> tuple[str, str]:
+    total_restr, total_sem_restr = _totais_pecas(rows)
+    n_obs = len(rows)
+    partes = [
+        "ORB-07",
+        f"{n_obs} {'OB' if n_obs == 1 else 'OBs'}",
+        f"{total_restr} pçs c/ restrição",
+    ]
     if total_sem_restr > 0:
         partes.append(f"{total_sem_restr} pçs s/ restrição")
-    partes.append(datetime.now().strftime("%d/%m/%Y às %H:%M"))
-
-    text = _truncate_text(draw, "  ·  ".join(partes), font, CARD_W - 2 * PAD)
-    if text:
-        draw.text(
-            (PAD, _center_text_y(draw, text, font, footer_y, FOOTER_H)),
-            text,
-            font=font,
-            fill=TEXT_DIM,
-        )
+    agora = datetime.now().strftime("%d/%m/%Y %H:%M")
+    return " · ".join(partes), (
+        f"Pág. {page_info[0]}/{page_info[1]} · {agora}" if page_info else agora
+    )
 
 
 def build_card_image(
@@ -434,40 +404,75 @@ def build_card_image(
     page_info: tuple[int, int] | None = None,
     total_batch_obs: int | None = None,
 ) -> None:
-    """Gera o card PNG consolidado das OBs notificadas no ciclo de forma atômica."""
+    """Gera o card PNG 2x consolidado das OBs notificadas no ciclo de forma atômica."""
     rows: list[dict[str, Any]] = payload.get("rows", [])
     visible_rows = rows[:MAX_CARD_ROWS]
     omitted = len(rows) - len(visible_rows)
-    footer_y = (
-        HEADER_H + OB_ROW_H * len(visible_rows) + (SUMMARY_ROW_H if omitted > 0 else 0)
+    row_h, total_h = cr.whatsapp_safe_layout(
+        CARD_W,
+        HEADER_H + SUBBAR_H + (SUMMARY_ROW_H if omitted > 0 else 0) + FOOTER_H,
+        len(visible_rows),
+        OB_ROW_H,
     )
     fonts = _load_card_fonts()
+    header_spec = _build_header_spec(rows, page_info, total_batch_obs)
+    footer = _build_footer_texts(rows, page_info)
 
     def _draw(draw: ImageDraw.ImageDraw) -> None:
-        _draw_header(
+        cr.draw_instrument_header(
+            draw, header_spec, fonts, CardBox(width=CARD_W, height=HEADER_H, pad=PAD)
+        )
+        cr.draw_subbar(
             draw,
-            rows,
-            fonts,
-            page_info=page_info,
-            total_batch_obs=total_batch_obs,
+            header_spec.subtitle,
+            fonts["detalhe"],
+            CardBox(width=CARD_W, height=SUBBAR_H, pad=PAD, y0=HEADER_H),
+            right_text=header_spec.right_sub,
         )
         for index, row in enumerate(visible_rows):
-            _draw_ob_row(draw, row, index, fonts)
+            _draw_ob_row(
+                draw, row, (index, HEADER_H + SUBBAR_H + index * row_h, row_h), fonts
+            )
         if omitted > 0:
             _draw_summary_banner(
                 draw,
-                HEADER_H + OB_ROW_H * len(visible_rows),
                 omitted,
                 fonts["detalhe"],
+                CardBox(
+                    width=CARD_W,
+                    pad=PAD,
+                    y0=HEADER_H + SUBBAR_H + row_h * len(visible_rows),
+                ),
             )
-        _draw_footer(draw, rows, fonts["footer"], footer_y, page_info=page_info)
+        cr.draw_instrument_footer(
+            draw,
+            footer[0],
+            footer[1],
+            fonts["footer"],
+            CardBox(width=CARD_W, height=FOOTER_H, pad=PAD, y0=total_h - FOOTER_H),
+        )
 
-    save_card_image_atomic(out_path, footer_y + FOOTER_H, _draw)
+    cr.save_card_image_atomic(out_path, total_h, _draw, width=CARD_W, scale=SCALE)
+
+
+def _render_caption_orb(
+    payload: dict[str, Any],
+    page_info: tuple[int, int] | None,
+    total_batch_obs: int | None,
+) -> str:
+    msg = build_message(
+        payload, page_info=page_info, total_batch_obs=total_batch_obs, truncate=False
+    )
+    if len(payload.get("rows", [])) <= 1 and len(msg) > MAX_MESSAGE_CHARS:
+        return build_message(
+            payload, page_info=page_info, total_batch_obs=total_batch_obs, truncate=True
+        )
+    return msg
 
 
 def main() -> None:
     """Lê o resultado validado e grava o(s) card(s) PNG, legenda e manifesto."""
-    run_format_main(
+    cr.run_format_main(
         FormatMainConfig(
             result_file=RESULT_FILE,
             targets=ArtifactTargets(
@@ -479,9 +484,7 @@ def main() -> None:
                 per_page=MAX_OBS_PER_PAGE,
                 max_chars=MAX_MESSAGE_CHARS,
             ),
-            render_caption=lambda p, pi, tot: build_message(
-                p, page_info=pi, total_batch_obs=tot, truncate=False
-            ),
+            render_caption=_render_caption_orb,
             render_image=lambda p, out_png, pi, tot: build_card_image(
                 p, out_png, page_info=pi, total_batch_obs=tot
             ),

@@ -148,6 +148,8 @@ class Caminhos:  # pylint: disable=too-many-instance-attributes
     entrega: Path
     obs_state: Path
     obs_state_tmp: Path
+    obs_seen_state: Path
+    obs_seen_state_tmp: Path
     resultado: Path
     batch_input: Path
     batch_result: Path
@@ -165,6 +167,8 @@ class Caminhos:  # pylint: disable=too-many-instance-attributes
             entrega=pasta / "delivery_state.json",
             obs_state=pasta / "obs_state.json",
             obs_state_tmp=pasta / "obs_state.json.tmp",
+            obs_seen_state=pasta / "obs_seen_state.json",
+            obs_seen_state_tmp=pasta / "obs_seen_state.json.tmp",
             resultado=pasta / "obs_result.json",
             batch_input=pasta / "batch_input.json",
             batch_result=pasta / "batch_result.json",
@@ -558,9 +562,9 @@ def _contar_sucessos(estado: dict[str, Any]) -> int:
     )
 
 
-def _entrega_completa(estado: dict[str, Any], total: int) -> bool:
-    """allAlreadySent: o numero de fases com sucesso no state e igual ao de cards."""
-    return total > 0 and _contar_sucessos(estado) == total
+def _entrega_completa(fases: Sequence[_Fase], estado: dict[str, Any]) -> bool:
+    """Todas as fases do lote atual ja possuem entrega confirmada no delivery_state."""
+    return len(fases) > 0 and not _pendentes(fases, estado)
 
 
 def _pendentes(fases: Sequence[_Fase], estado: dict[str, Any]) -> list[_Fase]:
@@ -575,18 +579,23 @@ def _pendentes(fases: Sequence[_Fase], estado: dict[str, Any]) -> list[_Fase]:
 
 
 def _promover_estado_tmp(sessao: _Sessao) -> None:
-    """Move-Item do obs_state.json.tmp para obs_state.json; em dry-run so loga."""
-    tmp = sessao.caminhos.obs_state_tmp
-    if not tmp.exists():
+    """Move-Item do obs_state.json.tmp e obs_seen_state.json.tmp; em dry-run so loga."""
+    pares = (
+        (sessao.caminhos.obs_state_tmp, sessao.caminhos.obs_state),
+        (sessao.caminhos.obs_seen_state_tmp, sessao.caminhos.obs_seen_state),
+    )
+    if not any(tmp.exists() for tmp, _ in pares):
         return
     if sessao.dry_run:
         hr.log(
             sessao.ctx,
-            "[DRY-RUN] Commit de estado nao executado: o .tmp seria promovido a obs_state.json.",
+            "[DRY-RUN] Commit de estado nao executado: os arquivos .tmp seriam promovidos.",
             step="commit",
         )
         return
-    os.replace(tmp, sessao.caminhos.obs_state)
+    for tmp, destino in pares:
+        if tmp.exists():
+            os.replace(tmp, destino)
 
 
 def _sair_ja_entregue(sessao: _Sessao, total: int) -> NoReturn:
@@ -681,6 +690,7 @@ def _enviar_lote(
     """Envio BATCH pelo Send-WhatsApp.ps1; 22 sai direto, demais codigos leem e limpam o lote."""
     ctx = sessao.ctx
     caminhos = sessao.caminhos
+    hr.remove_quietly(caminhos.batch_result)
     codigo = hw.send_whatsapp(
         ctx,
         script=caminhos.raiz / "lib" / "Send-WhatsApp.ps1",
@@ -693,8 +703,8 @@ def _enviar_lote(
         step="dispatch",
     )
     hr.log(ctx, f"Motor WhatsApp Batch ExitCode={codigo}", step="dispatch")
-    hr.complete_step(ctx, ok=codigo in (0, EXIT_ADIADO))
     if codigo == EXIT_ADIADO:
+        hr.complete_step(ctx, ok=True)
         hr.remove_quietly(caminhos.batch_result)
         hr.remove_quietly(caminhos.batch_input)
         _sair(EXIT_ADIADO, MENSAGEM_ADIADO)
@@ -743,15 +753,21 @@ def _aplicar_resultados(
     return falhas
 
 
-def _persistir(sessao: _Sessao, estado: dict[str, Any]) -> None:
-    """Etapa commit: grava delivery_state.json e promove o .tmp so com todas as fases entregues."""
+def _persistir(
+    sessao: _Sessao,
+    fases: Sequence[_Fase],
+    estado: dict[str, Any],
+    *,
+    envio_ok: bool,
+) -> None:
+    """Etapa commit: grava delivery_state.json e promove os .tmp so com todo o lote entregue."""
     ctx = sessao.ctx
     hr.start_step(ctx, "commit", mensagem="Persistindo delivery_state e state Oracle")
     hr.write_json_atomic(
         sessao.caminhos.entrega,
         {"last_sent_hash": estado["last_sent_hash"], "phases": estado["phases"]},
     )
-    todas = all(_verdadeiro_ps(_campo(fase, "success")) for fase in estado["phases"])
+    todas = envio_ok and len(fases) > 0 and not _pendentes(fases, estado)
     if todas:
         _promover_estado_tmp(sessao)
     hr.complete_step(ctx, ok=todas)
@@ -771,16 +787,16 @@ def _despachar(
         "dispatch",
         mensagem=f"Enviando {len(pendentes)} fases em lote (sessao unica)",
     )
-    lote = _montar_lote(pendentes)
-    if not sessao.dry_run:
-        hw.write_whatsapp_batch_input(lote, caminhos.pasta, caminhos.batch_input)
     chat_id, client_id = _destino_whatsapp(sessao)
+    lote = _montar_lote(pendentes)
     if sessao.dry_run:
         return _simular_envio(sessao, pendentes, chat_id, client_id)
+    hw.write_whatsapp_batch_input(lote, caminhos.pasta, caminhos.batch_input)
     codigo_envio, resultados = _enviar_lote(sessao, chat_id, client_id)
     if codigo_envio == EXIT_REAUTENTICACAO:
         if any(_verdadeiro_ps(_campo(item, "success")) for item in resultados):
-            _aplicar_resultados(ctx, pendentes, resultados, estado)
+            falhas_reaut = _aplicar_resultados(ctx, pendentes, resultados, estado)
+            hr.complete_step(ctx, ok=False)
             hr.start_step(
                 ctx,
                 "commit",
@@ -794,25 +810,57 @@ def _despachar(
                 },
             )
             hr.complete_step(ctx, ok=False)
-        _sair(EXIT_REAUTENTICACAO, "WhatsApp requer reautenticacao.")
+        else:
+            falhas_reaut = len(pendentes)
+            hr.complete_step(ctx, ok=False)
+        _sair(
+            EXIT_REAUTENTICACAO,
+            "WhatsApp requer reautenticacao.",
+            {
+                "phases_total": len(fases),
+                "phases_attempted": len(pendentes),
+                "phases_sent": sum(
+                    1 for f in fases if f not in _pendentes(fases, estado)
+                ),
+                "phases_failed": falhas_reaut,
+            },
+        )
     falhas = _aplicar_resultados(ctx, pendentes, resultados, estado)
-    _persistir(sessao, estado)
+    envio_ok = codigo_envio == 0 and falhas == 0
+    if codigo_envio != 0 and falhas == 0:
+        hr.log(
+            ctx,
+            f"Send-WhatsApp encerrou com codigo={codigo_envio} apesar de batch_result sem falhas; estado Oracle nao promovido.",
+            "WARNING",
+            step="dispatch",
+        )
+    hr.complete_step(ctx, ok=envio_ok)
+    _persistir(sessao, fases, estado, envio_ok=envio_ok)
     contagens = {
         "phases_total": len(fases),
         "phases_attempted": len(pendentes),
-        "phases_sent": _contar_sucessos(estado),
+        "phases_sent": sum(1 for f in fases if f not in _pendentes(fases, estado)),
         "phases_failed": falhas,
     }
-    if falhas > 0:
+    if not envio_ok:
         return _encerrar(sessao, EXIT_FALHA_CRITICA, MENSAGEM_FALHA_ENVIO, contagens)
     return _encerrar(sessao, 0, MENSAGEM_SUCESSO, contagens)
+
+
+def _limpar_artefatos_iniciais(caminhos: Caminhos) -> None:
+    for artefato in (
+        caminhos.resultado,
+        caminhos.batch_input,
+        caminhos.batch_result,
+    ):
+        hr.remove_quietly(artefato)
 
 
 def _fluxo(sessao: _Sessao) -> int:
     """Etapas extract, transform, dispatch e commit, executadas dentro do lock OBP-04."""
     ctx = sessao.ctx
     hr.rotate_log(ctx.log_path, RETENCAO_LOG_DIAS)
-    hr.remove_quietly(sessao.caminhos.resultado)
+    _limpar_artefatos_iniciais(sessao.caminhos)
     _limpar_chrome_zumbis(sessao)
     extracao = _extrair(sessao)
     if extracao.idempotent:
@@ -827,7 +875,7 @@ def _fluxo(sessao: _Sessao) -> int:
     fases = _gerar_cards(sessao)
     estado = _ler_estado_entrega(ctx, sessao.caminhos.entrega)
     _aplicar_hash_atual(ctx, sessao.caminhos, estado)
-    if _entrega_completa(estado, len(fases)):
+    if _entrega_completa(fases, estado):
         _sair_ja_entregue(sessao, len(fases))
     pendentes = _pendentes(fases, estado)
     if not pendentes:
@@ -866,13 +914,17 @@ def _arquivo_de_contagens(
 
 
 def _limpar_estado_tmp(sessao: _Sessao) -> None:
-    """Finally do run.ps1: remove o obs_state.json.tmp nao promovido (envio nao confirmado)."""
-    tmp = sessao.caminhos.obs_state_tmp
-    if not tmp.exists():
-        return
-    hr.remove_quietly(tmp)
-    if not sessao.encerrado:
-        hr.log(sessao.ctx, f"Limpeza finally: {tmp} removido.", "DEBUG", step="cleanup")
+    """Finally do run.ps1: remove arquivos .tmp nao promovidos (envio nao confirmado)."""
+    for tmp in (sessao.caminhos.obs_state_tmp, sessao.caminhos.obs_seen_state_tmp):
+        if tmp.exists():
+            hr.remove_quietly(tmp)
+            if not sessao.encerrado:
+                hr.log(
+                    sessao.ctx,
+                    f"Limpeza finally: {tmp} removido.",
+                    "DEBUG",
+                    step="cleanup",
+                )
 
 
 def _rodar_fluxo(sessao: _Sessao) -> int:

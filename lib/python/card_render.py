@@ -1,16 +1,17 @@
 # {
-#   "version": "1.0.0",
-#   "description": "Utilitarios compartilhados de renderizacao Pillow, sanitizacao e orquestracao de cards"
+#   "version": "2.0.0",
+#   "description": "Fundacao compartilhada Sala de Instrumentacao 2x para renderizacao Pillow e I/O de cards"
 # }
-"""Utilitarios compartilhados de renderizacao Pillow e I/O para cards PNG e legendas."""
+"""Fundacao compartilhada de renderizacao Pillow 2x e I/O para cards PNG e legendas."""
 
 from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -23,6 +24,9 @@ from card_pagination import (
 )
 from PIL import Image, ImageDraw, ImageFont
 
+RGB = tuple[int, int, int]
+TintStyle = tuple[RGB, RGB, RGB]
+
 PayloadCaptionFn = Callable[
     [dict[str, Any], tuple[int, int] | None, int | None],
     str,
@@ -32,25 +36,108 @@ PayloadImageFn = Callable[
     None,
 ]
 
-BG_COLOR = (30, 30, 46)
-HEADER_TEXT = (15, 23, 42)
-TEXT_MAIN = (236, 234, 228)
-TEXT_DIM = (160, 160, 180)
-DIVIDER_COLOR = (60, 60, 80)
-FOOTER_BG = (20, 20, 36)
+# ── Paleta Sala de Instrumentação (espelho 1:1 de Dashboard/src/styles/tokens.css) ──
+BG_CANVAS: RGB = (15, 19, 24)
+BG_SURFACE: RGB = (21, 26, 33)
+BG_SURFACE_UP: RGB = (27, 34, 43)
+BG_FOOTER: RGB = (11, 14, 18)
+BORDER_SUBTLE: RGB = (41, 51, 62)
+BORDER_STRONG: RGB = (58, 71, 87)
+TRACK_BG: RGB = (41, 51, 62)
 
-CARD_W = 860
-PAD = 28
-HEADER_H = 72
-OB_ROW_H = 54
-SUMMARY_ROW_H = 40
-FOOTER_H = 50
+TEXT_MAIN: RGB = (232, 237, 242)
+TEXT_WHITE: RGB = (255, 255, 255)
+TEXT_SECONDARY: RGB = (164, 176, 190)
+TEXT_DIM: RGB = (124, 138, 156)
+HEADER_TEXT: RGB = (15, 19, 24)
+
+# Sinais semanticos e cabecalhos solidos
+SIGNAL_CYAN: RGB = (56, 197, 201)
+SIGNAL_AMBER: RGB = (232, 163, 23)
+SIGNAL_ORANGE: RGB = (249, 115, 22)
+SIGNAL_GREEN: RGB = (63, 185, 80)
+SIGNAL_RED: RGB = (240, 82, 77)
+SIGNAL_RED_BRIGHT: RGB = (252, 165, 165)
+SIGNAL_YELLOW_LIGHT: RGB = (253, 224, 130)
+SIGNAL_BLUE: RGB = (76, 141, 246)
+SIGNAL_BLUE_LIGHT: RGB = (165, 204, 255)
+SIGNAL_GREY: RGB = (124, 138, 156)
+
+SOLID_AMBER: RGB = (245, 158, 11)
+SOLID_GREEN: RGB = (34, 197, 94)
+SOLID_CYAN: RGB = (56, 189, 248)
+HEADER_PILL_BG: RGB = (17, 20, 26)
+CYAN_KANBAN: RGB = (120, 196, 212)
+ROW_URGENT_BG: RGB = (54, 24, 28)
+ROW_URGENT_BORDER: RGB = (130, 46, 52)
+
+# Tintados semanticos: (bg, border, text)
+TINT_RED: TintStyle = ((44, 18, 22), (165, 44, 44), (252, 165, 165))
+TINT_AMBER: TintStyle = ((42, 31, 14), (180, 122, 18), (253, 224, 130))
+TINT_ORANGE: TintStyle = ((48, 26, 14), (204, 92, 20), (254, 215, 170))
+TINT_GREEN: TintStyle = ((16, 40, 26), (44, 140, 68), (134, 239, 172))
+TINT_BLUE: TintStyle = ((18, 32, 54), (62, 118, 210), (172, 208, 255))
+TINT_CYAN: TintStyle = ((14, 38, 42), (44, 152, 158), (134, 232, 235))
+TINT_PURPLE: TintStyle = ((38, 24, 62), (140, 108, 220), (221, 204, 255))
+TINT_GHOST: TintStyle = ((24, 30, 39), (58, 71, 87), (164, 176, 190))
+
+# Aliases de retrocompatibilidade
+BG_COLOR: RGB = BG_CANVAS
+FOOTER_BG: RGB = BG_FOOTER
+DIVIDER_COLOR: RGB = BORDER_SUBTLE
+
+# ── Dimensoes padrao (1x logico; renderizacao fisica em 2x + LANCZOS) ──
+SCALE = 2
+CARD_W = 800
+PAD = 22
+HEADER_H = 58
+SUBBAR_H = 32
+COL_HEADER_H = 26
+OB_ROW_H = 52
+SUMMARY_ROW_H = 34
+FOOTER_H = 38
+WHATSAPP_MAX_ASPECT = 2.94
+ACCENT_BAR_W = 6
+ROW_ACCENT_W = 4
 DOT_RADIUS = 5
 DOT_GAP = 10
 COL_GAP = 16
 MAX_CARD_ROWS = 85
 
 FontType = ImageFont.FreeTypeFont | ImageFont.ImageFont
+
+
+@dataclass(frozen=True)
+class ColumnSpec:
+    """Especificacao de coluna alinhada para cabecalho e celulas de tabela."""
+
+    key: str
+    label: str
+    x: int
+    width: int
+    align: str = "left"
+
+
+@dataclass(frozen=True)
+class CardHeaderSpec:
+    """Parametros visuais do cabecalho de instrumento."""
+
+    title: str
+    subtitle: str
+    right_text: str
+    accent: RGB
+    right_sub: str = ""
+
+
+@dataclass(frozen=True)
+class CardBox:
+    """Geometria logica de caixa/painel para helpers compartilhados de desenho."""
+
+    width: int = CARD_W
+    height: int = HEADER_H
+    pad: int = PAD
+    scale: int = SCALE
+    y0: int = 0
 
 
 @dataclass(frozen=True)
@@ -65,21 +152,71 @@ class FormatMainConfig:
     log_fn: Callable[[str, str, str], None]
 
 
-def load_font(size: int, bold: bool = False) -> FontType:
-    """Carrega fonte TrueType Windows/Linux com fallback proporcional."""
+def scale_px(val: int | float, scale: int = SCALE) -> int:
+    """Converte medida logica 1x para pixels fisicos no fator de supersampling."""
+    return int(round(val * scale))
+
+
+def whatsapp_safe_layout(
+    card_w: int,
+    fixed_h: int,
+    n_rows: int,
+    base_row_h: int,
+    *,
+    max_aspect: float = WHATSAPP_MAX_ASPECT,
+) -> tuple[int, int]:
+    """Calcula ``(row_h, total_h)`` evitando corte lateral do WhatsApp (aspecto <= max_aspect)."""
+    min_h = math.ceil(card_w / max_aspect)
+    if n_rows <= 0:
+        return base_row_h, max(min_h, fixed_h)
+    nat_h = fixed_h + n_rows * base_row_h
+    if nat_h >= min_h:
+        return base_row_h, nat_h
+    row_h = max(base_row_h, math.ceil((min_h - fixed_h) / n_rows))
+    return row_h, fixed_h + n_rows * row_h
+
+
+def load_font(size: int, bold: bool = False, *, mono: bool = False) -> FontType:
+    """Carrega fonte TrueType (Segoe UI / Consolas) com fallback seguro.
+
+    Quando ``bold=True``, nunca tenta arquivos de peso regular para garantir
+    contraste de peso e preservar o contrato testado em unidade.
+    """
     windir = os.environ.get("WINDIR", "C:/Windows")
-    candidates = (
-        [
-            os.path.join(windir, "Fonts", "arialbd.ttf"),
-            "DejaVuSans-Bold.ttf",
-        ]
-        if bold
-        else [
-            os.path.join(windir, "Fonts", "arial.ttf"),
-            os.path.join(windir, "Fonts", "Arial.ttf"),
-            "DejaVuSans.ttf",
-        ]
-    )
+    fonts_dir = os.path.join(windir, "Fonts")
+    if mono:
+        candidates = (
+            [
+                os.path.join(fonts_dir, "consolab.ttf"),
+                "DejaVuSansMono-Bold.ttf",
+                os.path.join(fonts_dir, "segoeuib.ttf"),
+                os.path.join(fonts_dir, "arialbd.ttf"),
+                "DejaVuSans-Bold.ttf",
+            ]
+            if bold
+            else [
+                os.path.join(fonts_dir, "consola.ttf"),
+                "DejaVuSansMono.ttf",
+                os.path.join(fonts_dir, "segoeui.ttf"),
+                os.path.join(fonts_dir, "arial.ttf"),
+                "DejaVuSans.ttf",
+            ]
+        )
+    else:
+        candidates = (
+            [
+                os.path.join(fonts_dir, "segoeuib.ttf"),
+                os.path.join(fonts_dir, "arialbd.ttf"),
+                "DejaVuSans-Bold.ttf",
+            ]
+            if bold
+            else [
+                os.path.join(fonts_dir, "segoeui.ttf"),
+                os.path.join(fonts_dir, "arial.ttf"),
+                os.path.join(fonts_dir, "Arial.ttf"),
+                "DejaVuSans.ttf",
+            ]
+        )
     for path in candidates:
         try:
             font: ImageFont.FreeTypeFont = ImageFont.truetype(path, size)
@@ -107,8 +244,11 @@ def coerce_nonneg_int(valor: Any) -> int:
     if texto.isascii() and texto.isdigit():
         return int(texto)
     try:
-        return max(int(float(texto)), 0)
-    except (TypeError, ValueError):
+        num = float(texto)
+        if not math.isfinite(num):
+            return 0
+        return max(int(num), 0)
+    except (TypeError, ValueError, OverflowError):
         return 0
 
 
@@ -148,12 +288,27 @@ def truncate_message(
     rodape = f"\n… e mais {restantes} OB(s) (consulte os logs)" if restantes > 0 else ""
     resumo = f"{titulo}\n\n" + "\n".join(selecionadas) + f"{rodape}\n"
     if len(resumo) > max_chars:
-        resumo = resumo[: max_chars - 2].rstrip() + "…\n"
+        sufixo = f"…{rodape}\n"
+        corte = max(0, max_chars - len(sufixo))
+        if corte > len(titulo) + 2:
+            corpo = f"{titulo}\n\n" + "\n".join(selecionadas)
+            resumo = corpo[:corte].rstrip() + sufixo
+        if len(resumo) > max_chars:
+            if max_chars <= 0:
+                resumo = ""
+            elif max_chars == 1:
+                resumo = "…"
+            else:
+                resumo = resumo[: max_chars - 2].rstrip() + "…\n"
     return resumo.replace('"', "'")
 
 
 def text_width(draw: ImageDraw.ImageDraw, text: str, font: FontType) -> int:
-    """Mede a largura em pixels de um texto renderizado na fonte dada."""
+    """Mede o avanco horizontal em pixels de um texto renderizado na fonte dada."""
+    if not text:
+        return 0
+    if hasattr(draw, "textlength"):
+        return int(math.ceil(draw.textlength(text, font=font)))
     bbox = draw.textbbox((0, 0), text, font=font)
     return int(bbox[2] - bbox[0])
 
@@ -179,8 +334,8 @@ def truncate_text(
     font: FontType,
     max_width: int,
 ) -> str:
-    """Trunca texto visual com reticencias para caber em `max_width` pixels."""
-    if max_width <= 0 or not text:
+    """Trunca texto visual com reticencias para caber em ``max_width`` pixels."""
+    if max_width <= 0 or not text or not text.strip():
         return ""
     if text_width(draw, text, font) <= max_width:
         return text
@@ -200,7 +355,7 @@ def fit_prefixed_detail(
     font: FontType,
     max_width: int,
 ) -> str:
-    """Ajusta `<prefix><content>` sem deixar apenas prefixo + reticências."""
+    """Ajusta ``<prefix><content>`` sem deixar apenas prefixo + reticências."""
     if max_width <= 0 or not content:
         return ""
     completo = prefix + content
@@ -212,54 +367,352 @@ def fit_prefixed_detail(
     return fitted
 
 
-def draw_summary_banner(
+def load_card_fonts(scale: int = SCALE) -> dict[str, FontType]:
+    """Carrega o mapa padrao de fontes escaladas (Segoe UI + Consolas)."""
+    return {
+        "header": load_font(scale_px(19, scale), bold=True),
+        "header_sub": load_font(scale_px(12.5, scale), bold=False),
+        "header_kpi": load_font(scale_px(13.5, scale), bold=True, mono=True),
+        "col_header": load_font(scale_px(11.5, scale), bold=True),
+        "ob": load_font(scale_px(14, scale), bold=True, mono=True),
+        "text": load_font(scale_px(13.5, scale), bold=False),
+        "text_bold": load_font(scale_px(13.5, scale), bold=True),
+        "detalhe": load_font(scale_px(12, scale), bold=False),
+        "acao": load_font(scale_px(13, scale), bold=True, mono=True),
+        "secundaria": load_font(scale_px(12, scale), bold=False),
+        "secundaria_mono": load_font(scale_px(12, scale), bold=False, mono=True),
+        "footer": load_font(scale_px(11.5, scale), bold=False, mono=True),
+    }
+
+
+def aligned_text_x(
     draw: ImageDraw.ImageDraw,
-    y0: int,
-    omitted: int,
+    text: str,
+    font: FontType,
+    col: ColumnSpec,
+    *,
+    scale: int = SCALE,
+) -> float:
+    """Calcula coordenada X fisica respeitando alinhamento left/right/center."""
+    if col.align == "right":
+        return float(scale_px(col.x + col.width, scale) - text_width(draw, text, font))
+    if col.align == "center":
+        col_w_px = scale_px(col.width, scale)
+        return float(
+            scale_px(col.x, scale) + (col_w_px - text_width(draw, text, font)) / 2.0
+        )
+    return float(scale_px(col.x, scale))
+
+
+def _header_contrast_palette(accent: RGB) -> tuple[RGB, RGB, RGB, RGB | None]:
+    luminancia = 0.2126 * accent[0] + 0.7152 * accent[1] + 0.0722 * accent[2]
+    if luminancia > 140.0:
+        return HEADER_PILL_BG, HEADER_PILL_BG, accent, None
+    return TEXT_WHITE, (12, 15, 20), TEXT_WHITE, BORDER_STRONG
+
+
+def _draw_header_pill(
+    draw: ImageDraw.ImageDraw,
+    spec: CardHeaderSpec,
+    font: FontType,
+    box: CardBox,
+    palette: tuple[RGB, RGB, RGB | None],
+) -> int:
+    s = box.scale
+    pill_txt = truncate_text(
+        draw,
+        spec.right_text,
+        font,
+        int(scale_px(box.width - 2 * box.pad, s) * 0.48),
+    )
+    if not pill_txt:
+        return 0
+    pill_bg, pill_fg, pill_border = palette
+    pw = text_width(draw, pill_txt, font) + scale_px(24, s)
+    ph = scale_px(30, s)
+    px = scale_px(box.width - box.pad, s) - pw
+    py = (scale_px(box.height, s) - ph) // 2
+    draw.rounded_rectangle(
+        [(px, py), (px + pw, py + ph)],
+        radius=scale_px(6, s),
+        fill=pill_bg,
+        outline=pill_border,
+        width=s if pill_border else 0,
+    )
+    draw.text(
+        (px + scale_px(12, s), center_text_y(draw, pill_txt, font, py, ph)),
+        pill_txt,
+        font=font,
+        fill=pill_fg,
+    )
+    return pw
+
+
+def draw_instrument_header(
+    draw: ImageDraw.ImageDraw,
+    spec: CardHeaderSpec,
+    fonts: dict[str, FontType],
+    box: CardBox = CardBox(),
+) -> None:
+    """Desenha cabecalho solido colorido com pill escura completa a direita."""
+    s = box.scale
+    h_px = scale_px(box.height, s)
+    draw.rectangle([(0, 0), (scale_px(box.width, s), h_px)], fill=spec.accent)
+    draw.line(
+        [(0, h_px - s), (scale_px(box.width, s), h_px - s)],
+        fill=(
+            max(0, spec.accent[0] - 45),
+            max(0, spec.accent[1] - 45),
+            max(0, spec.accent[2] - 45),
+        ),
+        width=s,
+    )
+
+    palette = _header_contrast_palette(spec.accent)
+    pill_w = _draw_header_pill(
+        draw,
+        spec,
+        fonts.get("header_kpi", fonts["header_sub"]),
+        box,
+        (palette[1], palette[2], palette[3]),
+    )
+    max_title_w = scale_px(box.width - 2 * box.pad, s) - (
+        pill_w + scale_px(COL_GAP, s) if pill_w else 0
+    )
+    title_txt = truncate_text(draw, spec.title, fonts["header"], max_title_w)
+    if title_txt:
+        draw.text(
+            (
+                scale_px(box.pad, s),
+                center_text_y(draw, title_txt, fonts["header"], 0, h_px),
+            ),
+            title_txt,
+            font=fonts["header"],
+            fill=palette[0],
+        )
+
+
+def draw_subbar(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font: FontType,
+    box: CardBox,
+    *,
+    right_text: str = "",
+) -> None:
+    """Desenha sub-faixa compacta de resumo e contexto operacional."""
+    s = box.scale
+    y_px, h_px, w_px = (
+        scale_px(box.y0, s),
+        scale_px(box.height, s),
+        scale_px(box.width, s),
+    )
+    pad_px = scale_px(box.pad, s)
+    draw.rectangle([(0, y_px), (w_px, y_px + h_px)], fill=BG_SURFACE_UP)
+    draw.line(
+        [(0, y_px + h_px - s), (w_px, y_px + h_px - s)], fill=BORDER_SUBTLE, width=s
+    )
+
+    right_fit = (
+        truncate_text(draw, right_text, font, (w_px - 2 * pad_px) // 2)
+        if right_text
+        else ""
+    )
+    right_w = text_width(draw, right_fit, font) if right_fit else 0
+    if right_fit:
+        draw.text(
+            (w_px - pad_px - right_w, center_text_y(draw, right_fit, font, y_px, h_px)),
+            right_fit,
+            font=font,
+            fill=TEXT_MAIN,
+        )
+    left_max_w = w_px - 2 * pad_px - (right_w + scale_px(COL_GAP, s) if right_w else 0)
+    left_fit = truncate_text(draw, text, font, left_max_w)
+    if left_fit:
+        draw.text(
+            (pad_px, center_text_y(draw, left_fit, font, y_px, h_px)),
+            left_fit,
+            font=font,
+            fill=TEXT_SECONDARY,
+        )
+
+
+def draw_column_header(
+    draw: ImageDraw.ImageDraw,
+    columns: Sequence[ColumnSpec],
+    font: FontType,
+    box: CardBox,
+) -> None:
+    """Desenha faixa de cabecalho de colunas alinhada as coordenadas de ``ColumnSpec``."""
+    s = box.scale
+    y_px = scale_px(box.y0, s)
+    h_px = scale_px(box.height, s)
+    w_px = scale_px(box.width, s)
+    draw.rectangle([(0, y_px), (w_px, y_px + h_px)], fill=BG_SURFACE_UP)
+    draw.line(
+        [(0, y_px + h_px - s), (w_px, y_px + h_px - s)], fill=BORDER_SUBTLE, width=s
+    )
+
+    for col in columns:
+        label = truncate_text(draw, col.label, font, scale_px(col.width, s))
+        if not label:
+            continue
+        tx = aligned_text_x(draw, label, font, col, scale=s)
+        ty = center_text_y(draw, label, font, y_px, h_px)
+        draw.text((tx, ty), label, font=font, fill=TEXT_SECONDARY)
+
+
+def draw_instrument_footer(
+    draw: ImageDraw.ImageDraw,
+    left_text: str,
+    right_text: str,
+    font: FontType,
+    box: CardBox,
+) -> None:
+    """Desenha rodape com linha divisoria sutil, metricas a esquerda e data a direita."""
+    s = box.scale
+    y_px = scale_px(box.y0, s)
+    h_px = scale_px(box.height, s)
+    w_px = scale_px(box.width, s)
+    pad_px = scale_px(box.pad, s)
+
+    draw.rectangle([(0, y_px), (w_px, y_px + h_px)], fill=BG_FOOTER)
+    draw.line([(0, y_px), (w_px, y_px)], fill=BORDER_SUBTLE, width=s)
+
+    right_fit = (
+        truncate_text(draw, right_text, font, (w_px - 2 * pad_px) // 2)
+        if right_text
+        else ""
+    )
+    right_w = text_width(draw, right_fit, font) if right_fit else 0
+    if right_fit:
+        rx = w_px - pad_px - right_w
+        draw.text(
+            (rx, center_text_y(draw, right_fit, font, y_px, h_px)),
+            right_fit,
+            font=font,
+            fill=TEXT_DIM,
+        )
+
+    left_max_w = w_px - 2 * pad_px - (right_w + scale_px(COL_GAP, s) if right_w else 0)
+    left_fit = truncate_text(draw, left_text, font, left_max_w)
+    if left_fit:
+        draw.text(
+            (pad_px, center_text_y(draw, left_fit, font, y_px, h_px)),
+            left_fit,
+            font=font,
+            fill=TEXT_SECONDARY,
+        )
+
+
+@dataclass(frozen=True)
+class PillSpec:
+    """Parametros de renderizacao de pilula semantica."""
+
+    box: tuple[int, int, int, int]
+    texto: str
+    style: TintStyle
+    radius: int = 5
+    scale: int = SCALE
+
+
+def draw_soft_pill(
+    draw: ImageDraw.ImageDraw,
+    spec: PillSpec,
     font: FontType,
 ) -> None:
+    """Desenha pilula semantica com contorno sutil em coordenadas fisicas."""
+    x, y, w, h = spec.box
+    fill, border, text_color = spec.style
+    draw.rounded_rectangle(
+        (x, y, x + w, y + h),
+        radius=scale_px(spec.radius, spec.scale),
+        fill=fill,
+        outline=border,
+        width=spec.scale,
+    )
+    tx = x + max(0.0, (w - text_width(draw, spec.texto, font)) / 2.0)
+    ty = center_text_y(draw, spec.texto, font, y, h)
+    draw.text((tx, ty), spec.texto, font=font, fill=text_color)
+
+
+def draw_urgency_triangle(
+    draw: ImageDraw.ImageDraw,
+    center: tuple[float, float],
+    colors: tuple[RGB, RGB] = (SIGNAL_RED, BG_CANVAS),
+    size: float = 6.5,
+    scale: int = SCALE,
+) -> None:
+    """Desenha triangulo de alerta vetorial nitido (sem depender de glifo Unicode)."""
+    x, y_center = center
+    fill, cutout = colors
+    s = size * scale
+    top = (x + s, y_center - s)
+    left = (x, y_center + s * 0.82)
+    right = (x + s * 2.0, y_center + s * 0.82)
+    draw.polygon([top, left, right], fill=fill)
+    bar_w = max(1.0, 1.0 * scale)
+    draw.rectangle(
+        [x + s - bar_w, y_center - s * 0.5, x + s + bar_w, y_center + s * 0.16],
+        fill=cutout,
+    )
+    draw.ellipse(
+        [x + s - bar_w, y_center + s * 0.34, x + s + bar_w, y_center + s * 0.58],
+        fill=cutout,
+    )
+
+
+def draw_summary_banner(
+    draw: ImageDraw.ImageDraw,
+    omitted: int,
+    font: FontType,
+    box: CardBox,
+) -> None:
     """Desenha faixa de resumo quando ha linhas omitidas pelo limite visual."""
-    draw.line([(PAD, y0), (CARD_W - PAD, y0)], fill=DIVIDER_COLOR, width=1)
+    s = box.scale
+    y_px = scale_px(box.y0, s)
+    h_px = scale_px(SUMMARY_ROW_H, s)
+    w_px = scale_px(box.width, s)
+    pad_px = scale_px(box.pad, s)
+
+    draw.line([(pad_px, y_px), (w_px - pad_px, y_px)], fill=BORDER_SUBTLE, width=s)
     aviso = truncate_text(
         draw,
         f"… e mais {omitted} OB(s) omitidas do card (limite visual de {MAX_CARD_ROWS} linhas)",
         font,
-        CARD_W - 2 * PAD,
+        w_px - 2 * pad_px,
     )
     if aviso:
         draw.text(
-            (PAD, center_text_y(draw, aviso, font, y0, SUMMARY_ROW_H)),
+            (pad_px, center_text_y(draw, aviso, font, y_px, h_px)),
             aviso,
             font=font,
             fill=TEXT_DIM,
         )
 
 
-def load_card_fonts() -> dict[str, FontType]:
-    """Carrega o mapa padrao de fontes dos cards."""
-    return {
-        "header": load_font(20, bold=True),
-        "header_sub": load_font(13, bold=True),
-        "ob": load_font(13, bold=True),
-        "detalhe": load_font(12, bold=False),
-        "acao": load_font(13, bold=True),
-        "secundaria": load_font(11, bold=False),
-        "footer": load_font(12, bold=False),
-    }
-
-
 def save_card_image_atomic(
     out_path: str,
     height: int,
     draw_fn: Callable[[ImageDraw.ImageDraw], None],
+    *,
+    width: int = CARD_W,
+    scale: int = SCALE,
 ) -> None:
-    """Renderiza imagem em `.tmp` e move atomicamente para `out_path`."""
+    """Renderiza imagem (em 2x + LANCZOS quando ``scale > 1``) e grava atomicamente."""
     tmp_path = f"{out_path}.tmp"
     try:
-        with Image.new("RGB", (CARD_W, height), BG_COLOR) as img:
-            draw: ImageDraw.ImageDraw = ImageDraw.Draw(img)
+        size_2x = (scale_px(width, scale), scale_px(height, scale))
+        with Image.new("RGB", size_2x, BG_CANVAS) as canvas:
+            draw: ImageDraw.ImageDraw = ImageDraw.Draw(canvas)
             draw_fn(draw)
-            img.save(tmp_path, "PNG", optimize=True)
+            if scale > 1:
+                with canvas.resize(
+                    (width, height), Image.Resampling.LANCZOS
+                ) as final_img:
+                    final_img.save(tmp_path, "PNG", optimize=True)
+            else:
+                canvas.save(tmp_path, "PNG", optimize=True)
         os.replace(tmp_path, out_path)
     except Exception:
         if os.path.exists(tmp_path):
@@ -270,20 +723,20 @@ def save_card_image_atomic(
 
 def load_validated_payload(result_path: str) -> dict[str, Any]:
     """Carrega e valida o JSON de resultado da extracao."""
-    with open(result_path, encoding="utf-8") as f:
+    with open(result_path, encoding="utf-8-sig") as f:
         payload: Any = json.load(f)
     if not isinstance(payload, dict):
         raise ValueError("Payload JSON deve ser um objeto")
     rows = payload.get("rows")
     if rows is None:
-        return {"rows": []}
+        return {**payload, "rows": []}
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise ValueError("Campo 'rows' deve ser uma lista de objetos")
     return payload
 
 
 def resolve_manifest_path(card_file: str, cards_manifest_file: str) -> str:
-    """Resolve o destino de `cards_manifest.json` acompanhando `card_file` em testes."""
+    """Resolve o destino de ``cards_manifest.json`` acompanhando ``card_file`` em testes."""
     card_dir = os.path.dirname(os.path.abspath(card_file))
     default_manifest_dir = os.path.dirname(os.path.abspath(cards_manifest_file))
     if card_dir == default_manifest_dir:
@@ -295,7 +748,7 @@ def run_format_main(
     config: FormatMainConfig,
     exec_id: str | None = None,
 ) -> None:
-    """Fluxo padrao de CLI dos scripts `format_message.py`."""
+    """Fluxo padrao de CLI dos scripts ``format_message.py``."""
     resolved_exec_id = (
         exec_id
         if exec_id is not None
@@ -343,7 +796,7 @@ def run_format_main(
             config.targets,
             config.pagination,
         )
-    # Residual: fronteira de processo; a falha de render pode vir do PIL ou dos callbacks de cada automação (tipos variados). Sem este catch, ela sairia como traceback sem a linha ERROR que o log registra antes do exit 1.
+    # Residual: fronteira de processo; a falha de render pode vir do PIL ou dos callbacks de cada automacao (tipos variados).
     except Exception as e:  # pylint: disable=broad-exception-caught
         config.log_fn(
             f"Falha ao gerar artefatos de mensagem/card: {e}",

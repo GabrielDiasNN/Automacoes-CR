@@ -1,4 +1,4 @@
-"""Contratos de bootstrap das 6 automacoes com `run.ps1`.
+"""Contratos de bootstrap das 7 automacoes com `run.ps1`.
 
 Desde a 1.3.117 todo `run.ps1` e um shim: resolve o interpretador, chama o
 runner Python da pasta e repassa o exit code. Lock, pre-flight, telemetria e
@@ -28,7 +28,14 @@ AUTOMACOES = [
     ("OBs Paradas Fase", "run_obs_paradas.py", "OBP-04", "NAO_FALHA"),
     ("OBs Fluxo Sem Tingimento", "run_ofst.py", "OFST-06", "CODIGOS_SEM_FALHA"),
     ("OBs Restricao Branco", "run_orb.py", "ORB-07", "CODIGOS_SEM_FALHA"),
+    (
+        "OBs Vendas Programadas",
+        "run_obs_vendas_programadas.py",
+        "OVP-08",
+        "CODIGOS_SEM_FALHA",
+    ),
 ]
+_OBS_CARDS_RUNNERS = ("run_ofst.py", "run_orb.py", "run_obs_vendas_programadas.py")
 PASTAS = [a[0] for a in AUTOMACOES]
 OBS_CARDS_MOTOR = REPO_ROOT / "lib" / "python" / "obs_cards_runner.py"
 
@@ -111,7 +118,7 @@ def test_runner_fecha_a_telemetria_em_todo_ponto_de_saida(
     fonte = _runner(automacao, runner)
     assert "sys.exit(main())" in fonte
 
-    alvo = _motor_cards() if runner in ("run_ofst.py", "run_orb.py") else fonte
+    alvo = _motor_cards() if runner in _OBS_CARDS_RUNNERS else fonte
     chamadas = alvo.count("hr.finish(")
     assert chamadas == alvo.count("return hr.finish("), "hr.finish sempre com return"
     assert 1 <= chamadas <= 2
@@ -125,7 +132,7 @@ def test_runner_adquire_o_lock_global_pela_chave_da_automacao(
     fonte = _runner(automacao, runner)
 
     assert f'CHAVE_LOCK: Final[str] = "{lock}"' in fonte
-    if runner in ("run_ofst.py", "run_orb.py"):
+    if runner in _OBS_CARDS_RUNNERS:
         assert "obs_cards_runner" in fonte
         assert "hr.AutomationMutex(chave_lock" in _motor_cards()
     else:
@@ -139,7 +146,7 @@ def test_runner_declara_os_codigos_de_nao_falha_num_lugar_so(
     """Os codigos que nao sao falha vem de uma constante, como o $NonFailureCodes."""
     fonte = _runner(automacao, runner)
 
-    if runner in ("run_ofst.py", "run_orb.py"):
+    if runner in _OBS_CARDS_RUNNERS:
         assert f"{nao_falha}: Final[tuple[int, ...]]" in fonte
         assert "non_failure_codes=CODIGOS_SEM_FALHA" in _motor_cards()
     else:
@@ -154,7 +161,7 @@ def test_runner_valida_o_python_no_preflight_e_rotaciona_o_log(
     fonte = _runner(automacao, runner)
     assert "RETENCAO_LOG_DIAS: Final[int] =" in fonte
 
-    if runner in ("run_ofst.py", "run_orb.py"):
+    if runner in _OBS_CARDS_RUNNERS:
         motor = _motor_cards()
         assert "Path(sys.executable)" in motor
         assert "hr.rotate_log(" in motor
@@ -174,6 +181,7 @@ def test_runner_valida_o_python_no_preflight_e_rotaciona_o_log(
         ("OBs Paradas Fase", "run_obs_paradas.py"),
         ("OBs Fluxo Sem Tingimento", "run_ofst.py"),
         ("OBs Restricao Branco", "run_orb.py"),
+        ("OBs Vendas Programadas", "run_obs_vendas_programadas.py"),
     ],
 )
 def test_runners_whatsapp_gravam_o_lote_pelo_helper_compartilhado(
@@ -185,7 +193,7 @@ def test_runners_whatsapp_gravam_o_lote_pelo_helper_compartilhado(
     if runner == "run_obs_paradas.py":
         assert "hub_whatsapp" in fonte
     else:
-        # Lote 2: ORB/OFST delegam ao obs_cards_runner e nao limpam chrome.exe antes do Oracle.
+        # Lote 2: ORB/OFST/OVP delegam ao obs_cards_runner e nao limpam chrome.exe antes do Oracle.
         assert "obs_cards_runner" in fonte
         motor = _motor_cards()
         assert "hub_whatsapp" in motor
@@ -197,6 +205,7 @@ def test_runners_whatsapp_gravam_o_lote_pelo_helper_compartilhado(
     [
         ("OBs Restricao Branco", "run_orb.py"),
         ("OBs Fluxo Sem Tingimento", "run_ofst.py"),
+        ("OBs Vendas Programadas", "run_obs_vendas_programadas.py"),
     ],
 )
 def test_orb_e_ofst_so_reportam_record_counts_de_result_fresco(

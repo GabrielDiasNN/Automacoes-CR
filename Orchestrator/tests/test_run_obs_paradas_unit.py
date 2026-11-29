@@ -280,6 +280,9 @@ def _pasta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (pasta / "obs_state.json.tmp").write_text(
         json.dumps({"last_hash": HASH_NOVO}), encoding="utf-8"
     )
+    (pasta / "obs_seen_state.json.tmp").write_text(
+        json.dumps({"numero_obs": ["194821"]}), encoding="utf-8"
+    )
     monkeypatch.setenv("WHATSAPP_AUTH_PATH", str(tmp_path / "wwebjs_auth"))
     return pasta
 
@@ -376,6 +379,10 @@ def test_fluxo_feliz_envia_o_lote_e_confirma_o_estado(
         "last_hash": HASH_NOVO
     }
     assert not caminhos.obs_state_tmp.exists()
+    assert json.loads(caminhos.obs_seen_state.read_text(encoding="utf-8")) == {
+        "numero_obs": ["194821"]
+    }
+    assert not caminhos.obs_seen_state_tmp.exists()
     estado = _estado(pasta)
     assert estado["last_sent_hash"] == HASH_NOVO
     assert [fase["success"] for fase in estado["phases"]] == [True, True]
@@ -964,6 +971,8 @@ def test_caminhos_usam_os_nomes_de_arquivo_do_run_ps1(tmp_path: Path) -> None:
 
     assert caminhos.obs_state.name == "obs_state.json"
     assert caminhos.obs_state_tmp.name == "obs_state.json.tmp"
+    assert caminhos.obs_seen_state.name == "obs_seen_state.json"
+    assert caminhos.obs_seen_state_tmp.name == "obs_seen_state.json.tmp"
     assert caminhos.entrega.name == "delivery_state.json"
     assert caminhos.resultado.name == "obs_result.json"
     assert caminhos.phase_cards.name == "phase_cards.json"
@@ -1090,3 +1099,64 @@ def test_script_de_limpeza_de_chrome_parseia_no_powershell_51() -> None:
         timeout=60,
     )
     assert resultado.stdout.strip() == "0", resultado.stdout + resultado.stderr
+
+
+def test_entrega_parcial_com_mudanca_de_fases_e_batch_result_residual(
+    pasta: Path, duplos: _Duplos
+) -> None:
+    caminhos = ro.Caminhos.da_pasta(pasta)
+    # Simula FASE_A e FASE_C ja entregues em delivery_state, mas lote atual exige FASE_A e FASE_B.
+    caminhos.entrega.write_text(
+        json.dumps(
+            {
+                "last_sent_hash": HASH_NOVO,
+                "phases": [
+                    {
+                        "key": "FASE_A",
+                        "success": True,
+                        "sent_at": "29/11/2026 10:00:00",
+                    },
+                    {
+                        "key": "FASE_C",
+                        "success": True,
+                        "sent_at": "29/11/2026 10:00:00",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    # batch_result residual + WhatsApp retorna erro 1 sem reescrever batch_result -> nao pode promover!
+    caminhos.batch_result.write_text(
+        json.dumps([{"phase_key": "FASE_B", "success": True}]), encoding="utf-8"
+    )
+    duplos.envio.codigo = 1
+    duplos.envio.resultados = None
+
+    codigo, _ = _rodar(pasta)
+    assert codigo == 4
+    assert not caminhos.obs_state.exists()
+    assert not caminhos.obs_seen_state.exists()
+    assert not caminhos.obs_state_tmp.exists()
+    assert not caminhos.obs_seen_state_tmp.exists()
+    assert duplos.envio.chamadas[0]["fases_lote"] == ["FASE_B"]
+
+
+def test_codigo_envio_nao_zero_sem_falhas_mantem_telemetria_coerente_sem_promover(
+    pasta: Path, duplos: _Duplos
+) -> None:
+    caminhos = ro.Caminhos.da_pasta(pasta)
+    duplos.envio.codigo = 1
+    duplos.envio.resultados = [
+        {"phase_key": "FASE_A", "success": True},
+        {"phase_key": "FASE_B", "success": True},
+    ]
+
+    codigo, ctx = _rodar(pasta)
+    assert codigo == 4
+    assert not caminhos.obs_state.exists()
+    assert not caminhos.obs_state_tmp.exists()
+    counts = _fim(ctx)["record_counts"]
+    assert counts["phases_total"] == 2
+    assert counts["phases_sent"] == 2
+    assert counts["phases_failed"] == 0
