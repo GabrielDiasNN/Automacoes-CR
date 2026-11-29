@@ -1,4 +1,4 @@
-"""Motor compartilhado dos runners de OBs paginadas em cards PNG (OFST-06 e ORB-07).
+"""Motor compartilhado dos runners de OBs paginadas em cards PNG (OFST-06, ORB-07 e OVP-08).
 
 Reproduz o fluxo comum sobre ``hub_runner`` e ``hub_whatsapp``:
 1. pre-flight (disco, paths, Oracle em queue/endpoint e whatsapp-config.json);
@@ -38,14 +38,24 @@ MODO_LOTE: Final[str] = "BATCH"
 
 
 @dataclass(frozen=True)
+class MensagensSpec:
+    """Textos operacionais de etapa e destino WhatsApp parametrizaveis por automacao."""
+
+    extracao: str = "Extracao Oracle + validacao de estoque"
+    nada_a_notificar: str = "Nenhuma OB nova com estoque suficiente — nada a notificar."
+    destino_whatsapp: str = "Expedicao Tinturaria"
+
+
+@dataclass(frozen=True)
 class ObsCardsSpec:
-    """Parametros que distinguem cada automacao de cards (OFST-06 ou ORB-07)."""
+    """Parametros que distinguem cada automacao de cards (OFST-06, ORB-07, OVP-08)."""
 
     automacao: str
     chave_lock: str
     slug_log: str
     slug_trace: str
     prefixo: str
+    mensagens: MensagensSpec = field(default_factory=MensagensSpec)
 
 
 @dataclass(frozen=True)
@@ -207,14 +217,14 @@ def _encerrar_idempotente(sessao: _Sessao) -> int:
     return _encerrar(
         sessao,
         EXIT_NADA_A_NOTIFICAR,
-        "Nenhuma OB nova com estoque suficiente — nada a notificar.",
+        sessao.spec.mensagens.nada_a_notificar,
     )
 
 
 def _etapa_extracao(sessao: _Sessao) -> int | None:
     """Etapa extract: ``extract_<prefixo>.py`` com 3 tentativas. None segue ao transform."""
     ctx = sessao.ctx
-    hr.start_step(ctx, "extract", mensagem="Extracao Oracle + validacao de estoque")
+    hr.start_step(ctx, "extract", mensagem=sessao.spec.mensagens.extracao)
     resultado = hr.run_python_step(
         ctx,
         hr.PythonStepSpec(
@@ -491,7 +501,7 @@ def _etapa_envio(sessao: _Sessao) -> int:
     hr.start_step(
         ctx,
         "dispatch",
-        mensagem=f"Enviando {len(sessao.cards)} card(s) ao grupo Expedicao Tinturaria",
+        mensagem=f"Enviando {len(sessao.cards)} card(s) ao grupo {sessao.spec.mensagens.destino_whatsapp}",
     )
     if not hw.whatsapp_config_enabled(sessao.config_wa):
         return _avisar_envio_desabilitado(sessao)

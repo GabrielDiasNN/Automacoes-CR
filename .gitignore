@@ -212,6 +212,7 @@ OBs Paradas Fase/obs_result.json
 OBs Paradas Fase/obs_state.json
 OBs Paradas Fase/obs_state.json.tmp
 OBs Paradas Fase/obs_seen_state.json
+OBs Paradas Fase/obs_seen_state.json.tmp
 OBs Paradas Fase/delivery_state.json
 OBs Paradas Fase/.wwebjs_cache/
 OBs Paradas Fase/images/
@@ -236,6 +237,15 @@ OBs Restricao Branco/card_*.png
 OBs Restricao Branco/cards_manifest.json
 OBs Restricao Branco/batch_input.json
 OBs Restricao Branco/batch_result.json
+OBs Vendas Programadas/ovp_result.json
+OBs Vendas Programadas/ovp_state.json
+OBs Vendas Programadas/ovp_state.json.tmp
+OBs Vendas Programadas/ovp_state.json.backup-*
+OBs Vendas Programadas/card.png
+OBs Vendas Programadas/card_*.png
+OBs Vendas Programadas/cards_manifest.json
+OBs Vendas Programadas/batch_input.json
+OBs Vendas Programadas/batch_result.json
 
 # Caches locais adicionais
 .npm-cache-codex/

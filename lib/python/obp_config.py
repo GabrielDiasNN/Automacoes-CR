@@ -26,6 +26,7 @@ estava em `generate_phase_cards.py` antes desta consolidacao:
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import sys
@@ -139,11 +140,14 @@ def normalize_fase(fase: str) -> str:
 def _codigo_fase_key(ob: dict[str, Any]) -> str | None:
     """Normaliza CODIGO_FASE (int/float/str vindos do Oracle) para a chave usada em fases_monitoradas."""
     raw = ob.get("CODIGO_FASE")
-    if raw is None:
+    if raw is None or isinstance(raw, bool):
         return None
     try:
-        return str(int(float(raw)))
-    except (TypeError, ValueError):
+        num = float(raw)
+        if not math.isfinite(num):
+            return None
+        return str(int(num))
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -156,17 +160,31 @@ def get_fase_config(
 
 
 def fmt_dias(dias: Any) -> str:
+    if dias is None or isinstance(dias, bool):
+        return "—"
     try:
-        return f"{float(dias):.1f}".replace(".", ",")
+        num = float(dias)
     except (TypeError, ValueError):
         return str(dias)
+    except OverflowError:
+        return "—"
+    if not math.isfinite(num):
+        return "—"
+    return f"{num:.1f}".replace(".", ",")
 
 
 def fmt_kg(kilos: Any) -> str:
+    if kilos is None or isinstance(kilos, bool):
+        return "—"
     try:
-        return f"{float(kilos):,.0f}".replace(",", ".")
+        num = float(kilos)
     except (TypeError, ValueError):
         return str(kilos)
+    except OverflowError:
+        return "—"
+    if not math.isfinite(num):
+        return "—"
+    return f"{num:,.0f}".replace(",", ".")
 
 
 def _phase_sort_key(codigo_fase: int, ordem: list[int]) -> int:
@@ -190,7 +208,8 @@ def group_obs_by_phase(
     """
     grupos: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for ob in filtradas:
-        codigo = int(float(ob.get("CODIGO_FASE") or 0))
+        codigo_key = _codigo_fase_key(ob)
+        codigo = int(codigo_key) if codigo_key is not None else 0
         grupos[codigo].append(ob)
     grupos_ordenados = sorted(
         grupos.items(),
@@ -215,7 +234,7 @@ def _apply_phase_filter(
         raw = ob.get(campo)
         try:
             val: Any = int(raw) if raw is not None else raw
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             val = raw
         if val != valor_esperado:
             return True
@@ -235,9 +254,9 @@ def _filter_obs(
             continue
         try:
             dias = float(ob.get("DIAS_PARADO") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
-        if dias < cfg.threshold_dias:
+        if not math.isfinite(dias) or dias < cfg.threshold_dias:
             continue
         if _apply_phase_filter(ob, codigo_key, phase_filters):
             continue
@@ -275,6 +294,75 @@ def _load_contatos_from_env() -> dict[str, str]:
     }
 
 
+def _parse_threshold_dias(dados: dict[str, Any], codigo: Any) -> float:
+    thr_raw = dados.get("threshold_dias", 1)
+    if isinstance(thr_raw, bool):
+        raise ValueError(
+            f"threshold_dias invalido para fase {codigo}: bool nao permitido"
+        )
+    thr = float(thr_raw)
+    if not math.isfinite(thr) or thr < 0:
+        raise ValueError(
+            f"threshold_dias invalido para fase {codigo}: deve ser finito e >= 0"
+        )
+    return thr
+
+
+def _parse_int_estrito(val: Any, nome: str) -> int:
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise ValueError(f"{nome} deve ser inteiro")
+    return val
+
+
+def _parse_filtros_fase(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise ValueError("filtros_por_codigo_fase deve ser um objeto JSON")
+    filtros: dict[str, Any] = {}
+    for k, v in raw.items():
+        if not isinstance(v, dict):
+            raise ValueError(f"filtros_por_codigo_fase['{k}'] deve ser um objeto JSON")
+        filtros[str(k)] = v
+    return filtros
+
+
+def _parse_phase_order(ordem_raw: Any) -> list[int]:
+    if isinstance(ordem_raw, dict):
+        return [_parse_int_estrito(int(k), "ordem_codigos_fase") for k in ordem_raw]
+    if isinstance(ordem_raw, list):
+        return [_parse_int_estrito(c, "ordem_codigos_fase") for c in ordem_raw]
+    raise ValueError("ordem_codigos_fase deve ser uma lista ou objeto JSON")
+
+
+def _parse_fases_monitoradas(
+    cfg: dict[str, Any], contatos: dict[str, str]
+) -> dict[str, FaseConfig]:
+    if "fases_monitoradas" not in cfg:
+        return dict(DEFAULT_FASES_MONITORADAS)
+    fases_cfg = cfg["fases_monitoradas"]
+    if not isinstance(fases_cfg, dict) or not fases_cfg:
+        raise ValueError("fases_monitoradas deve ser um objeto JSON nao vazio")
+    fases_monitoradas: dict[str, FaseConfig] = {}
+    for codigo, dados in fases_cfg.items():
+        if not isinstance(dados, dict):
+            raise ValueError(f"fases_monitoradas['{codigo}'] deve ser um objeto JSON")
+        ativo_raw = dados.get("ativo", True)
+        if not isinstance(ativo_raw, bool):
+            raise ValueError(f"fases_monitoradas['{codigo}'].ativo deve ser booleano")
+        resp_ref = dados.get("responsavel", "")
+        responsavel = (
+            contatos[resp_ref]
+            if isinstance(resp_ref, str) and resp_ref in contatos
+            else _resolve_contato(resp_ref)
+        )
+        fases_monitoradas[str(codigo)] = FaseConfig(
+            descricao=str(dados.get("descricao", "")),
+            threshold_dias=_parse_threshold_dias(dados, codigo),
+            responsavel=responsavel,
+            ativo=ativo_raw,
+        )
+    return fases_monitoradas
+
+
 def _load_config(
     config_file: str,
 ) -> tuple[dict[str, FaseConfig], int, dict[str, Any], list[int]]:
@@ -290,32 +378,20 @@ def _load_config(
     if not os.path.exists(config_file):
         return fases_monitoradas, max_obs, phase_filters, phase_order
     try:
-        with open(config_file, encoding="utf-8") as f:
+        with open(config_file, encoding="utf-8-sig") as f:
             cfg = json.load(f)
-        max_obs = int(cfg.get("max_obs_por_mensagem", DEFAULT_MAX_OBS))
-        phase_filters = {
-            str(k): v for k, v in cfg.get("filtros_por_codigo_fase", {}).items()
-        }
-        phase_order = [
-            int(c) for c in cfg.get("ordem_codigos_fase", DEFAULT_PHASE_ORDER)
-        ]
-        contatos = _load_contatos_from_env()
-        fases_cfg = cfg.get("fases_monitoradas")
-        if fases_cfg:
-            fases_monitoradas = {}
-            for codigo, dados in fases_cfg.items():
-                resp_ref = dados.get("responsavel", "")
-                responsavel = (
-                    contatos[resp_ref]
-                    if isinstance(resp_ref, str) and resp_ref in contatos
-                    else _resolve_contato(resp_ref)
-                )
-                fases_monitoradas[str(codigo)] = FaseConfig(
-                    descricao=str(dados.get("descricao", "")),
-                    threshold_dias=float(dados.get("threshold_dias", 1)),
-                    responsavel=responsavel,
-                    ativo=bool(dados.get("ativo", True)),
-                )
+        if not isinstance(cfg, dict):
+            raise ValueError("config.json deve conter um objeto JSON")
+        max_obs = _parse_int_estrito(
+            cfg.get("max_obs_por_mensagem", DEFAULT_MAX_OBS), "max_obs_por_mensagem"
+        )
+        if max_obs < 1:
+            raise ValueError("max_obs_por_mensagem deve ser >= 1")
+        phase_filters = _parse_filtros_fase(cfg.get("filtros_por_codigo_fase", {}))
+        phase_order = _parse_phase_order(
+            cfg.get("ordem_codigos_fase", DEFAULT_PHASE_ORDER)
+        )
+        fases_monitoradas = _parse_fases_monitoradas(cfg, _load_contatos_from_env())
     except (OSError, ValueError, TypeError, AttributeError, OverflowError) as e:
         # Tipos do bloco acima: OSError (leitura), ValueError (JSON invalido, int/float
         # de texto ruim), TypeError (int/float de None ou de lista) e AttributeError

@@ -2,6 +2,25 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.132] - 29/11/2026
+
+Entrega da automação **OBs Vendas Programadas (`OVP-08`)** sobre o motor compartilhado `lib/python/obs_cards_runner.py` e endurecimento transversal dos geradores/renderizadores de cards (`lib/python/card_render.py`, `lib/python/obp_config.py`, `lib/python/promovidas/card.py`, `OBs Paradas Fase/`, `OBs Fluxo Sem Tingimento/`, `OBs Restricao Branco/`), validado por ciclo `loop-agentico` com revisão stateless (`0 CRÍTICO`, `0 ALTO`) e gates determinísticos completos.
+
+### Adicionado
+
+- **Nova automação `OBs Vendas Programadas/` (`OVP-08`):**
+  - Consulta somente leitura em tabelas físicas (`queries/obs_vendas_programadas.sql`) com binds numéricos (`:dt_ini`, `:dt_fim`) e filtro `OB_STATUS <> 0` (`OB_ABERTAS`), mantendo encerradas (`OB_STATUS = 0`) para o placar por filial.
+  - Regras puras em `rules.py` (dia operacional com virada às 06:00, janelas `ATRASADO`/`D0`/`D-1`, corte `150-EXP > 15h`, `40-TIN > 48h` e pós-tingimento `> 4h` em `D-1`, guarda de madrugada, placar agregado por filial e tags sem falsos positivos em negações CQ), extrator `extract_ovp.py`, formatador paginado por blocos `format_message.py`, runner `run_obs_vendas_programadas.py`, launcher `RunWhatsApp.bat` com `enabledelayedexpansion` e contratos (`automation.manifest.json`, `config.json`, `whatsapp-config.json`, `run.ps1`, `README.md`, `CONTEXT.md`, `docs/runbooks/obs-vendas-programadas-runbook.md`, `docs/governanca/automation-criticality-map.md`).
+  - Suítes unitárias consolidadas em `Orchestrator/tests/test_ovp_rules.py`, `test_obs-vendas-programadas.py` e `test_run_ovp_unit.py`.
+
+### Corrigido
+
+- **Motores compartilhados e fluxos irmãos (`lib/python/`, `OBs Paradas Fase/`, `OBs Fluxo Sem Tingimento/`, `OBs Restricao Branco/`):**
+  - `card_render.py` e `promovidas/card.py`: proteção contra `NaN`/`inf`/`-inf`/`Decimal` não finito/`OverflowError`, medição precisa via `draw.textlength`, preservação do teto `max_chars` em `truncate_message`, validação `#RRGGBB` e remoção de `card.png`/`message.txt` obsoletos em lotes multipágina.
+  - `obp_config.py`, `generate_phase_cards.py` e `run_obs_paradas.py`: tratamento de não finitos/`OverflowError` em `fmt_dias`/`fmt_kg`/`_apply_phase_filter`/`_load_config` (com `utf-8-sig` e validação estrita de tipos), ajuste anti-colisão (`vol_txt` e triângulo de urgência), promoção/limpeza atômica de `obs_seen_state.json.tmp` e `phase_cards.json`, e telemetria/ordem de logs consistente no dispatch.
+  - `OBs Fluxo Sem Tingimento/format_message.py` e `OBs Restricao Branco/format_message.py`: truncamento de legenda única acima de `MAX_MESSAGE_CHARS`.
+- **Governança e CI (`.github/workflows/governanca.yml`, `Tools/`, `.claude/skills/`):** inclusão de `"OBs Vendas Programadas"` em `ruff`, `bandit` e `Test-PythonGovernance.ps1`, retenção e encoding de artefatos OVP em `Test-SourceEncoding.ps1` e `AplicarPoliticaRetencao.ps1`, e registro no `.gitignore` / `.env.example` / `README.md`.
+
 ## [1.3.131] - 27/11/2026
 
 Correções integradas da revisão da infraestrutura Oracle (`lib/vendor/oracle-sql-guard`, `lib/python`, `Tools/oracle`, `Tools/Test-SqlPerformance.ps1`, `Orchestrator`, `Produção Beneficimento`) e atualizações de documentação/skills Oracle e da consulta promovida `CP-10`.

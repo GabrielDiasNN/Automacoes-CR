@@ -1,0 +1,22 @@
+{
+  "app": {
+    "enabled": true
+  },
+  "auth": {
+    "clientId": "hub-global"
+  },
+  "_comentario_target": "Piloto no grupo de alertas compartilhado com quimicos-atributo-4 (AUTOMACAO_ALERT_WHATSAPP). Apos validacao do card, trocar contactIdEnv para OVP_WHATSAPP_TARGET (PCP - TINTURARIA). contactId e apenas placeholder de schema.",
+  "target": {
+    "enabled": true,
+    "type": "group",
+    "contactIdEnv": "AUTOMACAO_ALERT_WHATSAPP",
+    "contactId": "550000000000-0000000000@g.us"
+  },
+  "message": {
+    "textFile": "message.txt",
+    "sendAttachment": true
+  },
+  "paths": {
+    "attachmentPath": "card.png"
+  }
+}

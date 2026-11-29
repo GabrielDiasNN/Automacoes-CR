@@ -158,7 +158,7 @@ if ($diffPyFiles.Count -gt 0) {
         'lib/python/', 'Produção Beneficimento/src/', 'Produção Beneficimento/snapshots/',
         'Produção Beneficimento/analise_producao_diaria_beneficiamento.py',
         'OBs Restricao Branco/', 'Receitas Bloqueadas/', 'Montagem de Terceirizados/',
-        'Receitas Emitidas/', 'OBs Paradas Fase/', 'OBs Fluxo Sem Tingimento/',
+        'Receitas Emitidas/', 'OBs Paradas Fase/', 'OBs Fluxo Sem Tingimento/', 'OBs Vendas Programadas/',
         '.claude/skills/', 'Tools/', 'docs/templates/', 'docs/oracle-schema/consultas/'
     )
     $normalizedRootForLint = ($RootPath -replace '/', '\').TrimEnd('\')

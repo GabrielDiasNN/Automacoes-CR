@@ -4,20 +4,24 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import card_render
 import hub_runner as hr
 import hub_whatsapp as hw
 import oracle_queue
 import pytest
 from app.services.promovidas import obter_historico
+from PIL import Image, ImageDraw
 from promovidas import (
     CondicaoFiltro,
     ConfigExcecao,
     ConfigPainel,
     ConfigPromocao,
     calcular_kpis,
+    card as card_mod,
     carregar_config,
     extrair_chave,
     filtrar_excecoes,
@@ -32,6 +36,7 @@ from promovidas.run_promocao import (
     _resolver_destino_whatsapp,
 )
 from promovidas.snapshot import gravar_snapshot
+from tests.carregadores_modulos import acessar_privado
 
 
 def _cfg_exemplo(tmp_path: Path, *, modo: str = "sombra") -> ConfigPromocao:
@@ -521,3 +526,275 @@ def test_run_promocao_lock_timeout_encerra_telemetria_com_finish(
     assert len(finishes) == 1
     assert finishes[0][0] == 0
     assert "mutex ocupado" in finishes[0][1]
+
+
+@pytest.mark.unitario
+def test_card_promovida_tabela_sete_colunas_e_cor_customizada(tmp_path: Path) -> None:
+    cfg = ConfigPromocao(
+        slug="sentinela-preco-zero-pedidos",
+        nome="Sentinela Preco Zero Pedidos",
+        consulta="consulta.sql",
+        modo="sombra",
+        chave=("CDPEDIDO", "CDITEMPEDIDO"),
+        destinos=("whatsapp", "dashboard"),
+        painel=ConfigPainel(
+            titulo="Sentinela de Preço R$ 0,01 em Pedidos Abertos",
+            kpis=("count",),
+            colunas=(),
+        ),
+        excecao=ConfigExcecao(
+            condicoes=(),
+            renotificar_apos_horas=24.0,
+            colunas_card=(
+                "CDPEDIDO",
+                "PEDIDOCLIENTE",
+                "NOME_FANTASIA",
+                "CDITEMPEDIDO",
+                "DSPRODUTO",
+                "VLDIGITACAO",
+                "VLPADRAO",
+            ),
+            titulo_alerta="Pedido Aberto com Preço R$ 0,01",
+            cor_header="#14B8AD",
+        ),
+    )
+    rows = [
+        {
+            "CDPEDIDO": 981234,
+            "PEDIDOCLIENTE": "OC-7712",
+            "NOME_FANTASIA": "LOJA CENTRO",
+            "CDITEMPEDIDO": 1,
+            "DSPRODUTO": "RIBANA 30/1 OE PRETO",
+            "VLDIGITACAO": 0.01,
+            "VLPADRAO": 49.90,
+        }
+    ]
+
+    png_path, msg_path, manifest_path = gerar_artefatos_whatsapp(cfg, rows, tmp_path)
+    assert png_path.is_file()
+    assert msg_path.is_file()
+    assert manifest_path.is_file()
+    _, expected_h = card_render.whatsapp_safe_layout(
+        card_mod.CARD_W,
+        card_render.HEADER_H
+        + card_render.SUBBAR_H
+        + card_render.COL_HEADER_H
+        + card_render.FOOTER_H,
+        len(rows),
+        card_mod.ROW_H,
+    )
+    with Image.open(png_path) as img:
+        assert img.format == "PNG"
+        assert img.width == card_mod.CARD_W
+        assert img.height == expected_h
+        assert img.width / img.height <= 3.0
+    legenda = msg_path.read_text(encoding="utf-8")
+    assert "CDPEDIDO: 981234" in legenda
+    assert "VLDIGITACAO: 0.01" in legenda
+    assert "VLPADRAO: 49.9" in legenda
+
+
+@pytest.mark.unitario
+def test_card_promovida_moeda_fixa_e_paridade_legenda_bruta(tmp_path: Path) -> None:
+    cfg = _cfg_exemplo(tmp_path, modo="sombra")
+    fmt_vis = acessar_privado(card_mod, "_formatar_valor_visual")
+    assert fmt_vis(cfg, {"VLPADRAO": 50.0}, "VLPADRAO") == "R$ 50,00"
+    assert fmt_vis(cfg, {"VLDIGITACAO": 0.0}, "VLDIGITACAO") == "R$ 0,00"
+    assert fmt_vis(cfg, {"VLPADRAO": 49.9}, "VLPADRAO") == "R$ 49,90"
+    assert fmt_vis(cfg, {"VLPADRAO": float("nan")}, "VLPADRAO") == "—"
+    assert fmt_vis(cfg, {"VLPADRAO": float("inf")}, "VLPADRAO") == "—"
+    assert fmt_vis(cfg, {"VLPADRAO": "inf"}, "VLPADRAO") == "—"
+    valor_card = acessar_privado(card_mod, "_valor_card")
+    assert valor_card(cfg, {"VLPADRAO": float("nan")}, "VLPADRAO") == "—"
+    assert valor_card(cfg, {"VLPADRAO": "-inf"}, "VLPADRAO") == "—"
+    classif_sev = acessar_privado(card_mod, "_classificar_severidade_celula")
+    assert classif_sev("DIAS_ATE_EXPEDICAO", float("-inf"), "-INF") == "normal"
+    assert classif_sev("DIAS_ATE_EXPEDICAO", -1.0, "-1.0") == "red"
+
+    # Paridade de comprimento entre _montar_legenda_bruta (usada na paginacao)
+    # e _montar_legenda (truncate_message) exatamente no limite de 3500 chars.
+    cfg_lim = ConfigPromocao(
+        slug="teste-lim",
+        nome="Teste Lim",
+        consulta="consulta.sql",
+        modo="sombra",
+        chave=("ID",),
+        destinos=("whatsapp",),
+        painel=ConfigPainel(titulo="Teste", kpis=("count",), colunas=("ID", "DESC")),
+        excecao=ConfigExcecao(
+            condicoes=(),
+            renotificar_apos_horas=4.0,
+            colunas_card=("ID", "DESC"),
+            titulo_alerta="Titulo",
+        ),
+    )
+    rows = [{"ID": str(i), "DESC": "A" * 290} for i in range(1, 11)]
+    montar_bruta = acessar_privado(card_mod, "_montar_legenda_bruta")
+    montar_final = acessar_privado(card_mod, "_montar_legenda")
+    bruta = montar_bruta(cfg_lim, rows, None, len(rows))
+    folga = 3500 - len(bruta)
+    assert folga >= 0
+    rows[-1]["DESC"] += "A" * folga
+    bruta = montar_bruta(cfg_lim, rows, None, len(rows))
+    final = montar_final(cfg_lim, rows, None, len(rows))
+    assert len(bruta) == 3500
+    assert bruta == final
+
+    _, _, manifest_path = gerar_artefatos_whatsapp(cfg_lim, rows, tmp_path)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert len(manifest) == 1
+    assert "consulte os logs" not in manifest[0]["caption"]
+    assert len(manifest[0]["caption"]) == 3500
+
+
+@pytest.mark.unitario
+def test_card_promovida_fallback_colunas_legenda_e_limpeza_card_unico(
+    tmp_path: Path,
+) -> None:
+    cfg_sem_cols = ConfigPromocao(
+        slug="teste-fallback",
+        nome="Teste Fallback",
+        consulta="consulta.sql",
+        modo="sombra",
+        chave=("ID",),
+        destinos=("whatsapp",),
+        painel=ConfigPainel(titulo="Teste", kpis=("count",), colunas=()),
+        excecao=ConfigExcecao(
+            condicoes=(),
+            renotificar_apos_horas=4.0,
+            colunas_card=(),
+            titulo_alerta="Sem Colunas",
+        ),
+    )
+    (tmp_path / "card.png").write_bytes(b"stale")
+    rows = [{"ID": str(i), "VALOR": float(i), "STATUS": "OK"} for i in range(1, 22)]
+    _, msg_path, manifest_path = gerar_artefatos_whatsapp(cfg_sem_cols, rows, tmp_path)
+
+    assert not (tmp_path / "card.png").exists()
+    assert not msg_path.exists()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert len(manifest) == 2
+    assert "• ID: 1 | VALOR: 1.0 | STATUS: OK" in manifest[0]["caption"]
+
+    with pytest.raises(ValueError):
+        gerar_artefatos_whatsapp(cfg_sem_cols, [{"VALOR": 10}], tmp_path)
+
+
+@pytest.mark.unitario
+def test_card_promovida_7_colunas_sem_colisao_e_cor_hex_invalida(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cfg_7 = ConfigPromocao(
+        slug="teste-7-colunas",
+        nome="Teste 7",
+        consulta="consulta.sql",
+        modo="sombra",
+        chave=("CDPEDIDO",),
+        destinos=("whatsapp",),
+        painel=ConfigPainel(
+            titulo="Teste 7",
+            kpis=("count",),
+            colunas=(
+                "CDPEDIDO",
+                "CLIENTE",
+                "DESCRICAO",
+                "DIAS_ATE_EXPEDICAO",
+                "VLDIGITACAO",
+                "QTDE",
+                "SITUACAO_ALERTA",
+            ),
+        ),
+        excecao=ConfigExcecao(
+            condicoes=(),
+            renotificar_apos_horas=4.0,
+            colunas_card=(
+                "CDPEDIDO",
+                "CLIENTE",
+                "DESCRICAO",
+                "DIAS_ATE_EXPEDICAO",
+                "VLDIGITACAO",
+                "QTDE",
+                "SITUACAO_ALERTA",
+            ),
+            titulo_alerta="7 Colunas",
+            cor_header="invalido",
+        ),
+    )
+    assert (
+        acessar_privado(card_mod, "_resolver_cor_accent")(cfg_7)
+        == card_render.SOLID_AMBER
+    )
+    desenhos: list[tuple[float, float, str, Any]] = []
+    orig_text = ImageDraw.ImageDraw.text
+
+    def spy_text(
+        self: Any, xy: tuple[float, float], text: str, *args: Any, **kwargs: Any
+    ) -> Any:
+        desenhos.append((xy[0], xy[1], text, kwargs.get("font")))
+        return orig_text(self, xy, text, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", spy_text)
+    rows = [
+        {
+            "CDPEDIDO": "981234567",
+            "CLIENTE": "CLIENTE COM RAZAO SOCIAL MUITO EXTENSA LTDA",
+            "DESCRICAO": "VISCOLYCRA VORTEX PRETO SUPER LONGA DESCRICAO",
+            "DIAS_ATE_EXPEDICAO": -3,
+            "VLDIGITACAO": 0.01,
+            "QTDE": 1500.5,
+            "SITUACAO_ALERTA": "CRITICO BLOQUEADO NO FATURAMENTO",
+        }
+    ]
+    img_path, _, _ = gerar_artefatos_whatsapp(cfg_7, rows, tmp_path)
+    assert img_path.is_file()
+    linhas_tabela = [
+        d
+        for d in desenhos
+        if d[1]
+        >= (card_render.HEADER_H + card_render.SUBBAR_H + card_render.COL_HEADER_H)
+        * card_render.SCALE
+        and d[1]
+        < (
+            card_render.HEADER_H
+            + card_render.SUBBAR_H
+            + card_render.COL_HEADER_H
+            + card_mod.ROW_H
+        )
+        * card_render.SCALE
+    ]
+    linhas_tabela.sort(key=lambda item: item[0])
+    with Image.new("RGB", (card_mod.CARD_W * card_render.SCALE, 100)) as probe:
+        draw = ImageDraw.Draw(probe)
+        for atual, prox in zip(linhas_tabela, linhas_tabela[1:], strict=False):
+            bbox = draw.textbbox((atual[0], atual[1]), atual[2], font=atual[3])
+            assert bbox[2] <= prox[0]
+
+
+def test_card_promovida_rejeita_infinity_text_e_decimal_nao_finito() -> None:
+    cfg = ConfigPromocao(
+        slug="teste-nf",
+        nome="Teste NF",
+        consulta="consulta.sql",
+        modo="sombra",
+        chave=("CDPEDIDO",),
+        destinos=("whatsapp",),
+        painel=ConfigPainel(titulo="Teste", kpis=("count",), colunas=("QTDE",)),
+        excecao=ConfigExcecao(
+            condicoes=(),
+            renotificar_apos_horas=4.0,
+            colunas_card=("QTDE",),
+            titulo_alerta="Teste NF",
+        ),
+    )
+    valor_card = acessar_privado(card_mod, "_valor_card")
+    for nao_finito in ("Infinity", "-Infinity", Decimal("NaN"), Decimal("Infinity")):
+        assert valor_card(cfg, {"QTDE": nao_finito}, "QTDE") == "—"
+    extrair_numero = acessar_privado(card_mod, "_extrair_numero")
+    assert extrair_numero(Decimal("50.25")) == 50.25
+    assert extrair_numero(Decimal("NaN")) is None
+    assert extrair_numero(10**400) is None
+    fmt_visual = acessar_privado(card_mod, "_formatar_valor_visual")
+    assert (
+        fmt_visual(cfg, {"VLDIGITACAO": Decimal("50.00")}, "VLDIGITACAO") == "R$ 50,00"
+    )
+    assert fmt_visual(cfg, {"QTDE": 10**400}, "QTDE") != ""

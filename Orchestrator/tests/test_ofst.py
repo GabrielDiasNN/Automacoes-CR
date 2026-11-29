@@ -919,12 +919,23 @@ def test_build_card_image_gera_png_com_dimensoes_esperadas(tmp_path: Path) -> No
     ]
     module.build_card_image({"rows": rows}, str(out_path))
     assert out_path.exists()
+    _, expected_h = module.cr.whatsapp_safe_layout(
+        module.CARD_W,
+        module.HEADER_H + module.SUBBAR_H + module.FOOTER_H,
+        len(rows),
+        module.OB_ROW_H,
+    )
     with Image.open(out_path) as img:
         assert img.format == "PNG"
         assert img.width == module.CARD_W
-        assert img.height == (
-            module.HEADER_H + module.OB_ROW_H * len(rows) + module.FOOTER_H
-        )
+        assert img.height == expected_h
+        assert img.width / img.height <= 3.0
+
+    one_ob_path = tmp_path / "card_1ob.png"
+    module.build_card_image({"rows": rows[:1]}, str(one_ob_path))
+    with Image.open(one_ob_path) as img_1:
+        assert img_1.width == module.CARD_W
+        assert img_1.width / img_1.height <= 3.0
 
 
 def test_format_message_load_font_fallback_e_bold_sem_regular(
@@ -990,20 +1001,27 @@ def test_format_message_anti_colisao_horizontal_e_centralizacao(
         module, monkeypatch, rows, tmp_path / "card_colisao.png"
     )
 
-    with Image.new("RGB", (module.CARD_W, 100)) as probe:
+    scale = module.SCALE
+    with Image.new("RGB", (module.CARD_W * scale, 160)) as probe:
         draw = module.ImageDraw.Draw(probe)
         acao_item = next(item for item in desenhos if "pronta p/ montagem" in item[2])
         ob_item = next(item for item in desenhos if item[2].startswith("OB "))
         assert not any(item[2].strip() in {"·  …", "· …"} for item in desenhos)
 
         ob_bbox = draw.textbbox((ob_item[0], ob_item[1]), ob_item[2], font=ob_item[3])
-        assert ob_bbox[2] <= acao_item[0] - module.COL_GAP
+        assert ob_bbox[2] <= acao_item[0] - module.COL_GAP * scale
 
-        header_item = next(item for item in desenhos if "DEPÓSITO 95" in item[2])
+        for det_item in [item for item in desenhos if "Art." in item[2]]:
+            det_bbox = draw.textbbox(
+                (det_item[0], det_item[1]), det_item[2], font=det_item[3]
+            )
+            assert det_bbox[2] <= acao_item[0] - module.COL_GAP * scale
+
+        header_item = next(item for item in desenhos if "Depósito 95" in item[2])
         hb = draw.textbbox(
             (header_item[0], header_item[1]), header_item[2], font=header_item[3]
         )
-        assert abs(hb[1] - (module.HEADER_H - hb[3])) <= 2
+        assert hb[1] >= 0 and hb[3] <= module.HEADER_H * scale
 
 
 def test_format_message_teto_altura_legenda_e_sanitizacao(tmp_path: Path) -> None:
@@ -1015,6 +1033,15 @@ def test_format_message_teto_altura_legenda_e_sanitizacao(tmp_path: Path) -> Non
     assert acessar_privado(module, "_fmt_entrega")("data-invalida") == "—"
     assert acessar_privado(module, "_fmt_artigo")("1_2") == "1_2"
     assert acessar_privado(module, "_fmt_artigo")("١٢") == "١٢"
+    assert module.cr.coerce_nonneg_int(float("inf")) == 0
+    assert module.cr.coerce_nonneg_int("nan") == 0
+    trunc = module.cr.truncate_message(
+        "*TITULO*",
+        ["A" * 120, "B" * 20],
+        max_chars=90,
+    )
+    assert len(trunc) <= 90
+    assert "e mais 1 OB(s)" in trunc
 
     rows = [
         _row_mensagem(
@@ -1078,10 +1105,10 @@ def test_format_message_main_exit_codes_e_escrita_atomica(
     with pytest.raises(SystemExit) as exc:
         module.main()
     assert exc.value.code == 0
-    assert fechamentos == [True]
+    assert len(fechamentos) >= 1 and all(fechamentos)
     assert message_file.exists() and message_file.stat().st_size > 0
     assert card_file.exists() and card_file.stat().st_size > 0
-    assert not (tmp_path / "message.txt.tmp").exists()
+    assert not list(tmp_path.glob(".tmp_*.txt"))
     assert not (tmp_path / "card.png.tmp").exists()
 
     # Exit 1 quando falha escrita atomica, limpando .tmp
@@ -1092,7 +1119,7 @@ def test_format_message_main_exit_codes_e_escrita_atomica(
     with pytest.raises(SystemExit) as exc:
         module.main()
     assert exc.value.code == 1
-    assert not (tmp_path / "message.txt.tmp").exists()
+    assert not list(tmp_path.glob(".tmp_*.txt"))
     assert not (tmp_path / "card.png.tmp").exists()
 
 
