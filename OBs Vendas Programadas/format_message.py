@@ -60,6 +60,7 @@ from card_render import (  # noqa: E402
     TEXT_MAIN,
     TEXT_SECONDARY,
     TEXT_WHITE,
+    TINT_AMBER,
     TINT_BLUE,
     TINT_GHOST,
     TINT_GREEN,
@@ -137,6 +138,7 @@ SECAO_ESTILO: dict[str, tuple[str, RGB, RGB, RGB]] = {
 
 TAG_SOFT_ESTILO: dict[str, TintStyle] = {
     "TRAVADA": TINT_RED,
+    "FALTA EMBALAR": TINT_AMBER,
     "PRÉ-TIN": TINT_BLUE,
     "COMPL": TINT_PURPLE,
     "NC CQ": TINT_RED,
@@ -291,7 +293,7 @@ def _estilo_tag(tag: str) -> TintStyle:
         return TAG_SOFT_ESTILO[tag]
     if "EXP" in tag:
         return TINT_RED
-    if "PÓS-TIN" in tag or "TIN" in tag:
+    if "PÓS-TIN" in tag or "TIN" in tag or "RMC" in tag:
         return TINT_ORANGE
     return TINT_GHOST
 
@@ -305,7 +307,15 @@ def _cor_progresso_kpi(janela: str, pct: int) -> RGB:
     return SIGNAL_GREEN if pct >= 80 else SIGNAL_RED
 
 
-def _filtrar_placar_relevante(placar: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _filtrar_placar_relevante(
+    placar: list[dict[str, Any]], rows: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    janelas_rows = {str(r.get("JANELA") or "") for r in (rows or [])}
+    ocultar_d1 = (
+        bool(rows)
+        and "D-1" not in janelas_rows
+        and bool(janelas_rows & {"ATRASADO", "D0"})
+    )
     filtrados = [
         p
         for p in placar
@@ -313,6 +323,7 @@ def _filtrar_placar_relevante(placar: list[dict[str, Any]]) -> list[dict[str, An
             str(p.get("janela", "")) == "ATRASADO"
             and _safe_int_nonneg(p.get("pendentes")) == 0
         )
+        and not (ocultar_d1 and str(p.get("janela", "")) == "D-1")
     ]
     return filtrados[:8]
 
@@ -1018,7 +1029,7 @@ def build_card_image(
 ) -> None:
     """Renderiza o card PNG 2x (1140px, LANCZOS) agrupado por Janela > Fase."""
     rows: list[dict[str, Any]] = payload.get("rows", [])
-    placar = _filtrar_placar_relevante(payload.get("placar_filiais", []))
+    placar = _filtrar_placar_relevante(payload.get("placar_filiais", []), rows)
     arvore = _agrupar_janela_fase(rows)
     fonts = _load_fonts()
     col_header_y, body_start_y, footer_y = _compute_layout_y(rows, placar, arvore)

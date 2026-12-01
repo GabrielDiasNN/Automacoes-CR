@@ -266,6 +266,21 @@ def test_ovp_kanban_hifen_renderiza_travessao_esmaecido(
     for tag in (">4h PÓS-TIN", "TRAVADA", "NC CQ", "COMPL"):
         assert tag in textos_desenhados
 
+    desenhos.clear()
+    payload_emb = {
+        **payload,
+        "rows": [
+            {
+                **payload["rows"][0],
+                "TAGS": ["FALTA EMBALAR", "TRAVADA", "COMPL"],
+            }
+        ],
+    }
+    mod.build_card_image(payload_emb, str(tmp_path / "ovp_tags_emb.png"))
+    textos_emb = {t for t, _ in desenhos}
+    for tag in ("FALTA EMBALAR", "TRAVADA", "COMPL"):
+        assert tag in textos_emb
+
 
 def test_ovp_format_main_trata_erro_e_limpa_card_unico_em_multipagina(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -636,3 +651,75 @@ def test_format_card_valores_nao_finitos_e_extract_exit5_contratos(
     assert cfg_real.max_obs_por_card >= 1
     wa_cfg = json.loads((_OVP_DIR / "whatsapp-config.json").read_text(encoding="utf-8"))
     assert wa_cfg["target"]["contactIdEnv"] == "AUTOMACAO_ALERT_WHATSAPP"
+
+
+def test_ovp_extract_silencia_d1_repetida_de_dia_e_envia_quando_muda(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ext, result_file, state_tmp, _ = _setup_extract_sandbox(monkeypatch, tmp_path)
+    state_file = tmp_path / "ovp_state.json"
+    monkeypatch.setattr(
+        ext, "datetime", _fake_datetime_class(datetime(2026, 11, 30, 14, 0, 0))
+    )
+    rows_d1 = [
+        (
+            2001,
+            1,
+            "1",
+            "",
+            "N",
+            "CR-BLUMENAU/SC",
+            "20261201",
+            1,
+            "A1",
+            "010",
+            "MALHA",
+            1,
+            10,
+            "MTG-MONTAGEM",
+            1.0,
+            10,
+            50.0,
+        )
+    ]
+    monkeypatch.setattr(ext, "_fetch", lambda *_a, **_k: (_COLS_EXTRACT, rows_d1))
+
+    # 1a execucao: OB nova -> exit 0 e grava state_tmp
+    assert ext.main() == 0
+    assert state_tmp.exists()
+    state_file.write_text(state_tmp.read_text(encoding="utf-8"), encoding="utf-8")
+    state_tmp.unlink()
+
+    # 2a execucao sem mudanca -> exit 2 silencioso e sem state_tmp, mas atualiza ovp_result.json
+    assert ext.main() == 2
+    assert not state_tmp.exists()
+    snap = json.loads(result_file.read_text(encoding="utf-8"))
+    assert snap["record_counts"]["qualified"] == 1
+    assert snap["record_counts"]["notified"] == 0
+    assert snap["record_counts"]["suppressed"] == 1
+
+    # 3a execucao com mudanca de fase (10 -> 20 >4h) -> exit 0
+    rows_d1_mudou = [
+        (
+            2001,
+            1,
+            "1",
+            "",
+            "N",
+            "CR-BLUMENAU/SC",
+            "20261201",
+            1,
+            "A1",
+            "010",
+            "MALHA",
+            2,
+            20,
+            "RMC-REVISAO",
+            5.0,
+            10,
+            50.0,
+        )
+    ]
+    monkeypatch.setattr(ext, "_fetch", lambda *_a, **_k: (_COLS_EXTRACT, rows_d1_mudou))
+    assert ext.main() == 0
+    assert state_tmp.exists()

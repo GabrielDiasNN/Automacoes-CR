@@ -53,19 +53,37 @@ def _validar_float_nonneg(raw: dict[str, Any], chave: str, default: float) -> fl
     return num
 
 
+def _validar_lista_int_nonneg(
+    raw: dict[str, Any], chave: str, default: list[int]
+) -> tuple[int, ...]:
+    fases_raw = raw.get(chave, default)
+    if not isinstance(fases_raw, (list, tuple)) or any(
+        isinstance(x, bool) or not isinstance(x, int) or x < 0 for x in fases_raw
+    ):
+        raise ValueError(f"{chave} deve ser uma lista de inteiros >= 0")
+    return tuple(fases_raw)
+
+
 @dataclass(frozen=True)
 class OvpConfig:  # pylint: disable=too-many-instance-attributes
     """Parametros de negocio carregados de config.json."""
 
     janela_atraso_dias: int = 7
     hora_virada_dia: int = 6
-    fases_pre_tin_d1: tuple[int, ...] = (10, 20)
+    fases_pre_tin_d1: tuple[int, ...] = (10,)
+    fases_pre_tin_parada_d1: tuple[int, ...] = (20,)
+    horas_parado_pre_tin_d1: float = 4.0
     fase_tingimento: int = 40
     fase_expedicao: int = 150
-    horas_parado_pos_tin_d1: float = 4.0
-    horas_parado_tin_d1: float = 48.0
-    horas_parado_expedicao_150: float = 15.0
+    fase_cq: int = 160
+    horas_parado_pos_tin_d1: float = 12.0
+    horas_parado_tin_d1: float = 24.0
+    horas_parado_expedicao_150: float = 0.0
+    excluir_expedicao_d1: bool = True
+    alertar_nc_cq_d1: bool = True
+    ocultar_d1_com_dia_atual: bool = True
     silenciar_madrugada_so_d1: bool = True
+    so_d1_enviar_se_mudanca: bool = True
     max_obs_por_card: int = 20
 
     @classmethod
@@ -74,27 +92,35 @@ class OvpConfig:  # pylint: disable=too-many-instance-attributes
         raw = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
             raise ValueError("config.json deve conter um objeto JSON")
-        fases_raw = raw.get("fases_pre_tin_d1", [10, 20])
-        if not isinstance(fases_raw, (list, tuple)) or any(
-            isinstance(x, bool) or not isinstance(x, int) or x < 0 for x in fases_raw
-        ):
-            raise ValueError("fases_pre_tin_d1 deve ser uma lista de inteiros >= 0")
         return cls(
             janela_atraso_dias=_validar_int_min(raw, "janela_atraso_dias", 7, 0, 3650),
             hora_virada_dia=_validar_int_min(raw, "hora_virada_dia", 6, 0, 23),
-            fases_pre_tin_d1=tuple(fases_raw),
+            fases_pre_tin_d1=_validar_lista_int_nonneg(raw, "fases_pre_tin_d1", [10]),
+            fases_pre_tin_parada_d1=_validar_lista_int_nonneg(
+                raw, "fases_pre_tin_parada_d1", [20]
+            ),
+            horas_parado_pre_tin_d1=_validar_float_nonneg(
+                raw, "horas_parado_pre_tin_d1", 4.0
+            ),
             fase_tingimento=_validar_int_min(raw, "fase_tingimento", 40, 0),
             fase_expedicao=_validar_int_min(raw, "fase_expedicao", 150, 0),
+            fase_cq=_validar_int_min(raw, "fase_cq", 160, 0),
             horas_parado_pos_tin_d1=_validar_float_nonneg(
-                raw, "horas_parado_pos_tin_d1", 4.0
+                raw, "horas_parado_pos_tin_d1", 12.0
             ),
-            horas_parado_tin_d1=_validar_float_nonneg(raw, "horas_parado_tin_d1", 48.0),
+            horas_parado_tin_d1=_validar_float_nonneg(raw, "horas_parado_tin_d1", 24.0),
             horas_parado_expedicao_150=_validar_float_nonneg(
-                raw, "horas_parado_expedicao_150", 15.0
+                raw, "horas_parado_expedicao_150", 0.0
+            ),
+            excluir_expedicao_d1=_validar_bool(raw, "excluir_expedicao_d1", True),
+            alertar_nc_cq_d1=_validar_bool(raw, "alertar_nc_cq_d1", True),
+            ocultar_d1_com_dia_atual=_validar_bool(
+                raw, "ocultar_d1_com_dia_atual", True
             ),
             silenciar_madrugada_so_d1=_validar_bool(
                 raw, "silenciar_madrugada_so_d1", True
             ),
+            so_d1_enviar_se_mudanca=_validar_bool(raw, "so_d1_enviar_se_mudanca", True),
             max_obs_por_card=_validar_int_min(raw, "max_obs_por_card", 20, 1),
         )
 
@@ -259,12 +285,15 @@ def formatar_tempo_parado(horas: float | None) -> str:
     return f"{h}h{m:02d}" if m else f"{h}h"
 
 
-def ob_esta_pronta(row: dict[str, Any], cfg: OvpConfig) -> bool:
+def ob_esta_pronta(
+    row: dict[str, Any], cfg: OvpConfig, *, janela: str | None = None
+) -> bool:
     """Indica se a OB conta como 'pronta' no placar da filial.
 
     Conta como pronta:
     - OB encerrada (OB_STATUS == 0); ou
-    - OB aberta na fase de expedicao (150-EXP) dentro do tempo normal (<= 15h parado).
+    - OB aberta na fase de expedicao (150-EXP) em D-1 (quando excluida de D-1),
+      ou em ATRASADO/D0 dentro do corte configurado (se > 0h).
     """
     status = _to_int(row.get("OB_STATUS"))
     if status is None:
@@ -272,24 +301,74 @@ def ob_esta_pronta(row: dict[str, Any], cfg: OvpConfig) -> bool:
     if status == 0:
         return True
     fase = _to_int(row.get("CODIGO_FASE"))
+    if fase != cfg.fase_expedicao:
+        return False
+    if janela == "D-1" and cfg.excluir_expedicao_d1:
+        return True
+    if cfg.horas_parado_expedicao_150 <= 0:
+        return False
     horas = _to_float(row.get("HORAS_PARADO"))
-    if fase == cfg.fase_expedicao:
-        return horas is None or horas <= cfg.horas_parado_expedicao_150
-    return False
+    return horas is None or horas <= cfg.horas_parado_expedicao_150
+
+
+def _tem_nc_cq(row: dict[str, Any]) -> bool:
+    """Indica se ha nao conformidade estruturada de CQ (OB_QUALIDADE)."""
+    return any(
+        bool(str(row.get(campo) or "").strip())
+        for campo in ("CQ_TIPO_DEFEITO", "CQ_MOTIVO_ACPNC", "CQ_GRUPO_DEFEITO")
+    )
+
+
+def _extrair_assinatura_nc(cq_detalhe: str) -> str:
+    txt = str(cq_detalhe or "").strip()
+    if not txt.startswith("NC:"):
+        return ""
+    return txt.split(" · ", 1)[0].strip()
+
+
+def _avaliar_expedicao(
+    horas: float | None, janela: str, cfg: OvpConfig
+) -> tuple[bool, list[str]]:
+    if janela == "D-1" and cfg.excluir_expedicao_d1:
+        return False, []
+    if cfg.horas_parado_expedicao_150 <= 0:
+        return True, ["FALTA EMBALAR"]
+    if horas is not None and horas > cfg.horas_parado_expedicao_150:
+        return True, [f">{int(cfg.horas_parado_expedicao_150)}h EXP"]
+    return False, []
+
+
+def _avaliar_corte_horas(
+    horas: float | None, limite: float, tag: str
+) -> tuple[bool, list[str]]:
+    if horas is not None and horas > limite:
+        return True, [tag]
+    return False, []
 
 
 def _avaliar_d1(
-    fase: int | None, horas: float | None, cfg: OvpConfig
+    row: dict[str, Any], fase: int | None, horas: float | None, cfg: OvpConfig
 ) -> tuple[bool, list[str]]:
     if fase in cfg.fases_pre_tin_d1:
         return True, ["PRÉ-TIN"]
+    if fase in cfg.fases_pre_tin_parada_d1:
+        return _avaliar_corte_horas(
+            horas,
+            cfg.horas_parado_pre_tin_d1,
+            f">{int(cfg.horas_parado_pre_tin_d1)}h RMC",
+        )
     if fase == cfg.fase_tingimento:
-        if horas is not None and horas > cfg.horas_parado_tin_d1:
-            return True, [f">{int(cfg.horas_parado_tin_d1)}h TIN"]
-        return False, []
-    if horas is not None and horas > cfg.horas_parado_pos_tin_d1:
-        return True, [f">{int(cfg.horas_parado_pos_tin_d1)}h PÓS-TIN"]
-    return False, []
+        return _avaliar_corte_horas(
+            horas, cfg.horas_parado_tin_d1, f">{int(cfg.horas_parado_tin_d1)}h TIN"
+        )
+    ok_pos, tags_pos = _avaliar_corte_horas(
+        horas,
+        cfg.horas_parado_pos_tin_d1,
+        f">{int(cfg.horas_parado_pos_tin_d1)}h PÓS-TIN",
+    )
+    if cfg.alertar_nc_cq_d1 and fase == cfg.fase_cq and _tem_nc_cq(row):
+        return True, tags_pos
+    return ok_pos, tags_pos
 
 
 def avaliar_elegibilidade(
@@ -305,18 +384,14 @@ def avaliar_elegibilidade(
     fase = _to_int(row.get("CODIGO_FASE"))
     horas = _to_float(row.get("HORAS_PARADO"))
 
-    # Regra transversal da fase 150 (EXP-EXPEDICAO ACABADO):
-    # entra apenas se tempo parado > horas_parado_expedicao_150 (padrao 15h).
     if fase == cfg.fase_expedicao:
-        if horas is not None and horas > cfg.horas_parado_expedicao_150:
-            return True, [f">{int(cfg.horas_parado_expedicao_150)}h EXP"]
-        return False, []
+        return _avaliar_expedicao(horas, janela, cfg)
 
     if janela in ("ATRASADO", "D0"):
         return True, []
 
     if janela == "D-1":
-        return _avaliar_d1(fase, horas, cfg)
+        return _avaliar_d1(row, fase, horas, cfg)
 
     return False, []
 
@@ -335,6 +410,41 @@ def deve_silenciar_madrugada(
         int(contagem_janelas.get("ATRASADO", 0)) == 0
         and int(contagem_janelas.get("D0", 0)) == 0
     )
+
+
+def houve_mudanca_relevante_d1(
+    alertas: list[dict[str, Any]],
+    estado_anterior: dict[str, dict[str, Any]],
+) -> bool:
+    """Retorna True quando ha OB nova, troca de fase ou NC CQ nova/alterada."""
+    for item in alertas:
+        ob_id = str(item.get("NUMERO_OB") or "")
+        anterior = estado_anterior.get(ob_id)
+        if not isinstance(anterior, dict):
+            return True
+        if _to_int(anterior.get("codigo_fase")) != _to_int(item.get("CODIGO_FASE")):
+            return True
+        nc_ant = str(anterior.get("nc_cq") or "").strip()
+        if _extrair_assinatura_nc(str(item.get("CQ_DETALHE") or "")) != nc_ant:
+            return True
+    return False
+
+
+def deve_silenciar_d1_sem_mudanca(
+    resultado: dict[str, Any],
+    estado_anterior: dict[str, dict[str, Any]],
+    cfg: OvpConfig,
+) -> bool:
+    """Quando ha apenas D-1 (ATRASADO=0 e D0=0), silencia sem mudanca relevante."""
+    if not cfg.so_d1_enviar_se_mudanca:
+        return False
+    contagem = resultado.get("contagem_janelas", {})
+    if int(contagem.get("ATRASADO", 0)) > 0 or int(contagem.get("D0", 0)) > 0:
+        return False
+    alertas = resultado.get("rows", [])
+    if not alertas:
+        return False
+    return not houve_mudanca_relevante_d1(alertas, estado_anterior)
 
 
 def _acumular_placar(
@@ -358,7 +468,7 @@ def _acumular_placar(
             "total": 0,
         }
     placar_acc[chave_placar]["total"] += 1
-    chave_cont = "prontas" if ob_esta_pronta(row, cfg) else "pendentes"
+    chave_cont = "prontas" if ob_esta_pronta(row, cfg, janela=janela) else "pendentes"
     placar_acc[chave_placar][chave_cont] += 1
 
 
@@ -528,6 +638,7 @@ def _processar_linhas(
             "codigo_fase": item["CODIGO_FASE"],
             "expedirem": item["EXPEDIREM"],
             "filial": item["FILIAL"],
+            "nc_cq": _extrair_assinatura_nc(item["CQ_DETALHE"]),
         }
 
     return placar_acc, alertas, novo_estado, (contadores[0], contadores[1])
@@ -543,6 +654,16 @@ def processar_extracao(
     placar_acc, alertas, novo_estado, (validadas, rejeitadas) = _processar_linhas(
         raw_rows, data_op, cfg, estado_anterior or {}
     )
+    d1_suprimidas = 0
+    if cfg.ocultar_d1_com_dia_atual and any(
+        r["JANELA"] in ("ATRASADO", "D0") for r in alertas
+    ):
+        d1_suprimidas = sum(1 for r in alertas if r["JANELA"] == "D-1")
+        alertas = [r for r in alertas if r["JANELA"] != "D-1"]
+        novo_estado = {
+            ob_id: st for ob_id, st in novo_estado.items() if st.get("janela") != "D-1"
+        }
+
     _ordenar_alertas(alertas)
     contagem_janelas = {
         "ATRASADO": sum(1 for r in alertas if r["JANELA"] == "ATRASADO"),
@@ -554,6 +675,7 @@ def processar_extracao(
         "total_alertas": len(alertas),
         "validadas": validadas,
         "rejeitadas": rejeitadas,
+        "d1_suprimidas": d1_suprimidas,
         "contagem_janelas": contagem_janelas,
         "placar_filiais": _finalizar_placar(placar_acc),
         "rows": alertas,
