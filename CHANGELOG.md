@@ -2,6 +2,20 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.133] - 01/12/2026
+
+Refinamento das regras de priorização, fase `150-EXP`, critérios internos de `D-1` e supressão de reenvio repetitivo na automação **OBs Vendas Programadas (`OVP-08`)**, alinhado por entrevista operacional (`/grill-me`) e validado por suíte unitária (`34 passed`), governança estrita e `-DryRun` em produção somente leitura.
+
+### Alterado
+
+- **Regras de negócio, extração e apresentação (`OBs Vendas Programadas/`):**
+  - `rules.py` e `config.json`: ocultação automática de `D-1` da lista de alertas e de `next_state` sempre que houver qualquer OB em `ATRASADO` ou `D0` (`ocultar_d1_com_dia_atual`), preservando o `placar_filiais` completo no `ovp_result.json` para o Dashboard (`/pcp`).
+  - Inclusão integral da fase `150-EXP` aberta (`0h`, tag `FALTA EMBALAR`) em `ATRASADO` e `D0` (e contagem como pendente em `ob_esta_pronta`), excluindo `150-EXP` dos alertas de `D-1` (`excluir_expedicao_d1 = true`, contando como pronta no placar de `D-1`).
+  - Ajuste fino dos critérios de `D-1`: `10-MTG` (`0h`), `20-RMC` (`> 4h`, tag `>4h RMC`), `40-TIN` (`> 24h`, tag `>24h TIN`), `160-CDQ` com `NC CQ` (`0h`, independente de horas paradas) e demais fases pós-tingimento (`> 12h`, tag `>12h PÓS-TIN`).
+  - `extract_ovp.py` e `rules.py`: quando houver apenas `D-1` (`ATRASADO=0` e `D0=0`), mantém silêncio na madrugada (`00:00–05:59`) e, nos demais horários, dispara WhatsApp apenas se houver mudança relevante (`OB` nova, troca de fase ou `NC CQ` nova/alterada), persistindo `nc_cq` em `next_state` e encerrando com `exit 2` sem criar `.tmp` quando inalterado.
+  - `format_message.py`: filtro em `_filtrar_placar_relevante` para ocultar mini-cards de `D-1` no PNG quando `D-1` estiver oculta dos alertas, e estilo `TINT_AMBER` para `FALTA EMBALAR`.
+  - Documentação sincronizada (`README.md`, `OBs Vendas Programadas/README.md`, `OBs Vendas Programadas/CONTEXT.md`) e cobertura ampliada em `Orchestrator/tests/test_ovp_rules.py` e `Orchestrator/tests/test_obs-vendas-programadas.py`.
+
 ## [1.3.132] - 29/11/2026
 
 Entrega da automação **OBs Vendas Programadas (`OVP-08`)** sobre o motor compartilhado `lib/python/obs_cards_runner.py` e endurecimento transversal dos geradores/renderizadores de cards (`lib/python/card_render.py`, `lib/python/obp_config.py`, `lib/python/promovidas/card.py`, `OBs Paradas Fase/`, `OBs Fluxo Sem Tingimento/`, `OBs Restricao Branco/`), validado por ciclo `loop-agentico` com revisão stateless (`0 CRÍTICO`, `0 ALTO`) e gates determinísticos completos.

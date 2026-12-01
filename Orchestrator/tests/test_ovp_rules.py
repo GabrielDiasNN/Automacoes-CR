@@ -93,40 +93,60 @@ def test_classificacao_janelas() -> None:
     assert rules.classificar_janela("20261203", op, 7) is None
 
 
-def test_regra_fase_150_acima_15h_em_todas_as_janelas() -> None:
+def test_regra_fase_150_integral_em_dia_atual_e_excluida_em_d1() -> None:
     rules, _, _ = _carregar_ovp()
     cfg = rules.OvpConfig()
-    for janela in ("ATRASADO", "D0", "D-1"):
-        ok_normal, _ = rules.avaliar_elegibilidade(
-            _row(fase=150, horas=15.0), janela, cfg
+    for janela in ("ATRASADO", "D0"):
+        ok_zero, tags_zero = rules.avaliar_elegibilidade(
+            _row(fase=150, horas=0.0), janela, cfg
         )
-        assert ok_normal is False
-        ok_critico, tags = rules.avaliar_elegibilidade(
-            _row(fase=150, horas=15.1), janela, cfg
+        assert ok_zero is True
+        assert "FALTA EMBALAR" in tags_zero
+        assert (
+            rules.ob_esta_pronta(_row(fase=150, horas=0.0), cfg, janela=janela) is False
         )
-        assert ok_critico is True
-        assert ">15h EXP" in tags
+
+    ok_d1, tags_d1 = rules.avaliar_elegibilidade(_row(fase=150, horas=30.0), "D-1", cfg)
+    assert ok_d1 is False
+    assert tags_d1 == []
+    assert rules.ob_esta_pronta(_row(fase=150, horas=30.0), cfg, janela="D-1") is True
 
 
-def test_regra_d1_sem_fase_40_e_pos_tin_acima_4h() -> None:
+def test_regra_d1_fases_e_tempos_especificos() -> None:
     rules, _, _ = _carregar_ovp()
     cfg = rules.OvpConfig()
-    ok10, tags10 = rules.avaliar_elegibilidade(_row(fase=10, horas=0.5), "D-1", cfg)
+    ok10, tags10 = rules.avaliar_elegibilidade(_row(fase=10, horas=0.0), "D-1", cfg)
     assert ok10 is True and "PRÉ-TIN" in tags10
-    ok20, _ = rules.avaliar_elegibilidade(_row(fase=20, horas=1.0), "D-1", cfg)
-    assert ok20 is True
-    ok40_normal, _ = rules.avaliar_elegibilidade(_row(fase=40, horas=48.0), "D-1", cfg)
+
+    ok20_ok, _ = rules.avaliar_elegibilidade(_row(fase=20, horas=4.0), "D-1", cfg)
+    assert ok20_ok is False
+    ok20_parado, tags20 = rules.avaliar_elegibilidade(
+        _row(fase=20, horas=4.1), "D-1", cfg
+    )
+    assert ok20_parado is True and ">4h RMC" in tags20
+
+    ok40_normal, _ = rules.avaliar_elegibilidade(_row(fase=40, horas=24.0), "D-1", cfg)
     assert ok40_normal is False
     ok40_travada, tags40 = rules.avaliar_elegibilidade(
-        _row(fase=40, horas=48.5), "D-1", cfg
+        _row(fase=40, horas=24.1), "D-1", cfg
     )
-    assert ok40_travada is True and ">48h TIN" in tags40
-    ok_pos_ok, _ = rules.avaliar_elegibilidade(_row(fase=90, horas=4.0), "D-1", cfg)
+    assert ok40_travada is True and ">24h TIN" in tags40
+
+    ok_pos_ok, _ = rules.avaliar_elegibilidade(_row(fase=90, horas=12.0), "D-1", cfg)
     assert ok_pos_ok is False
     ok_pos_parado, tags_pos = rules.avaliar_elegibilidade(
-        _row(fase=90, horas=4.1), "D-1", cfg
+        _row(fase=90, horas=12.1), "D-1", cfg
     )
-    assert ok_pos_parado is True and ">4h PÓS-TIN" in tags_pos
+    assert ok_pos_parado is True and ">12h PÓS-TIN" in tags_pos
+
+    ok_cq_nc, _ = rules.avaliar_elegibilidade(
+        _row(fase=160, horas=0.5, CQ_TIPO_DEFEITO="MANCHA"), "D-1", cfg
+    )
+    assert ok_cq_nc is True
+    ok_cq_sem_nc, _ = rules.avaliar_elegibilidade(
+        _row(fase=160, horas=12.0), "D-1", cfg
+    )
+    assert ok_cq_sem_nc is False
 
 
 def test_silenciar_madrugada_quando_so_ha_d1() -> None:
@@ -165,13 +185,14 @@ def test_placar_filial_e_tags_evolucao() -> None:
     ]
     prev = {"4": {"codigo_fase": 40}, "5": {"codigo_fase": 40}}
     res = rules.processar_extracao(raw, op, cfg, estado_anterior=prev)
-    assert res["total_alertas"] == 3
+    assert res["total_alertas"] == 4
     placar = res["placar_filiais"][0]
-    assert placar["prontas"] == 2
+    assert placar["prontas"] == 1
     assert placar["total"] == 5
-    assert placar["pct_prontas"] == 40
+    assert placar["pct_prontas"] == 20
 
     tags_por_ob = {r["NUMERO_OB"]: r["TAGS"] for r in res["rows"]}
+    assert "FALTA EMBALAR" in tags_por_ob["2"]
     assert "NOVA" in tags_por_ob["3"]
     assert "AVANÇOU" in tags_por_ob["4"]
     assert "TRAVADA" in tags_por_ob["5"]
@@ -350,7 +371,7 @@ def test_legenda_executiva_sem_complementos() -> None:
         ),
         _row(
             ob=194551,
-            expedirem="20261202",
+            expedirem="20261201",
             filial="CR-APUCARANA1/PR",
             fase=80,
             sequencia=4,
@@ -510,3 +531,81 @@ def test_ovp_config_validacao_int_estrita_e_tempo_parado_nao_finito(
     assert len(trunc_base) <= 20
     assert "consulte os logs" not in trunc_base
     assert trunc_base == "*HEADER*\nLinha 1"
+
+
+def test_d1_oculta_quando_ha_dia_atual_mas_preserva_placar_no_json() -> None:
+    rules, fmt, _ = _carregar_ovp()
+    cfg = rules.OvpConfig()
+    op = date(2026, 12, 1)
+    raw = [
+        _row(ob=10, expedirem="20261201", filial="CR-SAO PAULO2/SP", fase=40),
+        _row(
+            ob=20,
+            expedirem="20261202",
+            filial="CR-APUCARANA1/PR",
+            fase=10,
+            horas=1.0,
+        ),
+        _row(
+            ob=21,
+            expedirem="20261202",
+            filial="CR-APUCARANA1/PR",
+            fase=150,
+            horas=25.0,
+        ),
+    ]
+    res = rules.processar_extracao(raw, op, cfg)
+    assert res["total_alertas"] == 1
+    assert res["d1_suprimidas"] == 1
+    assert res["contagem_janelas"] == {"ATRASADO": 0, "D0": 1, "D-1": 0}
+    assert [r["NUMERO_OB"] for r in res["rows"]] == ["10"]
+    assert set(res["next_state"]) == {"10"}
+    assert {p["janela"] for p in res["placar_filiais"]} == {"D0", "D-1"}
+
+    placar_card = acessar_privado(fmt, "_filtrar_placar_relevante")(
+        res["placar_filiais"], res["rows"]
+    )
+    assert [p["janela"] for p in placar_card] == ["D0"]
+
+
+def test_so_d1_detecta_mudanca_relevante_e_silencia_repeticao() -> None:
+    rules, _, _ = _carregar_ovp()
+    cfg = rules.OvpConfig()
+    op = date(2026, 12, 1)
+    raw_d1 = [
+        _row(
+            ob=301,
+            expedirem="20261202",
+            fase=160,
+            horas=5.0,
+            CQ_TIPO_DEFEITO="MANCHA",
+        ),
+        _row(ob=302, expedirem="20261202", fase=10, horas=1.0),
+    ]
+    res1 = rules.processar_extracao(raw_d1, op, cfg, estado_anterior={})
+    assert res1["total_alertas"] == 2
+    assert rules.deve_silenciar_d1_sem_mudanca(res1, {}, cfg) is False
+
+    prev = res1["next_state"]
+    res_igual = rules.processar_extracao(raw_d1, op, cfg, estado_anterior=prev)
+    assert rules.deve_silenciar_d1_sem_mudanca(res_igual, prev, cfg) is True
+
+    raw_fase = [
+        raw_d1[0],
+        _row(ob=302, expedirem="20261202", fase=20, horas=5.0),
+    ]
+    res_fase = rules.processar_extracao(raw_fase, op, cfg, estado_anterior=prev)
+    assert rules.deve_silenciar_d1_sem_mudanca(res_fase, prev, cfg) is False
+
+    raw_nc = [
+        _row(
+            ob=301,
+            expedirem="20261202",
+            fase=160,
+            horas=5.0,
+            CQ_TIPO_DEFEITO="TONALIDADE",
+        ),
+        raw_d1[1],
+    ]
+    res_nc = rules.processar_extracao(raw_nc, op, cfg, estado_anterior=prev)
+    assert rules.deve_silenciar_d1_sem_mudanca(res_nc, prev, cfg) is False

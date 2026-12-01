@@ -7,7 +7,8 @@
 
 Le a consulta SQL somente leitura em queries/obs_vendas_programadas.sql,
 aplica as regras puras de rules.py (dia operacional com virada as 06:00,
-janelas ATRASADO/D0/D-1, fase 150 > 15h e D-1 pos-tingimento > 4h) e grava:
+janelas ATRASADO/D0/D-1, 150-EXP em ATRASADO/D0, D-1 com 10-MTG 0h,
+20-RMC > 4h, 40-TIN > 24h, pos-tingimento > 12h e NC CQ 0h) e grava:
 - ovp_result.json (snapshot estruturado pronto para cards e Dashboard /pcp);
 - ovp_state.json.tmp (consolidado pelo runner somente apos ACK do WhatsApp).
 """
@@ -43,6 +44,7 @@ from oracle_retry import CircuitBreakerError, make_oracle_retry  # noqa: E402
 from rules import (  # noqa: E402
     OvpConfig,
     calcular_data_operacional,
+    deve_silenciar_d1_sem_mudanca,
     deve_silenciar_madrugada,
     janela_datas_consulta,
     processar_extracao,
@@ -168,6 +170,7 @@ def _montar_snapshot(
         "janela_consulta": {"dt_ini": janela[0], "dt_fim": janela[1]},
         "total_extraidas_oracle": raw_count,
         "total_alertas": total_alertas,
+        "d1_suprimidas": int(resultado.get("d1_suprimidas", 0)),
         "contagem_janelas": resultado["contagem_janelas"],
         "placar_filiais": resultado["placar_filiais"],
         "record_counts": {
@@ -183,32 +186,59 @@ def _montar_snapshot(
     }
 
 
+def _resolver_motivo_silencio(
+    agora: datetime,
+    resultado: dict[str, Any],
+    prev_state: dict[str, dict[str, Any]],
+    cfg: OvpConfig,
+    override_dt: str,
+) -> str:
+    if resultado["total_alertas"] <= 0 or override_dt:
+        return ""
+    if deve_silenciar_madrugada(agora, resultado["contagem_janelas"], cfg):
+        return "madrugada"
+    if deve_silenciar_d1_sem_mudanca(resultado, prev_state, cfg):
+        return "d1_sem_mudanca"
+    return ""
+
+
 def _registrar_resultado_extracao(
     agora: datetime,
     janela: tuple[str, str],
     raw_count: int,
     resultado: dict[str, Any],
-    exec_ctx: tuple[str, bool],
+    exec_ctx: tuple[str, str],
 ) -> int:
-    exec_id, silenciado = exec_ctx
+    exec_id, motivo_silencio = exec_ctx
     cont = resultado["contagem_janelas"]
     snapshot = _montar_snapshot(
-        agora, janela, raw_count, resultado, silenciado_madrugada=silenciado
+        agora, janela, raw_count, resultado, silenciado_madrugada=bool(motivo_silencio)
     )
     _write_json_atomic(RESULT_FILE, snapshot)
 
+    d1_sup = int(resultado.get("d1_suprimidas", 0))
+    sup_msg = f" | d1_ocultadas={d1_sup}" if d1_sup else ""
     log(
         "Extracao concluida: "
         f"{raw_count} OBs na janela | "
         f"alertas={resultado['total_alertas']} "
-        f"(ATRASADO={cont['ATRASADO']}, D0={cont['D0']}, D-1={cont['D-1']})",
+        f"(ATRASADO={cont['ATRASADO']}, D0={cont['D0']}, D-1={cont['D-1']}){sup_msg}",
         "INFO",
         exec_id,
     )
 
-    if silenciado:
+    if motivo_silencio == "madrugada":
         log(
             "Madrugada (antes das 06:00) sem OBs em ATRASADO ou D0 (apenas D-1); "
+            "encerrando silenciosamente com exit 2.",
+            "INFO",
+            exec_id,
+        )
+        return 2
+
+    if motivo_silencio == "d1_sem_mudanca":
+        log(
+            "Apenas D-1 sem mudanca relevante (OB nova, troca de fase ou NC CQ); "
             "encerrando silenciosamente com exit 2.",
             "INFO",
             exec_id,
@@ -254,20 +284,17 @@ def main() -> int:
     if err_code:
         return err_code
 
-    resultado = processar_extracao(
-        raw_rows, data_op, cfg, estado_anterior=_read_prev_state(STATE_FILE, exec_id)
-    )
-    silenciado = (
-        resultado["total_alertas"] > 0
-        and not override_dt
-        and deve_silenciar_madrugada(agora, resultado["contagem_janelas"], cfg)
+    prev_state = _read_prev_state(STATE_FILE, exec_id)
+    resultado = processar_extracao(raw_rows, data_op, cfg, estado_anterior=prev_state)
+    motivo_silencio = _resolver_motivo_silencio(
+        agora, resultado, prev_state, cfg, override_dt
     )
     return _registrar_resultado_extracao(
         agora,
         (dt_ini, dt_fim),
         len(raw_rows),
         resultado,
-        (exec_id, silenciado),
+        (exec_id, motivo_silencio),
     )
 
 
