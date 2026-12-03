@@ -1,7 +1,7 @@
 {
-  "id": "OVP-08",
-  "name": "OBs Vendas Programadas",
-  "slug": "obs-vendas-programadas",
+  "id": "OPC-08",
+  "name": "OBs Prioridade Carregamento",
+  "slug": "obs-prioridade-carregamento",
   "criticality": "high",
   "sla_minutes": 180,
   "owner_area": "PCP - Tinturaria",
@@ -13,11 +13,11 @@
   "max_retries": 2,
   "schedule_summary": "A cada 2 horas, 24/7 (0 */2 * * *)",
   "schedule": "{\"schedule_version\":2,\"schedule_type\":\"cron\",\"cron_expression\":\"0 */2 * * *\",\"timezone\":\"America/Sao_Paulo\"}",
-  "runbook_path": "docs/runbooks/obs-vendas-programadas-runbook.md",
-  "context_path": "OBs Vendas Programadas/CONTEXT.md",
-  "readme_path": "OBs Vendas Programadas/README.md",
+  "runbook_path": "docs/runbooks/obs-prioridade-carregamento-runbook.md",
+  "context_path": "OBs Prioridade Carregamento/CONTEXT.md",
+  "readme_path": "OBs Prioridade Carregamento/README.md",
   "orchestrator": {
-    "script_path": "./OBs Vendas Programadas/run.ps1"
+    "script_path": "./OBs Prioridade Carregamento/run.ps1"
   },
   "dependencies": {
     "oracle": true,
@@ -25,7 +25,7 @@
     "whatsapp": true
   },
   "smoke_tests": [
-    "Orchestrator/tests/test_obs-vendas-programadas.py",
-    "Orchestrator/tests/test_ovp_rules.py"
+    "Orchestrator/tests/test_obs-prioridade-carregamento.py",
+    "Orchestrator/tests/test_opc_rules.py"
   ]
 }

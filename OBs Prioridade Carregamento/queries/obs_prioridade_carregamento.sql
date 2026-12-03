@@ -1,9 +1,11 @@
 /* =============================================================================
-OBJETIVO: Extrair OBs de vendas programadas para filiais (OVP-08) na janela
-          operacional [dt_ini, dt_fim], incluindo encerradas para placar de
-          progresso por filial, fase atual, sequencia, tempo parado, pecas,
-          kilos, programacao, complemento e detalhes de CQ (fase 160).
-DOMINIO: OBs Vendas Programadas (OVP-08)
+OBJETIVO: Extrair OBs de prioridade de carregamento (OPC-08) para filiais
+          (CR-%, exceto CR-MATRIZ/CR-TEX/CR-CONFECCAO) e clientes externos
+          (venda de malha e beneficiamento de terceiros) na janela operacional
+          [dt_ini, dt_fim], incluindo encerradas para placar por destino, fase
+          atual, sequencia, tempo parado, pecas, kilos, programacao,
+          complemento e detalhes de CQ (fase 160).
+DOMINIO: OBs Prioridade Carregamento (OPC-08)
 TIPO: SELECT (Somente Leitura)
 PARAMETROS / BINDS: :dt_ini (YYYYMMDD), :dt_fim (YYYYMMDD)
 TABELAS FISICAS: PEDIDOCOMERCIAL, PESSOASFJ, ITENSPEDIDOGRADE,
@@ -14,15 +16,47 @@ TABELAS FISICAS: PEDIDOCOMERCIAL, PESSOASFJ, ITENSPEDIDOGRADE,
                  OBSERVACAO
 ============================================================================= */
 
-WITH OB_FILIAL AS (
+WITH OB_DESTINO AS (
     SELECT /*+ MATERIALIZE */
            PPOB.NUMEROOB AS NUMERO_OB,
            MIN(IPQ.EXPEDIREM) AS EXPEDIREM,
-           MIN(PED.PEDIDO) AS PEDIDO,
-           MIN(TRIM(PED.PEDIDOCLIENTE)) AS PROGRAMACAO,
+           MIN(PED.PEDIDO) KEEP (
+               DENSE_RANK FIRST ORDER BY IPQ.EXPEDIREM,
+               CASE WHEN TRIM(PESR.NOMEFANTASIA) LIKE 'CR-%' THEN 0 ELSE 1 END,
+               PED.PEDIDO
+           ) AS PEDIDO,
+           MIN(PED.TIPOPEDIDO) KEEP (
+               DENSE_RANK FIRST ORDER BY IPQ.EXPEDIREM,
+               CASE WHEN TRIM(PESR.NOMEFANTASIA) LIKE 'CR-%' THEN 0 ELSE 1 END,
+               PED.PEDIDO
+           ) AS TIPO_PEDIDO,
+           MIN(PED.CD_SUBTIPOPED) KEEP (
+               DENSE_RANK FIRST ORDER BY IPQ.EXPEDIREM,
+               CASE WHEN TRIM(PESR.NOMEFANTASIA) LIKE 'CR-%' THEN 0 ELSE 1 END,
+               PED.PEDIDO
+           ) AS SUBTIPO_PEDIDO,
+           MIN(
+               CASE
+                   WHEN TRIM(PESR.NOMEFANTASIA) LIKE 'CR-%' THEN 'FILIAL'
+                   ELSE 'CLIENTE'
+               END
+           ) KEEP (
+               DENSE_RANK FIRST ORDER BY IPQ.EXPEDIREM,
+               CASE WHEN TRIM(PESR.NOMEFANTASIA) LIKE 'CR-%' THEN 0 ELSE 1 END,
+               PED.PEDIDO
+           ) AS TIPO_DESTINO,
+           MIN(TRIM(PED.PEDIDOCLIENTE)) KEEP (
+               DENSE_RANK FIRST ORDER BY IPQ.EXPEDIREM,
+               CASE WHEN TRIM(PESR.NOMEFANTASIA) LIKE 'CR-%' THEN 0 ELSE 1 END,
+               PED.PEDIDO
+           ) AS PROGRAMACAO,
            MAX(TRIM(ITP.OBS)) AS OBS_ITEM,
            MAX(CASE WHEN UPPER(TRIM(ITP.OBS)) LIKE '%COMPLEMENTO%' THEN 'S' ELSE 'N' END) AS EH_COMPLEMENTO,
-           MIN(TRIM(PESR.NOMEFANTASIA)) AS FILIAL,
+           MIN(TRIM(PESR.NOMEFANTASIA)) KEEP (
+               DENSE_RANK FIRST ORDER BY IPQ.EXPEDIREM,
+               CASE WHEN TRIM(PESR.NOMEFANTASIA) LIKE 'CR-%' THEN 0 ELSE 1 END,
+               PED.PEDIDO
+           ) AS FILIAL,
            OB.STATUS AS OB_STATUS,
            OB.CODIGO_REDUZIDO
       FROM SGTPRD.PEDIDOCOMERCIAL PED
@@ -36,7 +70,7 @@ WITH OB_FILIAL AS (
       JOIN SGTPRD.ITENSPEDIDOQTDES IPQ
         ON IPQ.IDITEMPEDGRADE = IPG.IDITENSPEDIDOGRADE
       -- Nao filtrar OFP.QUANTIDADE_ATUAL <> 0: OBs encerradas (OB.STATUS = 0) zeram
-      -- QUANTIDADE_ATUAL ao concluir e sao necessarias para o placar_filiais (validado em DBPRD).
+      -- QUANTIDADE_ATUAL ao concluir e sao necessarias para o placar por destino.
       JOIN SGTPRD.OFPEDIDO OFP
         ON OFP.IDITENSPEDIDOQTDES = IPQ.IDITENSPEDIDOQTDES
       JOIN SGTPRD.OFORDENS OFO
@@ -50,18 +84,30 @@ WITH OB_FILIAL AS (
        AND PPOB.REDUZIDO = OFO.REDUZIDO
       JOIN SGTPRD.OB OB
         ON OB.NUMERO_OB = PPOB.NUMEROOB
-     WHERE PED.TIPOPEDIDO = 2
-       AND PED.CD_SUBTIPOPED = 1
-       AND TRIM(PESR.NOMEFANTASIA) LIKE 'CR-%'
-       AND TRIM(PESR.NOMEFANTASIA) NOT LIKE 'CR-MATRIZ%'
-       AND TRIM(PESR.NOMEFANTASIA) NOT LIKE 'CR-TEX%'
-       AND TRIM(PESR.NOMEFANTASIA) NOT LIKE 'CR-CONFECCAO%'
-       AND IPQ.EXPEDIREM BETWEEN :dt_ini AND :dt_fim
+     WHERE IPQ.EXPEDIREM BETWEEN :dt_ini AND :dt_fim
+       AND NVL(PED.SITUACAO, 0) <> 6
+       AND (
+           (
+               PED.TIPOPEDIDO = 2
+               AND PED.CD_SUBTIPOPED = 1
+               AND TRIM(PESR.NOMEFANTASIA) LIKE 'CR-%'
+               AND TRIM(PESR.NOMEFANTASIA) NOT LIKE 'CR-MATRIZ%'
+               AND TRIM(PESR.NOMEFANTASIA) NOT LIKE 'CR-TEX%'
+               AND TRIM(PESR.NOMEFANTASIA) NOT LIKE 'CR-CONFECCAO%'
+           )
+           OR (
+               TRIM(PESR.NOMEFANTASIA) NOT LIKE 'CR-%'
+               AND (
+                   (PED.TIPOPEDIDO = 0 AND PED.CD_SUBTIPOPED IN (4, 5))
+                   OR (PED.TIPOPEDIDO = 3 AND PED.CD_SUBTIPOPED IN (2, 3, 6))
+               )
+           )
+       )
      GROUP BY PPOB.NUMEROOB, OB.STATUS, OB.CODIGO_REDUZIDO
 ),
 OB_ABERTAS AS (
     SELECT /*+ MATERIALIZE */ NUMERO_OB
-      FROM OB_FILIAL
+      FROM OB_DESTINO
      WHERE OB_STATUS <> 0
 ),
 FASES_RESUMO AS (
@@ -148,6 +194,9 @@ QT_PROG AS (
 )
 SELECT F.NUMERO_OB,
        F.PEDIDO,
+       F.TIPO_PEDIDO,
+       F.SUBTIPO_PEDIDO,
+       F.TIPO_DESTINO,
        F.PROGRAMACAO,
        F.OBS_ITEM,
        F.EH_COMPLEMENTO,
@@ -167,7 +216,7 @@ SELECT F.NUMERO_OB,
        CQQ.CQ_TIPO_DEFEITO,
        CQQ.CQ_MOTIVO_ACPNC,
        CQO.CQ_OBS_TEXTO
-  FROM OB_FILIAL F
+  FROM OB_DESTINO F
   LEFT JOIN FASE_ATUAL FA
     ON FA.NUMERO_OB = F.NUMERO_OB
   LEFT JOIN CQ_QUALIDADE CQQ
@@ -180,4 +229,4 @@ SELECT F.NUMERO_OB,
     ON QP.NUMERO_OB = F.NUMERO_OB
   LEFT JOIN SGTPRD.ITENS_ESTOQUE ITE
     ON ITE.CODIGO_REDUZIDO = F.CODIGO_REDUZIDO
- ORDER BY F.EXPEDIREM, F.FILIAL, F.NUMERO_OB
+ ORDER BY F.TIPO_DESTINO DESC, F.EXPEDIREM, F.FILIAL, F.NUMERO_OB

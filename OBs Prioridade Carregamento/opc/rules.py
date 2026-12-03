@@ -1,18 +1,17 @@
 # {
-#   "version": "1.0.0",
-#   "description": "Regras puras de negocio da automacao OBs Vendas Programadas (OVP-08)"
+#   "version": "2.0.0",
+#   "description": "Regras puras de negocio da automacao OBs Prioridade Carregamento (OPC-08)"
 # }
-"""Regras puras de classificacao, placar por filial e evolucao da OVP-08."""
+"""Regras puras de classificacao, placar por destino e evolucao da OPC-08."""
 
 from __future__ import annotations
 
-import json
 import math
 import re
-from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from pathlib import Path
-from typing import Any
+from typing import Any, Final
+
+from opc.config import OpcConfig, PerfilClassificacaoConfig
 
 JANELA_ORDEM: dict[str, int] = {
     "ATRASADO": 0,
@@ -20,131 +19,72 @@ JANELA_ORDEM: dict[str, int] = {
     "D-1": 2,
 }
 
+TIPO_DESTINO_FILIAL: Final[str] = "FILIAL"
+TIPO_DESTINO_CLIENTE: Final[str] = "CLIENTE"
+TIPO_PEDIDO_TERCEIROS: Final[int] = 3
+FASE_CQ_PADRAO: int = 160
 
-def _validar_bool(raw: dict[str, Any], chave: str, default: bool) -> bool:
-    val = raw.get(chave, default)
-    if not isinstance(val, bool):
-        raise ValueError(f"{chave} deve ser booleano")
-    return val
-
-
-def _validar_int_min(
-    raw: dict[str, Any],
-    chave: str,
-    default: int,
-    minimo: int,
-    maximo: int | None = None,
-) -> int:
-    val = raw.get(chave, default)
-    if isinstance(val, bool) or not isinstance(val, int):
-        raise ValueError(f"{chave} deve ser inteiro")
-    if val < minimo or (maximo is not None and val > maximo):
-        raise ValueError(f"{chave} fora da faixa permitida")
-    return val
-
-
-def _validar_float_nonneg(raw: dict[str, Any], chave: str, default: float) -> float:
-    val = raw.get(chave, default)
-    if isinstance(val, bool) or not isinstance(val, (int, float)):
-        raise ValueError(f"{chave} deve ser numerico")
-    num = float(val)
-    if not math.isfinite(num) or num < 0:
-        raise ValueError(f"{chave} deve ser finito e >= 0")
-    return num
-
-
-def _validar_lista_int_nonneg(
-    raw: dict[str, Any], chave: str, default: list[int]
-) -> tuple[int, ...]:
-    fases_raw = raw.get(chave, default)
-    if not isinstance(fases_raw, (list, tuple)) or any(
-        isinstance(x, bool) or not isinstance(x, int) or x < 0 for x in fases_raw
-    ):
-        raise ValueError(f"{chave} deve ser uma lista de inteiros >= 0")
-    return tuple(fases_raw)
-
-
-@dataclass(frozen=True)
-class OvpConfig:  # pylint: disable=too-many-instance-attributes
-    """Parametros de negocio carregados de config.json."""
-
-    janela_atraso_dias: int = 7
-    hora_virada_dia: int = 6
-    fases_pre_tin_d1: tuple[int, ...] = (10,)
-    fases_pre_tin_parada_d1: tuple[int, ...] = (20,)
-    horas_parado_pre_tin_d1: float = 4.0
-    fase_tingimento: int = 40
-    fase_expedicao: int = 150
-    fase_cq: int = 160
-    horas_parado_pos_tin_d1: float = 12.0
-    horas_parado_tin_d1: float = 24.0
-    horas_parado_expedicao_150: float = 0.0
-    excluir_expedicao_d1: bool = True
-    alertar_nc_cq_d1: bool = True
-    ocultar_d1_com_dia_atual: bool = True
-    silenciar_madrugada_so_d1: bool = True
-    so_d1_enviar_se_mudanca: bool = True
-    max_obs_por_card: int = 20
-
-    @classmethod
-    def from_file(cls, path: Path) -> OvpConfig:
-        """Le config.json e devolve OvpConfig validado."""
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(raw, dict):
-            raise ValueError("config.json deve conter um objeto JSON")
-        return cls(
-            janela_atraso_dias=_validar_int_min(raw, "janela_atraso_dias", 7, 0, 3650),
-            hora_virada_dia=_validar_int_min(raw, "hora_virada_dia", 6, 0, 23),
-            fases_pre_tin_d1=_validar_lista_int_nonneg(raw, "fases_pre_tin_d1", [10]),
-            fases_pre_tin_parada_d1=_validar_lista_int_nonneg(
-                raw, "fases_pre_tin_parada_d1", [20]
-            ),
-            horas_parado_pre_tin_d1=_validar_float_nonneg(
-                raw, "horas_parado_pre_tin_d1", 4.0
-            ),
-            fase_tingimento=_validar_int_min(raw, "fase_tingimento", 40, 0),
-            fase_expedicao=_validar_int_min(raw, "fase_expedicao", 150, 0),
-            fase_cq=_validar_int_min(raw, "fase_cq", 160, 0),
-            horas_parado_pos_tin_d1=_validar_float_nonneg(
-                raw, "horas_parado_pos_tin_d1", 12.0
-            ),
-            horas_parado_tin_d1=_validar_float_nonneg(raw, "horas_parado_tin_d1", 24.0),
-            horas_parado_expedicao_150=_validar_float_nonneg(
-                raw, "horas_parado_expedicao_150", 0.0
-            ),
-            excluir_expedicao_d1=_validar_bool(raw, "excluir_expedicao_d1", True),
-            alertar_nc_cq_d1=_validar_bool(raw, "alertar_nc_cq_d1", True),
-            ocultar_d1_com_dia_atual=_validar_bool(
-                raw, "ocultar_d1_com_dia_atual", True
-            ),
-            silenciar_madrugada_so_d1=_validar_bool(
-                raw, "silenciar_madrugada_so_d1", True
-            ),
-            so_d1_enviar_se_mudanca=_validar_bool(raw, "so_d1_enviar_se_mudanca", True),
-            max_obs_por_card=_validar_int_min(raw, "max_obs_por_card", 20, 1),
-        )
+_RE_ESPACOS = re.compile(r"\s+")
+# Corta apenas clausula de fechamento/assinatura ('REVISADO POR ...', ', LIBERADO'),
+# preservando negacoes ou condicoes reais ('OB NAO LIBERADO POR MANCHA', 'AGUARDANDO VISTO').
+_RE_ASSINATURA_CQ = re.compile(
+    r"(?:^|(?<=[,.;\-/])\s*|(?:\s+E\s+)"
+    r"|\s+(?=(?:REVISADO|LIBERADO|VISTO|APROVADO)\b"
+    r"(?:\s+(?:POR|PELO|PELA|EM)\b|[:\-]|\s*$)))"
+    r"(?<!\bNÃO\s)(?<!\bNAO\s)(?<!\bSEM\s)(?<!\bAGUARDANDO\s)(?<!\bAGUARD\.\s)"
+    r"(?:REVISADO|LIBERADO|VISTO|APROVADO)\b"
+    r"(?:\s+(?:POR|PELO|PELA|EM)\b.*|[:\-].*|\s*$)",
+    flags=re.IGNORECASE,
+)
+_RE_SUFIXO_CLIENTE = re.compile(
+    r"(?:^|[\s,;\-/]+)"
+    r"(?:"
+    r"IND(?:[ÚU]STRIA|\.)?\s*,?\s*(?:E\s+)?COM(?:[ÉE]RCIO|\.)?"
+    r"(?:\s*,?\s*(?:E\s+)?SERV(?:I[ÇC]OS|\.)?)?"
+    r"|COM(?:[ÉE]RCIO|\.)?\s+(?:E\s+)?SERV(?:I[ÇC]OS|\.)?"
+    r"|LTDA\.?"
+    r"|S\s*/\s*A\.?"
+    r"|S\s*\.\s*A\.?"
+    r"|EIRELI"
+    r"|MEI"
+    r"|ME"
+    r"|EPP"
+    r")"
+    r"[\s,.;\-/]*$",
+    flags=re.IGNORECASE,
+)
 
 
 def calcular_data_operacional(agora: datetime, hora_virada: int = 6) -> date:
-    """Calcula o dia operacional considerando carregamentos noturnos (22h ate amanhecer).
+    """Calcula o dia operacional considerando a hora de virada do perfil.
 
-    Entre 00:00 e (hora_virada - 1):59, o carregamento da noite ainda pertence
-    ao dia anterior; a partir de hora_virada:00, vira para o dia corrente.
+    Para ``hora_virada=6`` (filiais), entre 00:00 e 05:59 o dia pertence ao
+    carregamento da noite anterior; para ``hora_virada=0`` (clientes), segue o
+    dia calendario corrente.
     """
     if agora.hour < hora_virada:
         return agora.date() - timedelta(days=1)
     return agora.date()
 
 
-def janela_datas_consulta(data_op: date, cfg: OvpConfig) -> tuple[str, str]:
-    """Devolve (dt_ini, dt_fim) em YYYYMMDD para bind na consulta Oracle."""
+def janela_datas_consulta(data_op: date, cfg: OpcConfig) -> tuple[str, str]:
+    """Devolve ``(dt_ini, dt_fim)`` em YYYYMMDD para bind na consulta Oracle."""
     dt_ini = data_op - timedelta(days=cfg.janela_atraso_dias)
     dt_fim = data_op + timedelta(days=1)
     return dt_ini.strftime("%Y%m%d"), dt_fim.strftime("%Y%m%d")
 
 
+def janela_datas_consulta_unificada(
+    data_op_filiais: date, data_op_clientes: date, cfg: OpcConfig
+) -> tuple[str, str]:
+    """Devolve a janela unificada cobrindo os dias operacionais de filiais e clientes."""
+    ini_f, fim_f = janela_datas_consulta(data_op_filiais, cfg)
+    ini_c, fim_c = janela_datas_consulta(data_op_clientes, cfg)
+    return min(ini_f, ini_c), max(fim_f, fim_c)
+
+
 def parse_expedirem(valor: Any) -> date | None:
-    """Converte EXPEDIREM (YYYYMMDD ou YYYY-MM-DD ou date) para date."""
+    """Converte EXPEDIREM (YYYYMMDD, YYYY-MM-DD ou date) para date."""
     if isinstance(valor, datetime):
         return valor.date()
     if isinstance(valor, date):
@@ -207,18 +147,41 @@ def normalizar_filial(filial: Any) -> str:
     return texto
 
 
-FASE_CQ_PADRAO: int = 160
+def normalizar_cliente(cliente: Any) -> str:
+    """Remove sufixos juridicos no fim do nome preservando o nome comercial."""
+    original = _RE_ESPACOS.sub(" ", str(cliente or "").strip())
+    if not original:
+        return ""
+    atual = original
+    while True:
+        proximo = _RE_SUFIXO_CLIENTE.sub("", atual).strip(" ,.;-/")
+        if proximo == atual:
+            break
+        atual = proximo
+        if not atual:
+            return original
+    return atual or original
 
-_RE_ESPACOS = re.compile(r"\s+")
-# Corta apenas clausula de fechamento/assinatura ('REVISADO POR ...', ', LIBERADO', '- APROVADO EM ...'),
-# preservando negacoes ou condicoes reais ('OB NAO LIBERADO POR MANCHA', 'AGUARDANDO VISTO').
-_RE_ASSINATURA_CQ = re.compile(
-    r"(?:^|(?<=[,.;\-/])\s*|(?:\s+E\s+)|\s+(?=(?:REVISADO|LIBERADO|VISTO|APROVADO)\b(?:\s+(?:POR|PELO|PELA|EM)\b|[:\-]|\s*$)))"
-    r"(?<!\bNÃO\s)(?<!\bNAO\s)(?<!\bSEM\s)(?<!\bAGUARDANDO\s)(?<!\bAGUARD\.\s)"
-    r"(?:REVISADO|LIBERADO|VISTO|APROVADO)\b"
-    r"(?:\s+(?:POR|PELO|PELA|EM)\b.*|[:\-].*|\s*$)",
-    flags=re.IGNORECASE,
-)
+
+def normalizar_destino(nome: Any, tipo_destino: str) -> str:
+    """Normaliza o nome do destino conforme a classificacao (FILIAL ou CLIENTE)."""
+    if str(tipo_destino or "").strip().upper() == TIPO_DESTINO_CLIENTE:
+        return normalizar_cliente(nome)
+    return normalizar_filial(nome)
+
+
+def resolver_tipo_destino(row: dict[str, Any]) -> str:
+    """Resolve ``FILIAL`` ou ``CLIENTE`` usando TIPO_DESTINO ou fallback deterministico."""
+    bruto = str(row.get("TIPO_DESTINO") or "").strip().upper()
+    if bruto in (TIPO_DESTINO_FILIAL, TIPO_DESTINO_CLIENTE):
+        return bruto
+    filial_raw = str(row.get("FILIAL_RAW") or row.get("FILIAL") or "").strip().upper()
+    if filial_raw.startswith("CR-"):
+        return TIPO_DESTINO_FILIAL
+    tipo_pedido = _to_int(row.get("TIPO_PEDIDO"))
+    if tipo_pedido in (0, TIPO_PEDIDO_TERCEIROS):
+        return TIPO_DESTINO_CLIENTE
+    return TIPO_DESTINO_FILIAL
 
 
 def tratar_obs_cq_texto(texto: Any) -> str:
@@ -285,10 +248,18 @@ def formatar_tempo_parado(horas: float | None) -> str:
     return f"{h}h{m:02d}" if m else f"{h}h"
 
 
+def _fmt_limite_horas(valor: float) -> str:
+    return str(int(valor)) if float(valor).is_integer() else f"{valor:g}"
+
+
 def ob_esta_pronta(
-    row: dict[str, Any], cfg: OvpConfig, *, janela: str | None = None
+    row: dict[str, Any],
+    cfg: OpcConfig,
+    *,
+    janela: str | None = None,
+    tipo_destino: str | None = None,
 ) -> bool:
-    """Indica se a OB conta como 'pronta' no placar da filial.
+    """Indica se a OB conta como 'pronta' no placar do seu bloco.
 
     Conta como pronta:
     - OB encerrada (OB_STATUS == 0); ou
@@ -303,7 +274,9 @@ def ob_esta_pronta(
     fase = _to_int(row.get("CODIGO_FASE"))
     if fase != cfg.fase_expedicao:
         return False
-    if janela == "D-1" and cfg.excluir_expedicao_d1:
+    destino = tipo_destino or resolver_tipo_destino(row)
+    perfil = cfg.perfil_para(destino)
+    if janela == "D-1" and perfil.excluir_expedicao_d1:
         return True
     if cfg.horas_parado_expedicao_150 <= 0:
         return False
@@ -327,14 +300,17 @@ def _extrair_assinatura_nc(cq_detalhe: str) -> str:
 
 
 def _avaliar_expedicao(
-    horas: float | None, janela: str, cfg: OvpConfig
+    horas: float | None,
+    janela: str,
+    cfg: OpcConfig,
+    perfil: PerfilClassificacaoConfig,
 ) -> tuple[bool, list[str]]:
-    if janela == "D-1" and cfg.excluir_expedicao_d1:
+    if janela == "D-1" and perfil.excluir_expedicao_d1:
         return False, []
     if cfg.horas_parado_expedicao_150 <= 0:
         return True, ["FALTA EMBALAR"]
     if horas is not None and horas > cfg.horas_parado_expedicao_150:
-        return True, [f">{int(cfg.horas_parado_expedicao_150)}h EXP"]
+        return True, [f">{_fmt_limite_horas(cfg.horas_parado_expedicao_150)}h EXP"]
     return False, []
 
 
@@ -347,26 +323,32 @@ def _avaliar_corte_horas(
 
 
 def _avaliar_d1(
-    row: dict[str, Any], fase: int | None, horas: float | None, cfg: OvpConfig
+    row: dict[str, Any],
+    fase: int | None,
+    horas: float | None,
+    cfg: OpcConfig,
+    perfil: PerfilClassificacaoConfig,
 ) -> tuple[bool, list[str]]:
-    if fase in cfg.fases_pre_tin_d1:
+    if fase in perfil.fases_pre_tin_d1:
         return True, ["PRÉ-TIN"]
-    if fase in cfg.fases_pre_tin_parada_d1:
+    if fase in perfil.fases_pre_tin_parada_d1:
         return _avaliar_corte_horas(
             horas,
-            cfg.horas_parado_pre_tin_d1,
-            f">{int(cfg.horas_parado_pre_tin_d1)}h RMC",
+            perfil.horas_parado_pre_tin_d1,
+            f">{_fmt_limite_horas(perfil.horas_parado_pre_tin_d1)}h RMC",
         )
     if fase == cfg.fase_tingimento:
         return _avaliar_corte_horas(
-            horas, cfg.horas_parado_tin_d1, f">{int(cfg.horas_parado_tin_d1)}h TIN"
+            horas,
+            perfil.horas_parado_tin_d1,
+            f">{_fmt_limite_horas(perfil.horas_parado_tin_d1)}h TIN",
         )
     ok_pos, tags_pos = _avaliar_corte_horas(
         horas,
-        cfg.horas_parado_pos_tin_d1,
-        f">{int(cfg.horas_parado_pos_tin_d1)}h PÓS-TIN",
+        perfil.horas_parado_pos_tin_d1,
+        f">{_fmt_limite_horas(perfil.horas_parado_pos_tin_d1)}h PÓS-TIN",
     )
-    if cfg.alertar_nc_cq_d1 and fase == cfg.fase_cq and _tem_nc_cq(row):
+    if perfil.alertar_nc_cq_d1 and fase == cfg.fase_cq and _tem_nc_cq(row):
         return True, tags_pos
     return ok_pos, tags_pos
 
@@ -374,24 +356,28 @@ def _avaliar_d1(
 def avaliar_elegibilidade(
     row: dict[str, Any],
     janela: str,
-    cfg: OvpConfig,
+    cfg: OpcConfig,
+    *,
+    tipo_destino: str | None = None,
 ) -> tuple[bool, list[str]]:
     """Avalia se a OB entra na lista de alerta e devolve tags de risco de negocio."""
     status = _to_int(row.get("OB_STATUS"))
     if status is None or status == 0:
         return False, []
 
+    destino = tipo_destino or resolver_tipo_destino(row)
+    perfil = cfg.perfil_para(destino)
     fase = _to_int(row.get("CODIGO_FASE"))
     horas = _to_float(row.get("HORAS_PARADO"))
 
     if fase == cfg.fase_expedicao:
-        return _avaliar_expedicao(horas, janela, cfg)
+        return _avaliar_expedicao(horas, janela, cfg, perfil)
 
     if janela in ("ATRASADO", "D0"):
         return True, []
 
     if janela == "D-1":
-        return _avaliar_d1(row, fase, horas, cfg)
+        return _avaliar_d1(row, fase, horas, cfg, perfil)
 
     return False, []
 
@@ -399,12 +385,15 @@ def avaliar_elegibilidade(
 def deve_silenciar_madrugada(
     agora: datetime,
     contagem_janelas: dict[str, int],
-    cfg: OvpConfig,
+    cfg: OpcConfig,
+    *,
+    tipo_destino: str = TIPO_DESTINO_FILIAL,
 ) -> bool:
-    """Silencia disparos entre 00:00 e (hora_virada - 1):59 quando so ha D-1."""
-    if not cfg.silenciar_madrugada_so_d1:
+    """Silencia disparos entre 00:00 e (hora_fim_madrugada - 1):59 quando so ha D-1."""
+    perfil = cfg.perfil_para(tipo_destino)
+    if not perfil.silenciar_madrugada_so_d1:
         return False
-    if agora.hour >= cfg.hora_virada_dia:
+    if agora.hour >= cfg.hora_fim_madrugada:
         return False
     return (
         int(contagem_janelas.get("ATRASADO", 0)) == 0
@@ -431,30 +420,35 @@ def houve_mudanca_relevante_d1(
 
 
 def deve_silenciar_d1_sem_mudanca(
-    resultado: dict[str, Any],
-    estado_anterior: dict[str, dict[str, Any]],
-    cfg: OvpConfig,
+    resultado_bloco: dict[str, Any],
+    estado_anterior_bloco: dict[str, dict[str, Any]],
+    cfg: OpcConfig,
+    *,
+    tipo_destino: str = TIPO_DESTINO_FILIAL,
 ) -> bool:
     """Quando ha apenas D-1 (ATRASADO=0 e D0=0), silencia sem mudanca relevante."""
-    if not cfg.so_d1_enviar_se_mudanca:
+    perfil = cfg.perfil_para(tipo_destino)
+    if not perfil.so_d1_enviar_se_mudanca:
         return False
-    contagem = resultado.get("contagem_janelas", {})
+    contagem = resultado_bloco.get("contagem_janelas", {})
     if int(contagem.get("ATRASADO", 0)) > 0 or int(contagem.get("D0", 0)) > 0:
         return False
-    alertas = resultado.get("rows", [])
+    alertas = resultado_bloco.get("rows", [])
     if not alertas:
         return False
-    return not houve_mudanca_relevante_d1(alertas, estado_anterior)
+    return not houve_mudanca_relevante_d1(alertas, estado_anterior_bloco)
 
 
 def _acumular_placar(
     placar_acc: dict[tuple[str, str, str], dict[str, Any]],
     row: dict[str, Any],
     janela: str,
-    cfg: OvpConfig,
+    cfg: OpcConfig,
+    *,
+    tipo_destino: str,
 ) -> None:
     filial_raw = str(row.get("FILIAL") or "").strip()
-    filial_curta = normalizar_filial(filial_raw)
+    filial_curta = normalizar_destino(filial_raw, tipo_destino)
     expedirem = str(row.get("EXPEDIREM") or "").strip()
     chave_placar = (janela, filial_curta, expedirem)
     if chave_placar not in placar_acc:
@@ -468,8 +462,8 @@ def _acumular_placar(
             "total": 0,
         }
     placar_acc[chave_placar]["total"] += 1
-    chave_cont = "prontas" if ob_esta_pronta(row, cfg, janela=janela) else "pendentes"
-    placar_acc[chave_placar][chave_cont] += 1
+    pronta = ob_esta_pronta(row, cfg, janela=janela, tipo_destino=tipo_destino)
+    placar_acc[chave_placar]["prontas" if pronta else "pendentes"] += 1
 
 
 def _tags_evolucao(
@@ -484,17 +478,15 @@ def _tags_evolucao(
     return ["TRAVADA"]
 
 
-def _montar_item_alerta(
+def _extrair_flags_e_tags(
     row: dict[str, Any],
     ob_id: str,
-    janela: str,
     tags_risco: list[str],
     prev: dict[str, dict[str, Any]],
-) -> dict[str, Any]:
-    filial_raw = str(row.get("FILIAL") or "").strip()
-    filial_curta = normalizar_filial(filial_raw)
+    destino: str,
+) -> tuple[bool, str, list[str]]:
     fase_cod = _to_int(row.get("CODIGO_FASE"))
-    horas = _to_float(row.get("HORAS_PARADO"))
+    tipo_pedido = _to_int(row.get("TIPO_PEDIDO"))
     eh_complemento = (
         str(row.get("EH_COMPLEMENTO") or "").strip().upper() == "S"
         or "COMPLEMENTO" in str(row.get("OBS_ITEM") or "").upper()
@@ -506,16 +498,38 @@ def _montar_item_alerta(
         motivo_acpnc=row.get("CQ_MOTIVO_ACPNC"),
         obs_texto=row.get("CQ_OBS_TEXTO"),
     )
-    tags_cq = ["NC CQ"] if cq_detalhe.startswith("NC:") else []
+    eh_terceiros = (
+        destino == TIPO_DESTINO_CLIENTE and tipo_pedido == TIPO_PEDIDO_TERCEIROS
+    )
     todas_tags = (
-        tags_risco
+        list(tags_risco)
         + _tags_evolucao(ob_id, fase_cod, prev)
-        + tags_cq
+        + (["NC CQ"] if cq_detalhe.startswith("NC:") else [])
+        + (["TERC"] if eh_terceiros else [])
         + (["COMPL"] if eh_complemento else [])
+    )
+    return eh_complemento, cq_detalhe, todas_tags
+
+
+def _montar_item_alerta(
+    row: dict[str, Any],
+    ob_id: str,
+    janela: str,
+    tags_risco: list[str],
+    prev: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    destino = resolver_tipo_destino(row)
+    filial_raw = str(row.get("FILIAL") or "").strip()
+    horas = _to_float(row.get("HORAS_PARADO"))
+    eh_complemento, cq_detalhe, todas_tags = _extrair_flags_e_tags(
+        row, ob_id, tags_risco, prev, destino
     )
     return {
         "NUMERO_OB": ob_id,
         "PEDIDO": _to_int(row.get("PEDIDO")),
+        "TIPO_PEDIDO": _to_int(row.get("TIPO_PEDIDO")),
+        "SUBTIPO_PEDIDO": _to_int(row.get("SUBTIPO_PEDIDO")),
+        "TIPO_DESTINO": destino,
         "PROGRAMACAO": str(row.get("PROGRAMACAO") or "").strip() or "-",
         "OBS_ITEM": str(row.get("OBS_ITEM") or "").strip(),
         "EH_COMPLEMENTO": eh_complemento,
@@ -523,13 +537,13 @@ def _montar_item_alerta(
         "CQ_OBS_RAW": str(row.get("CQ_OBS_TEXTO") or "").strip(),
         "JANELA": janela,
         "EXPEDIREM": str(row.get("EXPEDIREM") or "").strip(),
-        "FILIAL": filial_curta,
+        "FILIAL": normalizar_destino(filial_raw, destino),
         "FILIAL_RAW": filial_raw,
         "PLACA_KANBAN": str(row.get("PLACA_KANBAN") or "").strip() or "-",
         "ALTERNATIVO": str(row.get("ALTERNATIVO") or "").strip() or "-",
         "DESCRICAO": str(row.get("DESCRICAO") or "").strip() or "-",
         "SEQUENCIA_FASE": _to_int(row.get("SEQUENCIA_FASE")),
-        "CODIGO_FASE": fase_cod,
+        "CODIGO_FASE": _to_int(row.get("CODIGO_FASE")),
         "DESCRICAO_FASE": str(row.get("DESCRICAO_FASE") or "").strip() or "-",
         "HORAS_PARADO": horas,
         "TEMPO_PARADO_FMT": formatar_tempo_parado(horas),
@@ -588,7 +602,7 @@ def _finalizar_placar(
 
 
 def _validar_linha_para_janela(
-    row: dict[str, Any], data_op: date, cfg: OvpConfig
+    row: dict[str, Any], data_op: date, cfg: OpcConfig
 ) -> tuple[int, str] | None:
     """Retorna (ob_num, janela), None se fora da janela, ou (-1, '') se invalida."""
     dt_exp = parse_expedirem(row.get("EXPEDIREM"))
@@ -600,11 +614,26 @@ def _validar_linha_para_janela(
     return (ob_num, janela) if janela is not None else None
 
 
+def _registro_estado_ob(
+    item: dict[str, Any], janela: str, tipo_destino: str
+) -> dict[str, Any]:
+    return {
+        "tipo_destino": tipo_destino,
+        "janela": janela,
+        "codigo_fase": item["CODIGO_FASE"],
+        "expedirem": item["EXPEDIREM"],
+        "filial": item["FILIAL"],
+        "nc_cq": _extrair_assinatura_nc(item["CQ_DETALHE"]),
+    }
+
+
 def _processar_linhas(
     raw_rows: list[dict[str, Any]],
     data_op: date,
-    cfg: OvpConfig,
+    cfg: OpcConfig,
     prev: dict[str, dict[str, Any]],
+    *,
+    tipo_destino: str,
 ) -> tuple[
     dict[tuple[str, str, str], dict[str, Any]],
     list[dict[str, Any]],
@@ -614,48 +643,81 @@ def _processar_linhas(
     placar_acc: dict[tuple[str, str, str], dict[str, Any]] = {}
     alertas: list[dict[str, Any]] = []
     novo_estado: dict[str, dict[str, Any]] = {}
-    contadores = [0, 0]  # [validadas, rejeitadas]
+    contagem = [0, 0]
 
     for row in raw_rows:
         validada = _validar_linha_para_janela(row, data_op, cfg)
         if validada is None:
             continue
-        ob_num, janela = validada
-        if ob_num < 0:
-            contadores[1] += 1
+        if validada[0] < 0:
+            contagem[1] += 1
             continue
 
-        contadores[0] += 1
-        _acumular_placar(placar_acc, row, janela, cfg)
-        elegivel, tags_risco = avaliar_elegibilidade(row, janela, cfg)
+        contagem[0] += 1
+        _acumular_placar(placar_acc, row, validada[1], cfg, tipo_destino=tipo_destino)
+        elegivel, tags_risco = avaliar_elegibilidade(
+            row, validada[1], cfg, tipo_destino=tipo_destino
+        )
         if not elegivel:
             continue
 
-        item = _montar_item_alerta(row, str(ob_num), janela, tags_risco, prev)
+        item = _montar_item_alerta(row, str(validada[0]), validada[1], tags_risco, prev)
         alertas.append(item)
-        novo_estado[str(ob_num)] = {
-            "janela": janela,
-            "codigo_fase": item["CODIGO_FASE"],
-            "expedirem": item["EXPEDIREM"],
-            "filial": item["FILIAL"],
-            "nc_cq": _extrair_assinatura_nc(item["CQ_DETALHE"]),
+        novo_estado[str(validada[0])] = _registro_estado_ob(
+            item, validada[1], tipo_destino
+        )
+
+    return placar_acc, alertas, novo_estado, (contagem[0], contagem[1])
+
+
+def fatiar_estado_por_destino(
+    estado_anterior: dict[str, dict[str, Any]] | None,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Separa o estado persistido em ``(prev_filiais, prev_clientes)``."""
+    prev_filiais: dict[str, dict[str, Any]] = {}
+    prev_clientes: dict[str, dict[str, Any]] = {}
+    if not estado_anterior:
+        return prev_filiais, prev_clientes
+    for ob_id, entry in estado_anterior.items():
+        if not isinstance(entry, dict):
+            continue
+        destino = str(entry.get("tipo_destino") or TIPO_DESTINO_FILIAL).strip().upper()
+        if destino == TIPO_DESTINO_CLIENTE:
+            prev_clientes[ob_id] = entry
+        else:
+            prev_filiais[ob_id] = entry
+    return prev_filiais, prev_clientes
+
+
+def _processar_bloco(
+    rows_bloco: list[dict[str, Any]],
+    data_op_bloco: date,
+    cfg: OpcConfig,
+    prev_bloco: dict[str, dict[str, Any]],
+    *,
+    tipo_destino: str,
+) -> dict[str, Any]:
+    perfil = cfg.perfil_para(tipo_destino)
+    if not perfil.habilitado:
+        return {
+            "tipo_destino": tipo_destino,
+            "habilitado": False,
+            "data_operacional": data_op_bloco.isoformat(),
+            "total_alertas": 0,
+            "validadas": 0,
+            "rejeitadas": 0,
+            "d1_suprimidas": 0,
+            "contagem_janelas": {"ATRASADO": 0, "D0": 0, "D-1": 0},
+            "placar": [],
+            "rows": [],
+            "next_state": {},
         }
 
-    return placar_acc, alertas, novo_estado, (contadores[0], contadores[1])
-
-
-def processar_extracao(
-    raw_rows: list[dict[str, Any]],
-    data_op: date,
-    cfg: OvpConfig,
-    estado_anterior: dict[str, dict[str, Any]] | None = None,
-) -> dict[str, Any]:
-    """Processa linhas brutas do Oracle em estrutura de alertas, placar e novo estado."""
     placar_acc, alertas, novo_estado, (validadas, rejeitadas) = _processar_linhas(
-        raw_rows, data_op, cfg, estado_anterior or {}
+        rows_bloco, data_op_bloco, cfg, prev_bloco, tipo_destino=tipo_destino
     )
     d1_suprimidas = 0
-    if cfg.ocultar_d1_com_dia_atual and any(
+    if perfil.ocultar_d1_com_dia_atual and any(
         r["JANELA"] in ("ATRASADO", "D0") for r in alertas
     ):
         d1_suprimidas = sum(1 for r in alertas if r["JANELA"] == "D-1")
@@ -671,13 +733,84 @@ def processar_extracao(
         "D-1": sum(1 for r in alertas if r["JANELA"] == "D-1"),
     }
     return {
-        "data_operacional": data_op.isoformat(),
+        "tipo_destino": tipo_destino,
+        "habilitado": True,
+        "data_operacional": data_op_bloco.isoformat(),
         "total_alertas": len(alertas),
         "validadas": validadas,
         "rejeitadas": rejeitadas,
         "d1_suprimidas": d1_suprimidas,
         "contagem_janelas": contagem_janelas,
-        "placar_filiais": _finalizar_placar(placar_acc),
+        "placar": _finalizar_placar(placar_acc),
         "rows": alertas,
         "next_state": novo_estado,
     }
+
+
+def _combinar_blocos(
+    bloco_filiais: dict[str, Any],
+    bloco_clientes: dict[str, Any],
+    data_op_filiais: date,
+    data_op_clientes: date,
+) -> dict[str, Any]:
+    contagem_janelas = {
+        janela: (
+            int(bloco_filiais["contagem_janelas"][janela])
+            + int(bloco_clientes["contagem_janelas"][janela])
+        )
+        for janela in ("ATRASADO", "D0", "D-1")
+    }
+    alertas_totais = list(bloco_filiais["rows"]) + list(bloco_clientes["rows"])
+    return {
+        "data_operacional": data_op_filiais.isoformat(),
+        "data_operacional_filiais": data_op_filiais.isoformat(),
+        "data_operacional_clientes": data_op_clientes.isoformat(),
+        "total_alertas": len(alertas_totais),
+        "validadas": int(bloco_filiais["validadas"]) + int(bloco_clientes["validadas"]),
+        "rejeitadas": int(bloco_filiais["rejeitadas"])
+        + int(bloco_clientes["rejeitadas"]),
+        "d1_suprimidas": int(bloco_filiais["d1_suprimidas"])
+        + int(bloco_clientes["d1_suprimidas"]),
+        "contagem_janelas": contagem_janelas,
+        "placar_filiais": bloco_filiais["placar"],
+        "placar_clientes": bloco_clientes["placar"],
+        "blocos": {"filiais": bloco_filiais, "clientes": bloco_clientes},
+        "rows": alertas_totais,
+        "next_state": {**bloco_filiais["next_state"], **bloco_clientes["next_state"]},
+    }
+
+
+def processar_extracao(
+    raw_rows: list[dict[str, Any]],
+    data_op_filiais: date,
+    cfg: OpcConfig,
+    estado_anterior: dict[str, dict[str, Any]] | None = None,
+    *,
+    data_op_clientes: date | None = None,
+) -> dict[str, Any]:
+    """Processa linhas do Oracle em blocos independentes (filiais e clientes)."""
+    dt_clientes = data_op_clientes if data_op_clientes is not None else data_op_filiais
+    prev_filiais, prev_clientes = fatiar_estado_por_destino(estado_anterior)
+
+    rows_filiais = [
+        row for row in raw_rows if resolver_tipo_destino(row) != TIPO_DESTINO_CLIENTE
+    ]
+    rows_clientes = [
+        row for row in raw_rows if resolver_tipo_destino(row) == TIPO_DESTINO_CLIENTE
+    ]
+
+    bloco_filiais = _processar_bloco(
+        rows_filiais,
+        data_op_filiais,
+        cfg,
+        prev_filiais,
+        tipo_destino=TIPO_DESTINO_FILIAL,
+    )
+    bloco_clientes = _processar_bloco(
+        rows_clientes,
+        dt_clientes,
+        cfg,
+        prev_clientes,
+        tipo_destino=TIPO_DESTINO_CLIENTE,
+    )
+    return _combinar_blocos(bloco_filiais, bloco_clientes, data_op_filiais, dt_clientes)

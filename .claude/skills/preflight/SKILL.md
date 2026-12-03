@@ -21,12 +21,12 @@ pwsh -File Tools\Test-SkillsGovernance.ps1 -BasePath .
 **Etapa 3 — Lint bloqueante do CI (ruff)** — escopo idêntico a `.github/workflows/governanca.yml`
 (mantido em sincronia pela skill `ci-gates`; se divergir, `ci-gates` é a fonte):
 ```
-.venv\Scripts\python -m ruff check Orchestrator/app Orchestrator/worker.py lib/python "Produção Beneficimento/src" "OBs Restricao Branco" "Receitas Bloqueadas" "Montagem de Terceirizados" "Receitas Emitidas" "OBs Paradas Fase" "OBs Fluxo Sem Tingimento" "OBs Vendas Programadas" .claude/skills Tools docs/templates docs/oracle-schema/consultas Orchestrator/tests Orchestrator/migrations "Produção Beneficimento/snapshots" "Produção Beneficimento/analise_producao_diaria_beneficiamento.py"
+.venv\Scripts\python -m ruff check Orchestrator/app Orchestrator/worker.py lib/python "Produção Beneficimento/src" "OBs Restricao Branco" "Receitas Bloqueadas" "Montagem de Terceirizados" "Receitas Emitidas" "OBs Paradas Fase" "OBs Fluxo Sem Tingimento" "OBs Prioridade Carregamento" .claude/skills Tools docs/templates docs/oracle-schema/consultas Orchestrator/tests Orchestrator/migrations "Produção Beneficimento/snapshots" "Produção Beneficimento/analise_producao_diaria_beneficiamento.py"
 ```
 
 **Etapa 4 — Segurança estática (bandit)** — mesmo escopo do ruff, `-ll`:
 ```
-.venv\Scripts\python -m bandit -r Orchestrator/app Orchestrator/worker.py lib/python "Produção Beneficimento/src" "OBs Restricao Branco" "Receitas Bloqueadas" "Montagem de Terceirizados" "Receitas Emitidas" "OBs Paradas Fase" "OBs Fluxo Sem Tingimento" "OBs Vendas Programadas" .claude/skills Tools docs/templates docs/oracle-schema/consultas Orchestrator/tests Orchestrator/migrations "Produção Beneficimento/snapshots" "Produção Beneficimento/analise_producao_diaria_beneficiamento.py" -ll
+.venv\Scripts\python -m bandit -r Orchestrator/app Orchestrator/worker.py lib/python "Produção Beneficimento/src" "OBs Restricao Branco" "Receitas Bloqueadas" "Montagem de Terceirizados" "Receitas Emitidas" "OBs Paradas Fase" "OBs Fluxo Sem Tingimento" "OBs Prioridade Carregamento" .claude/skills Tools docs/templates docs/oracle-schema/consultas Orchestrator/tests Orchestrator/migrations "Produção Beneficimento/snapshots" "Produção Beneficimento/analise_producao_diaria_beneficiamento.py" -ll
 ```
 
 **Etapa 5 — Formatação e imports (black + isort)** — o CI roda só sobre os `.py` alterados no PR

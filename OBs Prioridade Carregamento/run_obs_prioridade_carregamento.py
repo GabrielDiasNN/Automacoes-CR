@@ -1,9 +1,9 @@
-"""Runner Python da automacao OBs Vendas Programadas (OVP-08), delegando ao motor comum.
+"""Runner Python da automacao OBs Prioridade Carregamento (OPC-08), delegando ao motor comum.
 
 Delega pre-flight, lock, rotacao de log, extract (3x), transform (``format_message.py``),
 dispatch WhatsApp (AUTO/BATCH) e commit de estado para ``lib/python/obs_cards_runner.py``.
 
-Uso: ``python run_obs_vendas_programadas.py [ExecId] [--dry-run]``.
+Uso: ``python run_obs_prioridade_carregamento.py [ExecId] [--dry-run]``.
 """
 
 # pylint: disable=import-error
@@ -22,13 +22,13 @@ sys.path.insert(
 import hub_runner as hr  # noqa: E402
 import obs_cards_runner as ocr  # noqa: E402
 
-AUTOMACAO: Final[str] = "OBs Vendas Programadas"
-CHAVE_LOCK: Final[str] = "OVP-08"
-SLUG_LOG: Final[str] = "Ovp"
-SLUG_TRACE: Final[str] = "ovp"
-PREFIXO: Final[str] = "ovp"
-OVP_DIR: Final[Path] = Path(__file__).resolve().parent
-RAIZ: Final[Path] = OVP_DIR.parent
+AUTOMACAO: Final[str] = "OBs Prioridade Carregamento"
+CHAVE_LOCK: Final[str] = "OPC-08"
+SLUG_LOG: Final[str] = "Opc"
+SLUG_TRACE: Final[str] = "opc"
+PREFIXO: Final[str] = "opc"
+OPC_DIR: Final[Path] = Path(__file__).resolve().parent
+RAIZ: Final[Path] = OPC_DIR.parent
 CODIGOS_SEM_FALHA: Final[tuple[int, ...]] = ocr.CODIGOS_SEM_FALHA
 RETENCAO_LOG_DIAS: Final[int] = ocr.RETENCAO_LOG_DIAS
 SPEC: Final[ocr.ObsCardsSpec] = ocr.ObsCardsSpec(
@@ -38,19 +38,19 @@ SPEC: Final[ocr.ObsCardsSpec] = ocr.ObsCardsSpec(
     slug_trace=SLUG_TRACE,
     prefixo=PREFIXO,
     mensagens=ocr.MensagensSpec(
-        extracao="Extracao Oracle + regras de vendas programadas (OVP-08)",
+        extracao="Extracao Oracle + regras de prioridade de carregamento (OPC-08)",
         nada_a_notificar="Nenhuma OB em alerta ou ciclo silenciado — nada a notificar.",
-        destino_whatsapp="PCP - Tinturaria / Alerta OVP-08",
+        destino_whatsapp="PCP - Tinturaria / Alerta OPC-08",
     ),
 )
 
 
 class Caminhos:  # pylint: disable=too-few-public-methods
-    """Atalho de caminhos de OVP-08 sobre ``obs_cards_runner.Caminhos``."""
+    """Atalho de caminhos de OPC-08 sobre ``obs_cards_runner.Caminhos``."""
 
     @staticmethod
     def da_pasta(pasta: Path, raiz: Path = RAIZ) -> ocr.Caminhos:
-        """Caminhos padrao de OVP-08 a partir da pasta da automacao e da raiz."""
+        """Caminhos padrao de OPC-08 a partir da pasta da automacao e da raiz."""
         return ocr.Caminhos.da_pasta(pasta, raiz, prefixo=PREFIXO)
 
 
@@ -61,13 +61,13 @@ def executar(
     dry_run: bool = False,
     aviso_env: str | None = None,
 ) -> int:
-    """Roda o fluxo completo de OVP-08 e devolve o exit code."""
+    """Roda o fluxo completo de OPC-08 e devolve o exit code."""
     return ocr.executar(ctx, caminhos, SPEC, dry_run=dry_run, aviso_env=aviso_env)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Ponto de entrada: ``run_obs_vendas_programadas.py [ExecId] [--dry-run]``."""
-    return ocr.rodar_cli(SPEC, OVP_DIR, RAIZ, argv)
+    """Ponto de entrada: ``run_obs_prioridade_carregamento.py [ExecId] [--dry-run]``."""
+    return ocr.rodar_cli(SPEC, OPC_DIR, RAIZ, argv)
 
 
 if __name__ == "__main__":
