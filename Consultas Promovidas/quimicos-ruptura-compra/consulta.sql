@@ -6,10 +6,11 @@ GRÃO: 1 linha por CD_REDUZIDO (produto quimico) no deposito de tinturaria (PARA
       Entregas pendentes e receitas pendentes sao agregadas antes do join (sem
       multiplicacao de quantidades).
 PARÂMETROS / BINDS: CTE PARAMETROS (valores literais; ajustar antes de executar).
-TABELAS PRINCIPAIS: SGTPRD.VW_ESTO_SALDO, SGTPRD.AR_ESTOQUE_QUIMICO, SGTPRD.MOVTO_RECEITA, SGTPRD.ENTREGAS_PEDIDO_COMP, SGTPRD.ITENS_PEDIDO_COMPRA, SGTPRD.ITENS_ESTOQUE, SGTPRD.UNIDADE_MEDIDA
+TABELAS PRINCIPAIS: SGTPRD.GERAMOVIMENTOESTOQUE, SGTPRD.GERAPARAMSISTFILIAL, SGTPRD.AR_ESTOQUE_QUIMICO, SGTPRD.MOVTO_RECEITA, SGTPRD.ENTREGAS_PEDIDO_COMP, SGTPRD.ITENS_PEDIDO_COMPRA, SGTPRD.ITENS_ESTOQUE, SGTPRD.UNIDADE_MEDIDA
 CUIDADOS OPERACIONAIS: Somente leitura. Regras de negocio em consultas/REGRAS_NEGOCIO.md (secao Quimicos). Mapeamento completo em docs/oracle-schema/quimicos/mapeamento_regras_consumo_quimicos.md.
 FONTES (validadas em 17/10/2026):
-  - VW_ESTO_SALDO            saldo fisico (QT_SALDO) e disponivel (QT_ESTOQUE_DISP) por deposito, kg
+  - GERAPARAMSISTFILIAL      data de fechamento de estoque (DATA_FECHAMENTO_EST) por filial
+  - GERAMOVIMENTOESTOQUE     movimentos de estoque pos-fechamento para saldo fisico e disponivel por deposito, kg
   - AR_ESTOQUE_QUIMICO       universo de quimicos do setor TINTURARIA (155 itens)
   - MOVTO_RECEITA            consumo real (QUANTIDADEPESADA, kg) e receitas emitidas nao pesadas (QUANTIDADE)
   - ENTREGAS_PEDIDO_COMP     entregas de pedidos de compra (QTDPEDIDA, QTDRECEBIDA, DATAENTREGA yyyymmdd)
@@ -34,9 +35,9 @@ REGRAS:
   Emitido nao confirmado = mesmo criterio com MOVCONFIRMADO = 0. Mostrado separado, NAO entra no saldo.
   Entrada futura    = QTDPEDIDA - QTDRECEBIDA (nunca negativo) de entregas com DATAENTREGA >= hoje.
   Entrada atrasada  = mesma conta com DATAENTREGA < hoje. Mostrada separada, NAO entra no saldo.
-  Reservas: VW_ESTO_SALDO.QT_ESTOQUE_DISP e igual a QT_SALDO nos itens observados e
-  QT_PED_ABERTO e zero - nao ha reserva descontada no saldo disponivel. Logo o previsto
-  e descontado UMA vez, aqui.
+  Reservas: na apuracao equivalente via SGTPRD.GERAMOVIMENTOESTOQUE + SGTPRD.GERAPARAMSISTFILIAL,
+  o saldo disponivel (STGERAESTOBLOQ = '0') e igual ao saldo fisico nos itens observados e
+  nao ha reserva de pedido descontada no saldo disponivel. Logo o previsto e descontado UMA vez, aqui.
   Prazo de reposicao = media de PRAZOENTREGA (dias) das linhas de compra do item. Sem prazo => DADOS_INCOMPLETOS.
   Consumo medio diario = consumo real / :JANELA_DIAS (media simples, sem sazonalidade).
   Data de ruptura   = hoje + (disponivel - previsto confirmado) / consumo medio diario
@@ -75,15 +76,29 @@ UNIVERSO AS (
        AND R.STATUSPESAGEMRECEITA = 3
        AND R.DT_CONFIRMACAO >= P.HOJE - P.JANELA_DIAS
 ),
+FECHAMENTO AS (
+    SELECT /*+ MATERIALIZE */ CDFILIAL, DATA_FECHAMENTO_EST
+      FROM SGTPRD.GERAPARAMSISTFILIAL
+),
 SALDO AS (
-    -- Saldo fisico e disponivel no deposito. Uma linha por produto (somando lotes/qualidades).
-    SELECT S.CD_REDUZIDO,
-           SUM(NVL(S.QT_SALDO, 0))        AS ESTOQUE_FISICO_KG,
-           SUM(NVL(S.QT_ESTOQUE_DISP, 0)) AS ESTOQUE_DISPONIVEL_KG
-      FROM SGTPRD.VW_ESTO_SALDO S
+    -- Saldo fisico e disponivel no deposito via tabela fisica indexada (equivalente a VW_ESTO_SALDO).
+    SELECT /*+ LEADING(F M) INDEX(M IDX_GME_01) */
+           M.CDREDUZIDO AS CD_REDUZIDO,
+           ROUND(SUM(CASE WHEN M.STGERAESTOBLOQ IN ('0', '1') AND M.STMOVIMENTO = 0
+                          THEN CASE WHEN M.TIOPERACAO = 2 THEN -M.QTMOVIMENTO ELSE M.QTMOVIMENTO END
+                          ELSE 0 END), 6) AS ESTOQUE_FISICO_KG,
+           ROUND(SUM(CASE WHEN M.STGERAESTOBLOQ = '0' AND M.STMOVIMENTO = 0
+                          THEN CASE WHEN M.TIOPERACAO = 2 THEN -M.QTMOVIMENTO ELSE M.QTMOVIMENTO END
+                          ELSE 0 END), 6) AS ESTOQUE_DISPONIVEL_KG
+      FROM FECHAMENTO F
+      JOIN SGTPRD.GERAMOVIMENTOESTOQUE M
+        ON M.CDFILIAL = F.CDFILIAL
+       AND M.DTDOCUMENTO > F.DATA_FECHAMENTO_EST
      CROSS JOIN PARAMETROS P
-     WHERE S.CODIGO_DEPOSITO = P.DEPOSITO
-     GROUP BY S.CD_REDUZIDO
+     WHERE M.CDDEPOSITO = P.DEPOSITO
+       AND (M.TIOPERACAO IN (1, 2) OR M.NRTIPOMOVIMENTO = 999)
+       AND NOT (M.NRTIPOMOVIMENTO = 999 AND M.DTDOCUMENTO > F.DATA_FECHAMENTO_EST + 2)
+     GROUP BY M.CDREDUZIDO
 ),
 CONSUMO_REAL AS (
     SELECT R.CODINSREDUZIDO AS CD_REDUZIDO,
