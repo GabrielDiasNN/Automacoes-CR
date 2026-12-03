@@ -2,6 +2,24 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.135] - 03/12/2026
+
+Revisão sistemática end-to-end das 10 **Consultas Promovidas (`CP-01`..`CP-10`)** em `Consultas Promovidas/`, evolução do motor de renderização/execução (`lib/python/promovidas/`), remoção da última view `VW_ESTO_SALDO` no SQL executável, calibração de configs/crons APScheduler, validação em `-DryRun` contra o Oracle de produção e cadastro/ativação completa no **Orchestrator** em modo `sombra`.
+
+### Alterado
+
+- **SQL Oracle (`CP-04`, `CP-05`, `CP-06`):**
+  - `Consultas Promovidas/quimicos-ruptura-compra/consulta.sql` (`CP-04`): substituída `SGTPRD.VW_ESTO_SALDO` pelas tabelas físicas `FECHAMENTO` (`SGTPRD.GERAPARAMSISTFILIAL`) e `SALDO` (`SGTPRD.GERAMOVIMENTOESTOQUE` com hint `/*+ LEADING(F M) INDEX(M IDX_GME_01) */`), validada com 0 divergências (`160` registros equivalentes) e queda de mediana de `3428,1 ms` para `2736,1 ms`.
+  - `Consultas Promovidas/qualidade-pecas-restricao-montagem/consulta.sql` (`CP-06`): adicionados `SELECT /*+ MATERIALIZE */ DISTINCT` e `OB.STATUS <> 0` em `OBS_ALVO`, `FASE_ATUAL` canônica com `WHERE OBF.STATUS <> 4` e `KEEP (DENSE_RANK FIRST ORDER BY OBF.SEQUENCIA)`, `OBS_OB` via `LISTAGG(... ON OVERFLOW TRUNCATE '...')` e filtro `> 0` para peças com/sem restrição (`148` → `31` OBs únicas, 0 duplicatas, mediana `391,2 ms`).
+  - `Consultas Promovidas/qualidade-separacao-montagem/consulta.sql` (`CP-05`): adicionada coluna derivada `REGRAS_VIOLADAS` no `SELECT` final mantendo filtros e joins originais (`15` linhas).
+- **Motor compartilhado (`lib/python/promovidas/card.py`, `run_promocao.py`):**
+  - `card.py`: adicionados rótulos, formatos numéricos, colunas de texto longo e colunas compactas com peso `0.72` em `_peso_e_alinhamento`; expandido `_classificar_severidade_celula` via `_REGRAS_SEVERIDADE_NUMERICA` (`AUTONOMIA_HORAS`, `DIAS_COBERTURA`, `QT_ATRASADAS`, `PECAS_COM_RESTRICAO`, `DIAS_DESDE_EMISSAO`, `VLDIGITACAO`, `RESERVA_RECEITAS`); implementado `_formatar_resumo_kpis` e repasse opcional de `kpis` na subbar do PNG (`_montar_chrome_pagina`, `_render_pagina_png`, `gerar_artefatos_whatsapp`, `_despachar_excecoes`).
+- **Configuração, crons APScheduler e cadastro em produção (`CP-01`..`CP-10`):**
+  - Calibrados `promocao.json` (`CP-01`..`CP-09`) mantendo `"modo": "sombra"` e `"destinos": ["whatsapp", "dashboard"]`, com `cor_header` por área, `painel.colunas` explícitas, `painel.kpis` (`CP-04`), `colunas_card` e filtros de exceção ajustados (`CP-01` só atrasadas, `CP-03` só `SEM RECEITA ATIVA`).
+  - Corrigidos os 10 `automation.manifest.json` para sintaxe de dia da semana do APScheduler (`0=Seg..4=Sex` / `0-5` Seg-Sáb, sem `1-5` Vixie) e minutos escalonados distintos (`:06`, `:12`, `:36`, `:18`, `:16`, `:22`, `:24`, `:42`, `:48`, `:52`), com cadastro de `CP-01`..`CP-09` (`id=9..17`) e atualização de `CP-10` (`id=7`) no Orchestrator.
+- **Testes e governança (`Orchestrator/tests/`, `docs/`):**
+  - Ampliados `test_promovidas_motor_unit.py` e `test_consultas_promovidas_smoke.py` (incluindo proibição estrita de `VW_*`, validação `CronTrigger.from_crontab` sem dow Vixie, unicidade de minutos e `painel.colunas`/`cor_header`), além de sincronização de `CONTEXT.md` das consultas alteradas, `docs/governanca/automation-criticality-map.md`, `docs/runbooks/` afetados e `docs/ai-native-context-monitor.md`.
+
 ## [1.3.134] - 03/12/2026
 
 Evolução e migração da automação **OBs Vendas Programadas (`OVP-08`)** para **OBs Prioridade Carregamento (`OPC-08`)** (`OBs Prioridade Carregamento/`, slug `obs-prioridade-carregamento`), unificando o monitoramento de carregamentos noturnos de **Filiais (`CR-%`)** e entregas de **Clientes externos** (venda de malha e beneficiamento de terceiros) com regras, silenciamento e cards separados por bloco no mesmo disparo WhatsApp.
