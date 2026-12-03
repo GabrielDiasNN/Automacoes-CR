@@ -798,3 +798,189 @@ def test_card_promovida_rejeita_infinity_text_e_decimal_nao_finito() -> None:
         fmt_visual(cfg, {"VLDIGITACAO": Decimal("50.00")}, "VLDIGITACAO") == "R$ 50,00"
     )
     assert fmt_visual(cfg, {"QTDE": 10**400}, "QTDE") != ""
+
+
+@pytest.mark.unitario
+def test_formatar_resumo_kpis_e_chrome_pagina(tmp_path: Path) -> None:
+    fmt_kpis = acessar_privado(card_mod, "_formatar_resumo_kpis")
+    montar_chrome = acessar_privado(card_mod, "_montar_chrome_pagina")
+
+    assert fmt_kpis(None) == ""
+    assert fmt_kpis({}) == ""
+    assert fmt_kpis({"count": 11}) == ""
+    assert (
+        fmt_kpis({"count": 11, "sum:KG_OB": None, "min:AUTONOMIA_HORAS": float("nan")})
+        == ""
+    )
+
+    assert fmt_kpis({"count": 11, "sum:KG_OB": 107878.0}) == "107.878 kg"
+    assert (
+        fmt_kpis(
+            {
+                "count": 4,
+                "sum:TOTAL_KG": 1250.5,
+                "min:AUTONOMIA_HORAS": 2.5,
+                "max:DIAS_COBERTURA": 9,
+            }
+        )
+        == "1.250,50 kg · 2,50 h"
+    )
+    assert (
+        fmt_kpis(
+            {
+                "count": 2,
+                "sum:PREVISTO_CONFIRMADO_KG": 300,
+                "sum:QTD_SUGERIDA_COMPRA_KG": 45.25,
+            }
+        )
+        == "300 kg · 45,25 kg"
+    )
+    assert fmt_kpis({"sum:HORAS_FILA": 18, "min:DIAS_COBERTURA": 0}) == "18 h · 0 d"
+    assert (
+        fmt_kpis({"max:DIAS_DESDE_EMISSAO": 7, "sum:PECAS_COM_RESTRICAO": 1500})
+        == "7 d · 1.500"
+    )
+
+    cfg = _cfg_exemplo(tmp_path, modo="sombra")
+    header_sem, _, _ = montar_chrome(cfg, 11, None, 11)
+    assert header_sem.right_sub == "11 itens no alerta"
+
+    header_nulo, _, _ = montar_chrome(
+        cfg, 1, None, 1, kpis={"count": 1, "sum:KG_OB": None}
+    )
+    assert header_nulo.right_sub == "1 item no alerta"
+
+    header_com, _, _ = montar_chrome(
+        cfg, 11, None, 11, kpis={"count": 11, "sum:KG_OB": 107878.0}
+    )
+    assert header_com.right_sub == "11 itens no alerta · 107.878 kg"
+
+    rows = [{"NUMERO_OB": "9001", "RISCO": "CRITICO", "AUTONOMIA": 1.5, "KG_OB": 320.0}]
+    png_path, _, _ = gerar_artefatos_whatsapp(
+        cfg, rows, tmp_path, kpis={"count": 1, "sum:KG_OB": 320.0}
+    )
+    assert png_path.is_file()
+
+
+@pytest.mark.unitario
+@pytest.mark.parametrize(
+    ("col", "raw", "expected"),
+    [
+        ("AUTONOMIA_HORAS", 2.9, "red"),
+        ("AUTONOMIA_HORAS", 3.0, "amber"),
+        ("AUTONOMIA_HORAS", 5.9, "amber"),
+        ("AUTONOMIA_HORAS", 6.0, "normal"),
+        ("AUTONOMIA_HORAS", float("nan"), "normal"),
+        ("AUTONOMIA_HORAS", True, "normal"),
+        ("DIAS_COBERTURA", 0, "red"),
+        ("DIAS_COBERTURA", -2.5, "red"),
+        ("DIAS_COBERTURA", 0.5, "amber"),
+        ("DIAS_COBERTURA", 6.9, "amber"),
+        ("DIAS_COBERTURA", 7.0, "normal"),
+        ("QT_ATRASADAS", 1, "red"),
+        ("QT_ATRASADAS", 0, "normal"),
+        ("PECAS_COM_RESTRICAO", 10, "red"),
+        ("PECAS_COM_RESTRICAO", 9, "amber"),
+        ("PECAS_COM_RESTRICAO", 1, "amber"),
+        ("PECAS_COM_RESTRICAO", 0, "normal"),
+        ("DIAS_DESDE_EMISSAO", 5, "red"),
+        ("DIAS_DESDE_EMISSAO", 4, "amber"),
+        ("DIAS_DESDE_EMISSAO", 2, "amber"),
+        ("DIAS_DESDE_EMISSAO", 1, "normal"),
+        ("VLDIGITACAO", 0.01, "red"),
+        ("VLDIGITACAO", Decimal("0.00"), "red"),
+        ("VLDIGITACAO", 0.02, "normal"),
+        ("RESERVA_RECEITAS", 0.1, "red"),
+        ("RESERVA_RECEITAS", 0, "normal"),
+        ("DIAS_ATE_EXPEDICAO", -1, "red"),
+        ("DIAS_ATE_ENTREGA", -0.5, "red"),
+        ("SITUACAO_ALERTA", "CRÍTICO NO SETOR", "red"),
+        ("SITUACAO_ALERTA", "ALTO RISCO", "amber"),
+    ],
+)
+def test_classificar_severidade_celula_novas_regras(
+    col: str, raw: Any, expected: str
+) -> None:
+    classif = acessar_privado(card_mod, "_classificar_severidade_celula")
+    assert classif(col, raw, str(raw).upper()) == expected
+
+
+@pytest.mark.unitario
+def test_calcular_colunas_tabela_com_colunas_compactas_e_texto_longo() -> None:
+    calc_cols = acessar_privado(card_mod, "_calcular_colunas_tabela")
+    cols_entrada = (
+        "RAMA",
+        "MQ",
+        "ARTIGO",
+        "COR",
+        "REGRAS_VIOLADAS",
+        "LOCALIZACAO_FISICA_WIP",
+        "QTD_OBS",
+    )
+    rows = [
+        {
+            "RAMA": "R1",
+            "MQ": "102",
+            "ARTIGO": "1234",
+            "COR": "001",
+            "REGRAS_VIOLADAS": "SEM PESAGEM E FORA DO PADRAO",
+            "LOCALIZACAO_FISICA_WIP": "CORREDOR B BOX 14",
+            "QTD_OBS": 12,
+        }
+    ]
+    specs = calc_cols(cols_entrada, rows)
+    assert len(specs) == 7
+    por_chave = {s.key: s for s in specs}
+
+    assert por_chave["REGRAS_VIOLADAS"].width > por_chave["RAMA"].width
+    assert por_chave["LOCALIZACAO_FISICA_WIP"].width > por_chave["MQ"].width
+    assert por_chave["QTD_OBS"].align == "right"
+    assert por_chave["MQ"].align == "left"
+    assert por_chave["REGRAS_VIOLADAS"].label == "Regras violadas"
+    assert por_chave["LOCALIZACAO_FISICA_WIP"].label == "Localização WIP"
+
+    assert specs[0].x == card_render.PAD
+    assert specs[-1].x + specs[-1].width <= card_mod.CARD_W - card_render.PAD
+    assert specs[-1].x + specs[-1].width <= card_mod.CARD_W
+    for atual, prox in zip(specs, specs[1:], strict=False):
+        assert atual.x + atual.width + card_mod.TABLE_COL_GAP == prox.x
+
+
+@pytest.mark.unitario
+def test_despachar_excecoes_repassa_kpis_para_gerar_artefatos(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cfg = _cfg_exemplo(tmp_path, modo="sombra")
+    spec = hr.AutomationSpec(
+        automacao=cfg.nome,
+        slug=cfg.slug,
+        trace_slug=cfg.slug,
+        lock_key="TEST-KPI",
+        log_dir=tmp_path / "Logs",
+        non_failure_codes=(0, 2, 22),
+    )
+    ctx = hr.create_run_context(spec, exec_id="TEST-KPI", project_root=tmp_path)
+    capturado: dict[str, Any] = {}
+    orig_gerar = card_mod.gerar_artefatos_whatsapp
+
+    def _spy_gerar(
+        cfg_arg: ConfigPromocao,
+        pendentes_arg: Any,
+        pasta_arg: Path,
+        kpis: Any = None,
+    ) -> tuple[Path, Path, Path]:
+        capturado["kpis"] = kpis
+        return orig_gerar(cfg_arg, pendentes_arg, pasta_arg, kpis=kpis)
+
+    monkeypatch.setattr(card_mod, "gerar_artefatos_whatsapp", _spy_gerar)
+    excecoes = [
+        {"NUMERO_OB": "501", "RISCO": "CRITICO", "AUTONOMIA": 1.0, "KG_OB": 40.0}
+    ]
+    kpis_esperados = {"count": 1, "sum:KG_OB": 40.0}
+    assert (
+        _despachar_excecoes(
+            ctx, cfg, tmp_path, excecoes, dry_run=True, kpis=kpis_esperados
+        )
+        == 0
+    )
+    assert capturado["kpis"] == kpis_esperados

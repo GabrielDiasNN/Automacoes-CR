@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -120,13 +120,14 @@ def _enviar_whatsapp(
     return _resultado_lote(entrega, exit_code)
 
 
-def _despachar_excecoes(
+def _despachar_excecoes(  # pylint: disable=too-many-arguments
     ctx: hr.HubRunContext,
     cfg: config.ConfigPromocao,
     pasta: Path,
     excecoes: list[dict[str, Any]],
     *,
     dry_run: bool,
+    kpis: Mapping[str, Any] | None = None,
 ) -> int:
     if "whatsapp" not in cfg.destinos or cfg.excecao is None:
         return 0
@@ -150,7 +151,9 @@ def _despachar_excecoes(
     hr.start_step(
         ctx, "transform", mensagem=f"Gerando card(s) para {len(pendentes)} excecao(oes)"
     )
-    _, _, manifest_path = card.gerar_artefatos_whatsapp(cfg, pendentes, pasta)
+    _, _, manifest_path = card.gerar_artefatos_whatsapp(
+        cfg, pendentes, pasta, kpis=kpis
+    )
     hr.complete_step(ctx, ok=True)
 
     if dry_run:
@@ -224,11 +227,11 @@ def _executar_promocao(
         regras.filtrar_excecoes(rows, cfg.excecao.condicoes) if cfg.excecao else []
     )
     snapshot.gravar_snapshot(ctx.raiz, cfg, rows, kpis, excecoes_count=len(excecoes))
-    return _despachar_excecoes(ctx, cfg, pasta, excecoes, dry_run=dry_run)
+    return _despachar_excecoes(ctx, cfg, pasta, excecoes, dry_run=dry_run, kpis=kpis)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Ponto de entrada: ``python -m promovidas.run_promocao --config <promocao.json> [ExecId] [--dry-run]``."""
+    """Ponto de entrada: ``python -m promovidas.run_promocao --config <json> [ExecId]``."""
     parser = argparse.ArgumentParser(description="Runner de consultas promovidas")
     parser.add_argument("--config", required=True, help="Caminho para promocao.json")
     parser.add_argument("exec_id", nargs="?", default="", help="ExecId do Orchestrator")

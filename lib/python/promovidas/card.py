@@ -7,7 +7,7 @@ import json
 import math
 import os
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -117,6 +117,14 @@ _ROTULOS_COLUNAS: dict[str, str] = {
     "COR": "Cor",
     "NF": "NF",
     "PEDIDO": "Pedido",
+    "CLASSIFICACAO_RISCO": "Risco",
+    "REGRAS_VIOLADAS": "Regras violadas",
+    "ESTOQUE_DISPONIVEL_KG": "Disp. (kg)",
+    "PREVISTO_CONFIRMADO_KG": "Prev. (kg)",
+    "CONSUMO_MEDIO_DIA_KG": "Cons./dia",
+    "ST_FASE": "St. fase",
+    "LOCALIZACAO_FISICA_WIP": "Localização WIP",
+    "RITMO_REFERENCIA_KG_H": "Ritmo (kg/h)",
 }
 
 _COLUNAS_MOEDA = frozenset({"VLDIGITACAO", "VLPADRAO"})
@@ -148,9 +156,24 @@ _COLUNAS_TEXTO_LONGO = frozenset(
         "OPERADOR",
         "NOME_LOJA",
         "FASE_ATUAL",
+        "REGRAS_VIOLADAS",
+        "CLASSIFICACAO_RISCO",
+        "LOCALIZACAO_FISICA_WIP",
     }
 )
 _COLUNAS_STATUS = frozenset({"SITUACAO_RECEITA", "SITUACAO_ALERTA", "RISCO"})
+_COLUNAS_COMPACTAS = frozenset(
+    {
+        "RAMA",
+        "MQ",
+        "DEPOSITO",
+        "CODIGO_FASE",
+        "CDITEMPEDIDO",
+        "COR",
+        "ARTIGO",
+        "QTD_OBS",
+    }
+)
 _COLUNAS_NUMERICAS = frozenset(
     {
         "QT_UPS_FILA",
@@ -172,6 +195,10 @@ _COLUNAS_NUMERICAS = frozenset(
         "VLDIGITACAO",
         "VLPADRAO",
         "DIAS_ATE_ENTREGA",
+        "ESTOQUE_DISPONIVEL_KG",
+        "PREVISTO_CONFIRMADO_KG",
+        "CONSUMO_MEDIO_DIA_KG",
+        "RITMO_REFERENCIA_KG_H",
     }
 )
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?")
@@ -366,6 +393,8 @@ def _peso_e_alinhamento(
         return (2.4, "left")
     if col in _COLUNAS_STATUS:
         return (1.6, "left")
+    if col in _COLUNAS_COMPACTAS:
+        return (0.72, "right" if _is_coluna_numerica(col, rows) else "left")
     if _is_coluna_numerica(col, rows):
         return (1.15, "right")
     return (1.0, "left")
@@ -403,6 +432,21 @@ def _calcular_colunas_tabela(
     return tuple(specs)
 
 
+_REGRAS_SEVERIDADE_NUMERICA: dict[
+    str, tuple[Callable[[float], bool], Callable[[float], bool] | None]
+] = {
+    "DIAS_ATE_EXPEDICAO": (lambda n: n < 0, None),
+    "DIAS_ATE_ENTREGA": (lambda n: n < 0, None),
+    "AUTONOMIA_HORAS": (lambda n: n < 3.0, lambda n: n < 6.0),
+    "DIAS_COBERTURA": (lambda n: n <= 0, lambda n: n < 7.0),
+    "QT_ATRASADAS": (lambda n: n > 0, None),
+    "PECAS_COM_RESTRICAO": (lambda n: n >= 10, lambda n: n > 0),
+    "DIAS_DESDE_EMISSAO": (lambda n: n >= 5, lambda n: n >= 2),
+    "VLDIGITACAO": (lambda n: n <= 0.01, None),
+    "RESERVA_RECEITAS": (lambda n: n > 0, None),
+}
+
+
 def _classificar_severidade_celula(col: str, raw: Any, txt_upper: str) -> str:
     if any(
         chave in txt_upper
@@ -416,13 +460,15 @@ def _classificar_severidade_celula(col: str, raw: Any, txt_upper: str) -> str:
         )
     ):
         return "red"
-    if col in {"DIAS_ATE_EXPEDICAO", "DIAS_ATE_ENTREGA"}:
-        try:
-            num = float(raw)
-            if math.isfinite(num) and num < 0:
+    regra_num = _REGRAS_SEVERIDADE_NUMERICA.get(col)
+    if regra_num is not None:
+        num = _extrair_numero(raw)
+        if num is not None:
+            eh_red, eh_amber = regra_num
+            if eh_red(num):
                 return "red"
-        except (TypeError, ValueError, OverflowError):
-            pass
+            if eh_amber is not None and eh_amber(num):
+                return "amber"
     if "ALERTA" in txt_upper or "ALTO RISCO" in txt_upper:
         return "amber"
     return "normal"
@@ -536,11 +582,41 @@ def _desenhar_linha_tabela(
         )
 
 
+def _formatar_valor_kpi(chave: str, valor: float) -> str:
+    txt = _formatar_numero_pt(valor, casas=2)
+    if chave == "sum:TOTAL_KG" or chave.startswith(
+        ("sum:KG_", "sum:PREVISTO_", "sum:QTD_SUGERIDA_")
+    ):
+        return f"{txt} kg"
+    if chave == "min:AUTONOMIA_HORAS" or chave.startswith("sum:HORAS_"):
+        return f"{txt} h"
+    if chave.startswith(("min:DIAS_", "max:DIAS_")):
+        return f"{txt} d"
+    return txt
+
+
+def _formatar_resumo_kpis(kpis: Mapping[str, Any] | None) -> str:
+    if not kpis:
+        return ""
+    partes: list[str] = []
+    for chave, raw in kpis.items():
+        if chave == "count" or raw is None:
+            continue
+        num = _extrair_numero(raw)
+        if num is None:
+            continue
+        partes.append(_formatar_valor_kpi(chave, num))
+        if len(partes) >= 2:
+            break
+    return " · ".join(partes)
+
+
 def _montar_chrome_pagina(
     cfg: ConfigPromocao,
     n_page: int,
     page_info: tuple[int, int] | None,
     total_geral: int,
+    kpis: Mapping[str, Any] | None = None,
 ) -> tuple[CardHeaderSpec, str, str]:
     modo_lbl = "Modo sombra" if cfg.modo == "sombra" else "Produção"
     item_word = "item" if total_geral == 1 else "itens"
@@ -549,12 +625,15 @@ def _montar_chrome_pagina(
         if page_info
         else f"{total_geral} {item_word}"
     )
+    base_sub = f"{total_geral} {item_word} no alerta"
+    resumo_kpis = _formatar_resumo_kpis(kpis)
+    right_sub = f"{base_sub} · {resumo_kpis}" if resumo_kpis else base_sub
     header_spec = CardHeaderSpec(
         title=cfg.excecao.titulo_alerta if cfg.excecao else cfg.painel.titulo,
         subtitle=f"{cfg.nome} · {modo_lbl}",
         right_text=right_txt,
         accent=_resolver_cor_accent(cfg),
-        right_sub=f"{total_geral} {item_word} no alerta",
+        right_sub=right_sub,
     )
     footer_left = f"{cfg.slug} · Exibindo {n_page} de {total_geral}"
     agora = datetime.now().strftime("%d/%m/%Y %H:%M")
@@ -564,12 +643,13 @@ def _montar_chrome_pagina(
     return header_spec, footer_left, footer_right
 
 
-def _render_pagina_png(
+def _render_pagina_png(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     cfg: ConfigPromocao,
     page_rows: Sequence[Mapping[str, Any]],
     out_png: Path,
     page_info: tuple[int, int] | None,
     total_geral: int,
+    kpis: Mapping[str, Any] | None = None,
 ) -> None:
     fonts = load_card_fonts()
     cols = _calcular_colunas_tabela(
@@ -580,7 +660,9 @@ def _render_pagina_png(
     row_h, total_h = whatsapp_safe_layout(
         CARD_W, body_y + FOOTER_H, len(page_rows), ROW_H
     )
-    chrome = _montar_chrome_pagina(cfg, len(page_rows), page_info, total_geral)
+    chrome = _montar_chrome_pagina(
+        cfg, len(page_rows), page_info, total_geral, kpis=kpis
+    )
 
     def _draw(draw: ImageDraw.ImageDraw) -> None:
         draw_instrument_header(
@@ -635,8 +717,9 @@ def gerar_artefatos_whatsapp(
     cfg: ConfigPromocao,
     pendentes: Sequence[Mapping[str, Any]],
     pasta_trabalho: Path,
+    kpis: Mapping[str, Any] | None = None,
 ) -> tuple[Path, Path, Path]:
-    """Gera PNG(s) 2x, ``message.txt`` (em pagina unica) e ``cards_manifest.json`` na pasta da promocao."""
+    """Gera PNG(s) 2x, ``message.txt`` (página única) e ``cards_manifest.json`` na pasta."""
     if not pendentes:
         raise ValueError("gerar_artefatos_whatsapp exige ao menos uma linha pendente.")
     _extrair_chaves_pagina(pendentes, cfg.chave)
@@ -664,7 +747,7 @@ def gerar_artefatos_whatsapp(
         img_path = pasta_trabalho / (
             "card.png" if total_pags == 1 else f"card_{idx:02d}.png"
         )
-        _render_pagina_png(cfg, page_rows, img_path, page_info, total_geral)
+        _render_pagina_png(cfg, page_rows, img_path, page_info, total_geral, kpis=kpis)
         legenda = _montar_legenda(cfg, page_rows, page_info, total_geral)
         if total_pags == 1:
             write_atomic_text(str(pasta_trabalho / "message.txt"), legenda)
