@@ -8,10 +8,11 @@ Revisão sistemática end-to-end das 10 **Consultas Promovidas (`CP-01`..`CP-10`
 
 ### Alterado
 
-- **SQL Oracle (`CP-04`, `CP-05`, `CP-06`):**
+- **SQL Oracle (`CP-04`, `CP-05`, `CP-06`, `CP-08`):**
   - `Consultas Promovidas/quimicos-ruptura-compra/consulta.sql` (`CP-04`): substituída `SGTPRD.VW_ESTO_SALDO` pelas tabelas físicas `FECHAMENTO` (`SGTPRD.GERAPARAMSISTFILIAL`) e `SALDO` (`SGTPRD.GERAMOVIMENTOESTOQUE` com hint `/*+ LEADING(F M) INDEX(M IDX_GME_01) */`), validada com 0 divergências (`160` registros equivalentes) e queda de mediana de `3428,1 ms` para `2736,1 ms`.
   - `Consultas Promovidas/qualidade-pecas-restricao-montagem/consulta.sql` (`CP-06`): adicionados `SELECT /*+ MATERIALIZE */ DISTINCT` e `OB.STATUS <> 0` em `OBS_ALVO`, `FASE_ATUAL` canônica com `WHERE OBF.STATUS <> 4` e `KEEP (DENSE_RANK FIRST ORDER BY OBF.SEQUENCIA)`, `OBS_OB` via `LISTAGG(... ON OVERFLOW TRUNCATE '...')` e filtro `> 0` para peças com/sem restrição (`148` → `31` OBs únicas, 0 duplicatas, mediana `391,2 ms`).
   - `Consultas Promovidas/qualidade-separacao-montagem/consulta.sql` (`CP-05`): adicionada coluna derivada `REGRAS_VIOLADAS` no `SELECT` final mantendo filtros e joins originais (`15` linhas).
+  - `Consultas Promovidas/sincronismo-malha-ribana/consulta.sql` (`CP-08`): incluído `JOIN SGTPRD.ROMANEIO` em `EXPEDICAO_OB` restringindo expedição efetiva a `ROMANEIO.STATUS IN (4, 6)` (faturado ou expedido), diferenciando em `FASE_ATUAL_OB` OBs encerradas entre `FATURADO / EXPEDIDO`, `ROMANEIO NÃO FATURADO` e `OB ENCERRADA (SEM ROMANEIO)`, mantendo conjuntos aguardando faturamento na régua de prazo (`ATRASADO`/`VENCE_HOJE`/`URGENTE`/`NO_PRAZO`) e encurtando `STATUS_CONTROLE_ACAO` para caber sem reticências no card PNG (`860px`).
 - **Motor compartilhado (`lib/python/promovidas/card.py`, `run_promocao.py`):**
   - `card.py`: adicionados rótulos, formatos numéricos, colunas de texto longo e colunas compactas com peso `0.72` em `_peso_e_alinhamento`; expandido `_classificar_severidade_celula` via `_REGRAS_SEVERIDADE_NUMERICA` (`AUTONOMIA_HORAS`, `DIAS_COBERTURA`, `QT_ATRASADAS`, `PECAS_COM_RESTRICAO`, `DIAS_DESDE_EMISSAO`, `VLDIGITACAO`, `RESERVA_RECEITAS`); implementado `_formatar_resumo_kpis` e repasse opcional de `kpis` na subbar do PNG (`_montar_chrome_pagina`, `_render_pagina_png`, `gerar_artefatos_whatsapp`, `_despachar_excecoes`).
 - **Configuração, crons APScheduler e cadastro em produção (`CP-01`..`CP-10`):**
