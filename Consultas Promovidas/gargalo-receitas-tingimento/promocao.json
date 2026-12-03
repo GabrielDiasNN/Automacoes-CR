@@ -17,21 +17,29 @@
       "sum:KG_PROGRAMADO",
       "max:DIAS_DESDE_EMISSAO"
     ],
-    "colunas": []
+    "colunas": [
+      "NUMERO_OB",
+      "SITUACAO_RECEITA",
+      "DIAS_DESDE_EMISSAO",
+      "STATUS_OB",
+      "COR",
+      "EP",
+      "PE",
+      "CODIGO_REDUZIDO_RECE",
+      "KG_PROGRAMADO"
+    ]
   },
   "excecao": {
     "titulo_alerta": "Gargalo de Receitas no Tingimento",
+    "cor_header": "#38BDF8",
     "condicoes": [
       {
         "coluna": "SITUACAO_RECEITA",
-        "op": "in",
-        "valor": [
-          "SEM RECEITA ATIVA",
-          "BLOQUEADA"
-        ]
+        "op": "eq",
+        "valor": "SEM RECEITA ATIVA"
       }
     ],
-    "renotificar_apos_horas": 24,
+    "renotificar_apos_horas": 12,
     "colunas_card": [
       "NUMERO_OB",
       "SITUACAO_RECEITA",

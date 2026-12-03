@@ -5,9 +5,9 @@
 - **Componente / Diretório:** `Consultas Promovidas/gargalo-receitas-tingimento`
 - **Criticidade:** `HIGH`
 - **SLA de Recuperação:** `120 minutos`
-- **Horários de Disparo:** `Seg-Sex as 07:30, 11:30, 14:30 e 17:30 [modo sombra]`
+- **Horários de Disparo:** `Seg-Sex as 07:36, 11:36, 14:36 e 17:36 [modo sombra]`
 - **Dono do Negócio:** `Laboratorio de Receitas / Tinturaria`
-- **Modo de Validação:** `sombra` (grupo de alerta `AUTOMACAO_ALERT_WHATSAPP`)
+- **Modo de Validação:** `sombra` (grupo de alerta `AUTOMACAO_ALERT_WHATSAPP`; exceção restrita a `SITUACAO_RECEITA = SEM RECEITA ATIVA`, TTL `12h`)
 
 ## Recuperação
 

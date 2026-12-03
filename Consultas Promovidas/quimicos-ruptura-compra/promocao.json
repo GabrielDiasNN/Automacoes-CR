@@ -14,23 +14,25 @@
     "titulo": "Sentinela de Ruptura de Químicos",
     "kpis": [
       "count",
-      "sum:QTD_SUGERIDA_COMPRA_KG"
+      "sum:PREVISTO_CONFIRMADO_KG",
+      "min:DIAS_COBERTURA"
     ],
     "colunas": [
       "CD_REDUZIDO",
       "DESCRICAO",
+      "SITUACAO_ALERTA",
       "ESTOQUE_DISPONIVEL_KG",
       "PREVISTO_CONFIRMADO_KG",
       "CONSUMO_MEDIO_DIA_KG",
       "DIAS_COBERTURA",
       "DATA_RUPTURA_PROJETADA",
-      "QTD_SUGERIDA_COMPRA_KG",
-      "SITUACAO_ALERTA",
+      "ENTRADA_FUTURA_KG",
       "OBSERVACAO_DADOS"
     ]
   },
   "excecao": {
     "titulo_alerta": "Sentinela de Ruptura de Químicos",
+    "cor_header": "#14B8AD",
     "condicoes": [
       {
         "coluna": "SITUACAO_ALERTA",
@@ -46,8 +48,9 @@
       "CD_REDUZIDO",
       "DESCRICAO",
       "SITUACAO_ALERTA",
-      "DIAS_COBERTURA",
-      "QTD_SUGERIDA_COMPRA_KG"
+      "ESTOQUE_DISPONIVEL_KG",
+      "PREVISTO_CONFIRMADO_KG",
+      "DIAS_COBERTURA"
     ]
   }
 }

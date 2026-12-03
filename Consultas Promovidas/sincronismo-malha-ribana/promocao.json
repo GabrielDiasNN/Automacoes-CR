@@ -32,6 +32,7 @@
   },
   "excecao": {
     "titulo_alerta": "Descasamento Crítico Malha x Ribana",
+    "cor_header": "#A78BFA",
     "condicoes": [
       {
         "coluna": "ORDEM_PRIORIDADE",

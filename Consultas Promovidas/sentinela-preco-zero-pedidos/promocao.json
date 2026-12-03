@@ -16,10 +16,21 @@
     "kpis": [
       "count"
     ],
-    "colunas": []
+    "colunas": [
+      "CDPEDIDO",
+      "PEDIDOCLIENTE",
+      "NOME_FANTASIA",
+      "CDITEMPEDIDO",
+      "DSSITUACAO",
+      "CDREDUZIDO",
+      "DSPRODUTO",
+      "VLDIGITACAO",
+      "VLPADRAO"
+    ]
   },
   "excecao": {
     "titulo_alerta": "Pedido Aberto com Preço R$ 0,01",
+    "cor_header": "#A78BFA",
     "condicoes": [
       {
         "coluna": "VLDIGITACAO",

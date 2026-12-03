@@ -5,9 +5,9 @@
 - **Componente / Diretório:** `Consultas Promovidas/quimicos-ruptura-compra`
 - **Criticidade:** `HIGH`
 - **SLA de Recuperação:** `180 minutos`
-- **Horários de Disparo:** `Seg-Sex as 08:00 [modo sombra]`
+- **Horários de Disparo:** `Seg-Sex as 08:18 [modo sombra]`
 - **Dono do Negócio:** `PCP / Compras / Tinturaria`
-- **Modo de Validação:** `sombra` (grupo de alerta `AUTOMACAO_ALERT_WHATSAPP`)
+- **Modo de Validação:** `sombra` (grupo de alerta `AUTOMACAO_ALERT_WHATSAPP`; card destaca `ESTOQUE_DISPONIVEL_KG`, `PREVISTO_CONFIRMADO_KG` e `DIAS_COBERTURA`)
 
 ## Recuperação
 
