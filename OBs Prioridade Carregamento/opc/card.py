@@ -1,44 +1,32 @@
 # {
-#   "version": "3.0.0",
-#   "contract": "exit-0=cards-e-manifesto-gerados, exit-2=nada-a-enviar, exit-1=erro",
-#   "description": "Le ovp_result.json e gera card(s) PNG 2x (1140px) alinhados a Sala de Instrumentacao"
+#   "version": "1.0.0",
+#   "description": "Renderizacao de cards PNG 2x (1140px) da OPC-08 para Filiais e Clientes"
 # }
-"""Camada de apresentacao industrial (Sala de Instrumentacao) da OVP-08.
+"""Camada de renderizacao de cards PNG 2x (1140px, LANCZOS) da OPC-08.
 
-Cards PNG em 1140px (supersampling 2x + LANCZOS) otimizados para leitura em
-celular (WhatsApp), com:
-- paginacao consciente de bloco (evita quebrar uma fase entre paginas);
-- semantica de cores estrita: Vermelho (ATRASADO) > Laranja (D0) > Azul-aco (D-1);
-- mini-cards de progresso por filial sem falso alerta vermelho em D-1;
-- coluna Kanban sem caixa decorativa e tags filtradas por acionabilidade.
+Suporta dois tipos de card no mesmo padrao Sala de Instrumentacao:
+- ``FILIAL``: OBs Vendas Programadas · Filiais (carregamento noturno);
+- ``CLIENTE``: OBs Clientes · Venda e Terceiros (horario comercial).
 """
 
-# pylint: disable=import-error,wrong-import-position
+# pylint: disable=import-error
 from __future__ import annotations
 
-import contextlib
-import json
 import math
-import os
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from PIL import ImageDraw
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-ROOT_DIR = SCRIPT_DIR.parent
-sys.path.insert(0, str(ROOT_DIR / "lib" / "python"))
-sys.path.insert(0, str(SCRIPT_DIR))
+_OPC_PKG_DIR = Path(__file__).resolve().parent
+_AUTO_DIR = _OPC_PKG_DIR.parent
+_LIB_PY_DIR = _AUTO_DIR.parent / "lib" / "python"
+if str(_LIB_PY_DIR) not in sys.path:
+    sys.path.insert(0, str(_LIB_PY_DIR))
 
-from automation_log import ensure_utf8_streams, make_logger  # noqa: E402
-from card_pagination import (  # noqa: E402
-    DEFAULT_MAX_MESSAGE_CHARS,
-    cleanup_stale_page_images,
-    extract_ob_id,
-    write_atomic_text,
-)
+from card_pagination import DEFAULT_MAX_MESSAGE_CHARS  # noqa: E402
 from card_render import (  # noqa: E402
     BG_CANVAS,
     BG_SURFACE,
@@ -82,25 +70,12 @@ from card_render import (  # noqa: E402
     draw_soft_pill,
     draw_subbar,
     load_font,
-    load_validated_payload,
-    resolve_manifest_path,
     sanitize_text,
     save_card_image_atomic,
     scale_px,
     text_width,
     truncate_text,
 )
-from rules import OvpConfig  # noqa: E402
-
-ensure_utf8_streams()
-
-CONFIG_FILE = SCRIPT_DIR / "config.json"
-RESULT_FILE = str(SCRIPT_DIR / "ovp_result.json")
-MESSAGE_FILE = str(SCRIPT_DIR / "message.txt")
-CARD_FILE = str(SCRIPT_DIR / "card.png")
-CARDS_MANIFEST_FILE = str(SCRIPT_DIR / "cards_manifest.json")
-
-log = make_logger("OVP-FORMAT")
 
 # ── Dimensoes logicas 1x (renderizacao fisica em 2x + LANCZOS) ───────────────
 CARD_W = 1140
@@ -129,6 +104,8 @@ BG_ROW_ATR = TINT_RED[0]
 BORDER_PHASE = (54, 67, 82)
 BORDER_ATR = TINT_RED[1]
 
+TINT_TEAL: TintStyle = ((16, 46, 52), (45, 138, 148), (153, 246, 228))
+
 # Semantica estrita: Vermelho (ATRASADO) > Laranja (D0) > Azul-aco (D-1)
 SECAO_ESTILO: dict[str, tuple[str, RGB, RGB, RGB]] = {
     "ATRASADO": ("ATRASADO", SIGNAL_RED, TINT_RED[0], SIGNAL_RED_BRIGHT),
@@ -144,28 +121,35 @@ TAG_SOFT_ESTILO: dict[str, TintStyle] = {
     "NC CQ": TINT_RED,
     "NOVA": TINT_GHOST,
     "AVANÇOU": TINT_GREEN,
+    "TERC": TINT_TEAL,
 }
 
 # Tags renderizadas como texto mono limpo (sem caixa/pill) para reduzir ruido visual
 _PLAIN_TAGS = frozenset({"NOVA", "AVANÇOU"})
 
-COLUMNS: tuple[tuple[str, str, int, int, str], ...] = (
-    ("NUMERO_OB", "OB", 22, 68, "left"),
-    ("PLACA_KANBAN", "Kanban", 96, 62, "left"),
-    ("PROGRAMACAO", "Prog.", 164, 60, "left"),
-    ("FILIAL", "Filial", 230, 132, "left"),
-    ("EXPEDIREM", "Entrega", 368, 54, "center"),
-    ("ALTERNATIVO", "Alt.", 428, 54, "left"),
-    ("DESCRICAO", "Descrição", 488, 184, "left"),
-    ("QT_PECAS", "Pçs", 678, 46, "right"),
-    ("QT_KILOS", "Kg", 730, 72, "right"),
-    ("TEMPO_PARADO_FMT", "Parado", 810, 64, "right"),
-    ("TAGS", "Status", 892, 226, "left"),
-)
 
-COLUMN_SPECS: tuple[ColumnSpec, ...] = tuple(
-    ColumnSpec(key=k, label=lbl, x=x, width=w, align=al) for k, lbl, x, w, al in COLUMNS
-)
+def _build_column_specs(dest_label: str) -> tuple[ColumnSpec, ...]:
+    return (
+        ColumnSpec(key="NUMERO_OB", label="OB", x=22, width=68, align="left"),
+        ColumnSpec(key="PLACA_KANBAN", label="Kanban", x=96, width=60, align="left"),
+        ColumnSpec(key="PROGRAMACAO", label="Prog.", x=162, width=56, align="left"),
+        ColumnSpec(key="FILIAL", label=dest_label, x=224, width=134, align="left"),
+        ColumnSpec(key="EXPEDIREM", label="Entrega", x=364, width=52, align="center"),
+        ColumnSpec(key="ALTERNATIVO", label="Alt.", x=422, width=52, align="left"),
+        ColumnSpec(key="DESCRICAO", label="Descrição", x=480, width=166, align="left"),
+        ColumnSpec(key="QT_PECAS", label="Pçs", x=652, width=44, align="right"),
+        ColumnSpec(key="QT_KILOS", label="Kg", x=702, width=66, align="right"),
+        ColumnSpec(
+            key="TEMPO_PARADO_FMT", label="Parado", x=774, width=54, align="right"
+        ),
+        ColumnSpec(key="TAGS", label="Status", x=840, width=278, align="left"),
+    )
+
+
+COLUMN_SPECS_FILIAL: tuple[ColumnSpec, ...] = _build_column_specs("Filial")
+COLUMN_SPECS_CLIENTE: tuple[ColumnSpec, ...] = _build_column_specs("Cliente")
+COLUMN_SPECS: tuple[ColumnSpec, ...] = COLUMN_SPECS_FILIAL
+
 _NUMERIC_KEYS = frozenset(
     {
         "QT_PECAS",
@@ -176,6 +160,14 @@ _NUMERIC_KEYS = frozenset(
         "PROGRAMACAO",
     }
 )
+
+
+def normalizar_tipo_card(tipo_card: str) -> str:
+    """Valida e normaliza o tipo do card para ``FILIAL`` ou ``CLIENTE``."""
+    norm = str(tipo_card or "FILIAL").strip().upper()
+    if norm not in ("FILIAL", "CLIENTE"):
+        raise ValueError(f"tipo_card invalido: {tipo_card!r}")
+    return norm
 
 
 def _load_fonts() -> dict[str, FontType]:
@@ -462,12 +454,13 @@ def _draw_placar_header(
         fill=cor_bar,
     )
 
+    destino = sanitize_text(p.get("filial") or p.get("cliente"))
     lbl = truncate_text(
         draw,
         (
             f"{'ATR · ' if is_atr else ''}"
             f"{_fmt_data_curta(str(p.get('expedirem') or ''))} · "
-            f"{sanitize_text(p.get('filial'))}"
+            f"{destino}"
         ),
         fonts["kpi_title"],
         x2 - x1 - pw - scale_px(34),
@@ -646,7 +639,9 @@ def _draw_phase_totals(
     ph_obs_txt = (
         f"{'Subtotal (pág.):' if is_parcial else 'Subtotal:'} {len(fase_rows)} OB(s)"
     )
-    subtotal_x = scale_px(COLUMNS[7][2] - 18) - text_width(
+    col_pcs = COLUMN_SPECS[7]
+    col_kg = COLUMN_SPECS[8]
+    subtotal_x = scale_px(col_pcs.x - 18) - text_width(
         draw, ph_obs_txt, fonts["phase_meta"]
     )
 
@@ -661,7 +656,7 @@ def _draw_phase_totals(
     )
     draw.text(
         (
-            scale_px(COLUMNS[7][2] + COLUMNS[7][3])
+            scale_px(col_pcs.x + col_pcs.width)
             - text_width(draw, str(ph_pcs), fonts["phase_meta"]),
             center_text_y(draw, str(ph_pcs), fonts["phase_meta"], y_ph, h_ph),
         ),
@@ -671,7 +666,7 @@ def _draw_phase_totals(
     )
     draw.text(
         (
-            scale_px(COLUMNS[8][2] + COLUMNS[8][3])
+            scale_px(col_kg.x + col_kg.width)
             - text_width(draw, ph_kg_txt, fonts["phase_meta"]),
             center_text_y(draw, ph_kg_txt, fonts["phase_meta"], y_ph, h_ph),
         ),
@@ -759,6 +754,8 @@ def _resolve_cell_text(row: dict[str, Any], key: str) -> str:
         return _fmt_kg(row.get(key))
     if key == "EXPEDIREM":
         return _fmt_data_curta(str(row.get(key) or ""))
+    if key == "FILIAL":
+        return sanitize_text(row.get("FILIAL") or row.get("CLIENTE")) or "-"
     return sanitize_text(row.get(key)) or "-"
 
 
@@ -776,12 +773,15 @@ def _draw_row_cells(
     fonts: dict[str, FontType],
 ) -> None:
     row, is_atrasado, y_row, h_row = row_ctx
-    for key, _, x, width, align in COLUMNS[2:10]:
-        font_use, cor_txt = _cell_style(key, row, is_atrasado, fonts)
+    for col in COLUMN_SPECS[2:10]:
+        font_use, cor_txt = _cell_style(col.key, row, is_atrasado, fonts)
         val = truncate_text(
-            draw, _resolve_cell_text(row, key), font_use, scale_px(width - 4)
+            draw,
+            _resolve_cell_text(row, col.key),
+            font_use,
+            scale_px(col.width - 4),
         )
-        tx = _cell_x(x, width, align, text_width(draw, val, font_use))
+        tx = _cell_x(col.x, col.width, col.align, text_width(draw, val, font_use))
         draw.text(
             (tx, center_text_y(draw, val, font_use, y_row, h_row)),
             val,
@@ -797,8 +797,9 @@ def _draw_row_tags(
     fonts: dict[str, FontType],
 ) -> None:
     y_row, h_row = row_y
-    tx_tag = scale_px(COLUMNS[10][2])
-    max_tx = scale_px(COLUMNS[10][2] + COLUMNS[10][3])
+    col_tags = COLUMN_SPECS[10]
+    tx_tag = scale_px(col_tags.x)
+    max_tx = scale_px(col_tags.x + col_tags.width)
     for tag in tags:
         t_str = sanitize_text(tag, default="")
         if not t_str:
@@ -849,15 +850,16 @@ def _draw_cq_subrow(
         fill=div_cor,
         width=SCALE,
     )
+    kanban_x = COLUMN_SPECS[1].x
     sub_txt = truncate_text(
         draw,
         f"CQ: {cq_detalhe}",
         fonts["cq_sub"],
-        scale_px(CARD_W - COLUMNS[1][2] - PAD_X),
+        scale_px(CARD_W - kanban_x - PAD_X),
     )
     draw.text(
         (
-            scale_px(COLUMNS[1][2]),
+            scale_px(kanban_x),
             center_text_y(draw, sub_txt, fonts["cq_sub"], y_sub, h_sub) - SCALE,
         ),
         sub_txt,
@@ -875,16 +877,18 @@ def _draw_ob_ident_e_kanban(
     fonts: dict[str, FontType],
 ) -> None:
     y_row, h_row = y_info
+    col_ob = COLUMN_SPECS[0]
+    col_kb = COLUMN_SPECS[1]
     ob_txt = truncate_text(
         draw,
         sanitize_text(row.get("NUMERO_OB")),
         fonts["ob"],
-        scale_px(COLUMNS[0][3]),
+        scale_px(col_ob.width),
     )
     if ob_txt:
         draw.text(
             (
-                scale_px(COLUMNS[0][2]),
+                scale_px(col_ob.x),
                 center_text_y(draw, ob_txt, fonts["ob"], y_row, h_row),
             ),
             ob_txt,
@@ -894,11 +898,11 @@ def _draw_ob_ident_e_kanban(
     kb_raw = sanitize_text(row.get("PLACA_KANBAN"), default="—")
     kb_val = "—" if kb_raw in {"-", "—", ""} else kb_raw
     kb_font = fonts["kanban"] if kb_val != "—" else fonts["num_cell"]
-    kb_fit = truncate_text(draw, kb_val, kb_font, scale_px(COLUMNS[1][3]))
+    kb_fit = truncate_text(draw, kb_val, kb_font, scale_px(col_kb.width))
     if kb_fit:
         draw.text(
             (
-                scale_px(COLUMNS[1][2]),
+                scale_px(col_kb.x),
                 center_text_y(draw, kb_fit, kb_font, y_row, h_row),
             ),
             kb_fit,
@@ -976,7 +980,7 @@ def _compute_layout_y(
     return col_header_y, body_start_y, max(body_start_y + body_h, min_footer_y)
 
 
-def _resolver_ovp_accent(contagem: dict[str, Any], rows: list[dict[str, Any]]) -> RGB:
+def _resolver_opc_accent(contagem: dict[str, Any], rows: list[dict[str, Any]]) -> RGB:
     if _safe_int_nonneg(contagem.get("ATRASADO")) > 0 or any(
         str(r.get("JANELA") or "") == "ATRASADO" for r in rows
     ):
@@ -988,11 +992,60 @@ def _resolver_ovp_accent(contagem: dict[str, Any], rows: list[dict[str, Any]]) -
     return SIGNAL_BLUE
 
 
-def _build_ovp_chrome(
+def _chrome_texto_por_tipo(
+    payload: dict[str, Any],
+    contagem: dict[str, Any],
+    tipo_norm: str,
+) -> tuple[str, str, str]:
+    qtd_atr = _safe_int_nonneg(contagem.get("ATRASADO"))
+    qtd_d0 = _safe_int_nonneg(contagem.get("D0"))
+    qtd_d1 = _safe_int_nonneg(contagem.get("D-1"))
+    sufixo_contagem = (
+        f"Atrasado: {qtd_atr} · Hoje (D0): {qtd_d0} · Amanhã (D-1): {qtd_d1}"
+    )
+    if tipo_norm == "CLIENTE":
+        data_raw = str(
+            payload.get("data_operacional_clientes")
+            or payload.get("data_operacional")
+            or ""
+        )
+        return (
+            "OBs Clientes · Venda e Terceiros",
+            f"Horário comercial · Data: {_fmt_data_br(data_raw)} · {sufixo_contagem}",
+            "Clientes",
+        )
+    data_raw = str(payload.get("data_operacional") or "")
+    return (
+        "OBs Vendas Programadas · Filiais",
+        f"Carregamento noturno · Dia op.: {_fmt_data_br(data_raw)} · {sufixo_contagem}",
+        "Filiais",
+    )
+
+
+def _build_footer_texts(
+    rows: list[dict[str, Any]],
+    tot_exib: int,
+    escopo_footer: str,
+    page_info: tuple[int, int] | None,
+) -> tuple[str, str]:
+    soma_pecas, soma_kg = _totais_pagina(rows)
+    agora_str = datetime.now().strftime("%d/%m/%Y %H:%M")
+    footer_left = (
+        f"OPC-08 · {escopo_footer} · Exibindo {len(rows)} de {tot_exib} OBs · "
+        f"Total página: {soma_pecas} pçs · {_fmt_kg(soma_kg)} kg"
+    )
+    footer_right = (
+        f"Card {page_info[0]}/{page_info[1]} · {agora_str}" if page_info else agora_str
+    )
+    return footer_left, footer_right
+
+
+def _build_opc_chrome(
     payload: dict[str, Any],
     rows: list[dict[str, Any]],
     page_info: tuple[int, int] | None,
     total_batch_obs: int | None,
+    tipo_card: str,
 ) -> tuple[CardHeaderSpec, str, str]:
     contagem: dict[str, Any] = payload.get("contagem_janelas", {})
     tot_exib = total_batch_obs if total_batch_obs is not None else len(rows)
@@ -1001,332 +1054,119 @@ def _build_ovp_chrome(
         if page_info
         else f"{tot_exib} {'OB em alerta' if tot_exib == 1 else 'OBs em alerta'}"
     )
+    title, subtitle, escopo_footer = _chrome_texto_por_tipo(
+        payload, contagem, normalizar_tipo_card(tipo_card)
+    )
     header_spec = CardHeaderSpec(
-        title="OBs Vendas Programadas · Prioridade por fase",
-        subtitle=(
-            f"Dia operacional: {_fmt_data_br(str(payload.get('data_operacional', '')))} · "
-            f"Atrasado: {contagem.get('ATRASADO', 0)} · Hoje (D0): {contagem.get('D0', 0)} · Amanhã (D-1): {contagem.get('D-1', 0)}"
-        ),
+        title=title,
+        subtitle=subtitle,
         right_text=right_txt,
-        accent=_resolver_ovp_accent(contagem, rows),
+        accent=_resolver_opc_accent(contagem, rows),
         right_sub=f"Exibindo {len(rows)} OB(s)",
     )
-    soma_pecas, soma_kg = _totais_pagina(rows)
-    agora_str = datetime.now().strftime("%d/%m/%Y %H:%M")
-    footer_left = f"OVP-08 · Exibindo {len(rows)} de {tot_exib} OBs · Total página: {soma_pecas} pçs · {_fmt_kg(soma_kg)} kg"
-    footer_right = (
-        f"Card {page_info[0]}/{page_info[1]} · {agora_str}" if page_info else agora_str
+    footer_left, footer_right = _build_footer_texts(
+        rows, tot_exib, escopo_footer, page_info
     )
     return header_spec, footer_left, footer_right
 
 
+def _draw_card_body(
+    draw: ImageDraw.ImageDraw,
+    arvore: list[tuple[str, list[tuple[str, list[dict[str, Any]]]]]],
+    contagem: dict[str, Any],
+    body_start_y: int,
+    fonts: dict[str, FontType],
+) -> None:
+    cur_y = body_start_y
+    for janela, fases in arvore:
+        _draw_section_bar(
+            draw,
+            (janela, [r for _, fr in fases for r in fr], contagem, cur_y),
+            fonts,
+        )
+        cur_y += SECTION_H
+        for fase_lbl, fase_rows in fases:
+            _draw_phase_bar(draw, (fase_lbl, fase_rows, janela, cur_y), fonts)
+            cur_y += PHASE_H
+            for idx, row in enumerate(fase_rows):
+                cur_y = _draw_ob_row(draw, (row, idx, janela, cur_y), fonts)
+
+
+class _CardRenderData(NamedTuple):
+    contagem: dict[str, Any]
+    placar: list[dict[str, Any]]
+    arvore: list[tuple[str, list[tuple[str, list[dict[str, Any]]]]]]
+    col_specs: tuple[ColumnSpec, ...]
+
+
+def _render_card_canvas(
+    draw: ImageDraw.ImageDraw,
+    data: _CardRenderData,
+    layout: tuple[int, int, int],
+    chrome: tuple[CardHeaderSpec, str, str],
+) -> None:
+    col_header_y, body_start_y, footer_y = layout
+    header_spec, footer_left, footer_right = chrome
+    fonts = _load_fonts()
+    draw_instrument_header(
+        draw, header_spec, fonts, CardBox(width=CARD_W, height=HEADER_H, pad=PAD_X)
+    )
+    draw_subbar(
+        draw,
+        header_spec.subtitle,
+        fonts["header_sub"],
+        CardBox(width=CARD_W, height=SUBBAR_H, pad=PAD_X, y0=HEADER_H),
+        right_text=header_spec.right_sub,
+    )
+    if data.placar:
+        _draw_placar_bar(draw, data.placar, col_header_y, fonts)
+    draw_column_header(
+        draw,
+        data.col_specs,
+        fonts["col_header"],
+        CardBox(width=CARD_W, height=COL_HEADER_H, y0=col_header_y),
+    )
+    _draw_card_body(draw, data.arvore, data.contagem, body_start_y, fonts)
+    draw_instrument_footer(
+        draw,
+        footer_left,
+        footer_right,
+        fonts["footer"],
+        CardBox(width=CARD_W, height=FOOTER_H, pad=PAD_X, y0=footer_y),
+    )
+
+
 def build_card_image(
     payload: dict[str, Any],
-    out_path: str = CARD_FILE,
+    out_path: str = "card.png",
     *,
     page_info: tuple[int, int] | None = None,
     total_batch_obs: int | None = None,
+    tipo_card: str = "FILIAL",
 ) -> None:
     """Renderiza o card PNG 2x (1140px, LANCZOS) agrupado por Janela > Fase."""
+    tipo_norm = normalizar_tipo_card(tipo_card)
     rows: list[dict[str, Any]] = payload.get("rows", [])
-    placar = _filtrar_placar_relevante(payload.get("placar_filiais", []), rows)
-    arvore = _agrupar_janela_fase(rows)
-    fonts = _load_fonts()
-    col_header_y, body_start_y, footer_y = _compute_layout_y(rows, placar, arvore)
-    header_spec, footer_left, footer_right = _build_ovp_chrome(
-        payload, rows, page_info, total_batch_obs
+    placar_key = "placar_clientes" if tipo_norm == "CLIENTE" else "placar_filiais"
+    placar = _filtrar_placar_relevante(
+        payload.get("placar") or payload.get(placar_key, []), rows
     )
-
-    def _draw(draw: ImageDraw.ImageDraw) -> None:
-        draw_instrument_header(
-            draw, header_spec, fonts, CardBox(width=CARD_W, height=HEADER_H, pad=PAD_X)
-        )
-        draw_subbar(
-            draw,
-            header_spec.subtitle,
-            fonts["header_sub"],
-            CardBox(width=CARD_W, height=SUBBAR_H, pad=PAD_X, y0=HEADER_H),
-            right_text=header_spec.right_sub,
-        )
-        if placar:
-            _draw_placar_bar(draw, placar, col_header_y, fonts)
-        draw_column_header(
-            draw,
-            COLUMN_SPECS,
-            fonts["col_header"],
-            CardBox(width=CARD_W, height=COL_HEADER_H, y0=col_header_y),
-        )
-
-        cur_y = body_start_y
-        contagem: dict[str, Any] = payload.get("contagem_janelas", {})
-        for janela, fases in arvore:
-            _draw_section_bar(
-                draw,
-                (janela, [r for _, fr in fases for r in fr], contagem, cur_y),
-                fonts,
-            )
-            cur_y += SECTION_H
-            for fase_lbl, fase_rows in fases:
-                _draw_phase_bar(draw, (fase_lbl, fase_rows, janela, cur_y), fonts)
-                cur_y += PHASE_H
-                for idx, row in enumerate(fase_rows):
-                    cur_y = _draw_ob_row(draw, (row, idx, janela, cur_y), fonts)
-
-        draw_instrument_footer(
-            draw,
-            footer_left,
-            footer_right,
-            fonts["footer"],
-            CardBox(width=CARD_W, height=FOOTER_H, pad=PAD_X, y0=footer_y),
-        )
+    arvore = _agrupar_janela_fase(rows)
+    layout = _compute_layout_y(rows, placar, arvore)
+    chrome = _build_opc_chrome(payload, rows, page_info, total_batch_obs, tipo_norm)
+    data = _CardRenderData(
+        contagem=payload.get("contagem_janelas", {}),
+        placar=placar,
+        arvore=arvore,
+        col_specs=(
+            COLUMN_SPECS_CLIENTE if tipo_norm == "CLIENTE" else COLUMN_SPECS_FILIAL
+        ),
+    )
 
     save_card_image_atomic(
-        out_path, footer_y + FOOTER_H, _draw, width=CARD_W, scale=SCALE
+        out_path,
+        layout[2] + FOOTER_H,
+        lambda draw: _render_card_canvas(draw, data, layout, chrome),
+        width=CARD_W,
+        scale=SCALE,
     )
-
-
-def _formatar_filiais_janela(
-    janela: str,
-    janela_rows: list[dict[str, Any]],
-    placar_filiais: list[dict[str, Any]],
-) -> str:
-    """Lista ate 2 filiais no formato 'FILIAL (XX%)' agregando todas as datas da janela."""
-    totais_por_filial: dict[tuple[str, str], list[int]] = {}
-    for p in placar_filiais:
-        chave = (str(p.get("janela") or ""), sanitize_text(p.get("filial")))
-        acc = totais_por_filial.setdefault(chave, [0, 0])
-        acc[0] += _safe_int_nonneg(p.get("prontas"))
-        acc[1] += _safe_int_nonneg(p.get("total"))
-
-    pct_por_filial = {
-        chave: round((prontas / total) * 100) if total > 0 else 100
-        for chave, (prontas, total) in totais_por_filial.items()
-    }
-    filiais_ordem: list[str] = []
-    for row in janela_rows:
-        fil = sanitize_text(row.get("FILIAL"))
-        if fil and fil not in filiais_ordem:
-            filiais_ordem.append(fil)
-
-    partes: list[str] = []
-    for fil in filiais_ordem[:2]:
-        pct = pct_por_filial.get((janela, fil))
-        partes.append(f"{fil} ({pct}%)" if pct is not None else fil)
-    if len(filiais_ordem) > 2:
-        partes.append(f"+{len(filiais_ordem) - 2}")
-    return ", ".join(partes) if partes else "-"
-
-
-def _montar_linha_janela(
-    janela: str,
-    janela_rows: list[dict[str, Any]],
-    placar_filiais: list[dict[str, Any]],
-) -> str:
-    datas = _datas_ordenadas_curtas(janela_rows)
-    data_txt = ", ".join(datas) if datas else "-"
-    qtd = len(janela_rows)
-    ob_word = "OB" if qtd == 1 else "OBs"
-    kg_total = sum(_safe_float_nonneg(r.get("QT_KILOS")) for r in janela_rows)
-    filiais_txt = _formatar_filiais_janela(janela, janela_rows, placar_filiais)
-
-    prefixo_map = {
-        "ATRASADO": f"🔴 *Atrasado ({data_txt}):*",
-        "D0": f"🟠 *Hoje ({data_txt}):*",
-        "D-1": f"🔵 *Amanhã ({data_txt}):*",
-    }
-    prefixo = prefixo_map.get(janela, f"*{janela} ({data_txt}):*")
-    return f"{prefixo} {qtd} {ob_word} · {_fmt_kg_int(kg_total)} kg — {filiais_txt}"
-
-
-def _formatar_amostra_obs(obs: list[str], limite: int = 5) -> str:
-    amostra = list(obs[:limite])
-    if len(obs) > limite:
-        amostra.append(f"+{len(obs) - limite}")
-    return ", ".join(amostra)
-
-
-def _build_foco_line(source_rows: list[dict[str, Any]]) -> str | None:
-    atr_obs = [
-        f"`{extract_ob_id(r)}`"
-        for r in source_rows
-        if str(r.get("JANELA") or "") == "ATRASADO"
-    ]
-    nc_obs = [
-        f"`{extract_ob_id(r)}`"
-        for r in source_rows
-        if str(r.get("CQ_DETALHE") or "").strip().startswith("NC:")
-    ]
-    foco: list[str] = []
-    if atr_obs:
-        foco.append(
-            f"{len(atr_obs)} {'atrasada' if len(atr_obs) == 1 else 'atrasadas'} "
-            f"({_formatar_amostra_obs(atr_obs)})"
-        )
-    if nc_obs:
-        foco.append(f"{len(nc_obs)} NC CQ ({_formatar_amostra_obs(nc_obs)})")
-    return f"⚠️ *Foco:* {' · '.join(foco)}" if foco else None
-
-
-def _truncar_bloco_base(base: str, max_chars: int) -> str:
-    if max_chars <= 0:
-        return ""
-    if len(base) <= max_chars:
-        return base
-    selecionadas: list[str] = []
-    for linha in base.splitlines():
-        candidata = "\n".join([*selecionadas, linha])
-        if len(candidata) <= max_chars:
-            selecionadas.append(linha)
-        else:
-            break
-    if selecionadas:
-        return "\n".join(selecionadas)
-    if max_chars <= 3:
-        return base[:max_chars]
-    return f"{base[: max_chars - 3].rstrip()}..."
-
-
-def _montar_linha_obs(
-    base: str, ob_ids: list[str], total_obs: int, max_chars: int
-) -> str:
-    prefixo = f"🔎 *OBs ({total_obs}):* "
-    disponivel = max_chars - len(base) - 1
-    if disponivel <= len(prefixo):
-        return _truncar_bloco_base(base, max_chars)
-    aceitas: list[str] = []
-    usado = len(prefixo)
-    for idx, ob_id in enumerate(ob_ids):
-        custo = (2 if aceitas else 0) + len(ob_id)
-        restantes = total_obs - idx - 1
-        folga = len(f", ... (+{restantes})") if restantes > 0 else 0
-        if usado + custo + folga > disponivel:
-            break
-        aceitas.append(ob_id)
-        usado += custo
-    if not aceitas:
-        sufixo = f"{prefixo}... (+{total_obs})"
-        return (
-            f"{base}\n{sufixo}"
-            if len(sufixo) <= disponivel
-            else _truncar_bloco_base(base, max_chars)
-        )
-    omissao = f", ... (+{total_obs - len(aceitas)})" if len(aceitas) < total_obs else ""
-    return f"{base}\n{prefixo}{', '.join(aceitas)}{omissao}"
-
-
-def build_message(
-    payload: dict[str, Any],
-    *,
-    page_info: tuple[int, int] | None = None,
-    total_batch_obs: int | None = None,
-    all_rows: list[dict[str, Any]] | None = None,
-) -> str:
-    """Gera legenda executiva para o WhatsApp (sem referenciar complementos)."""
-    rows: list[dict[str, Any]] = payload.get("rows", [])
-    source_rows: list[dict[str, Any]] = all_rows if all_rows is not None else rows
-    placar: list[dict[str, Any]] = payload.get("placar_filiais", [])
-    _ = total_batch_obs
-
-    sufixo_pag = f" ({page_info[0]}/{page_info[1]})" if page_info else ""
-    linhas: list[str] = [
-        f"*PRIORIDADE CARREGAMENTO{sufixo_pag}* · {_fmt_data_curta(str(payload.get('data_operacional', '')))}"
-    ]
-
-    if page_info is None or page_info[0] == 1:
-        linhas.append("")
-        for janela in ("ATRASADO", "D0", "D-1"):
-            j_rows = [r for r in source_rows if str(r.get("JANELA") or "") == janela]
-            if j_rows:
-                linhas.append(_montar_linha_janela(janela, j_rows, placar))
-        foco_line = _build_foco_line(source_rows)
-        if foco_line:
-            linhas.extend(["", foco_line])
-    else:
-        linha_fases = f"Fases: {_resumo_fases_pagina(rows)}"
-        nc_pagina = sum(
-            1 for r in rows if str(r.get("CQ_DETALHE") or "").strip().startswith("NC:")
-        )
-        if nc_pagina:
-            linha_fases += f" | ⚠️ {nc_pagina} NC CQ"
-        linhas.append(linha_fases)
-
-    ob_ids = [extract_ob_id(r) for r in rows]
-    return _montar_linha_obs("\n".join(linhas), ob_ids, len(rows), MAX_MESSAGE_CHARS)
-
-
-def _emitir_artefatos_paginados(
-    payload: dict[str, Any], rows: list[dict[str, Any]], max_per_page: int
-) -> int:
-    out_dir = os.path.dirname(os.path.abspath(CARD_FILE))
-    cleanup_stale_page_images(out_dir)
-    pages = paginate_by_phase_blocks(rows, max_per_page=max_per_page)
-    total_obs, total_pages = len(rows), len(pages)
-    if total_pages > 1:
-        with contextlib.suppress(FileNotFoundError):
-            os.remove(CARD_FILE)
-
-    manifest: list[dict[str, Any]] = []
-    for idx, page_rows in enumerate(pages, start=1):
-        page_info = (idx, total_pages) if total_pages > 1 else None
-        page_payload = {**payload, "rows": page_rows}
-        png_path = (
-            CARD_FILE
-            if total_pages == 1
-            else os.path.join(out_dir, f"card_{idx:02d}.png")
-        )
-        caption = build_message(
-            page_payload, page_info=page_info, total_batch_obs=total_obs, all_rows=rows
-        )
-        build_card_image(
-            page_payload, png_path, page_info=page_info, total_batch_obs=total_obs
-        )
-        if idx == 1:
-            write_atomic_text(MESSAGE_FILE, caption)
-        manifest.append(
-            {
-                "page": idx,
-                "total_pages": total_pages,
-                "phase_key": f"page_{idx:02d}",
-                "image_path": os.path.basename(png_path),
-                "caption": caption,
-                "ob_ids": [extract_ob_id(r) for r in page_rows],
-            }
-        )
-
-    manifest_path = resolve_manifest_path(CARD_FILE, CARDS_MANIFEST_FILE)
-    write_atomic_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2))
-    return total_pages
-
-
-def main() -> int:
-    """Le ovp_result.json e grava card(s) PNG com paginacao consciente de bloco."""
-    exec_id = sys.argv[1] if len(sys.argv) > 1 else None
-    try:
-        cfg = OvpConfig.from_file(CONFIG_FILE)
-        payload = load_validated_payload(RESULT_FILE)
-    except (OSError, json.JSONDecodeError, ValueError, TypeError, OverflowError) as exc:
-        log(f"Falha ao ler configuracao/resultado: {exc}", "ERROR", exec_id)
-        return 1
-
-    rows: list[dict[str, Any]] = payload.get("rows", [])
-    if not rows:
-        log("Nenhuma OB em ovp_result.json; encerrando com exit 2.", "INFO", exec_id)
-        return 2
-
-    try:
-        total_pages = _emitir_artefatos_paginados(payload, rows, cfg.max_obs_por_card)
-    # Residual: fronteira de processo; a falha de render/IO pode vir do PIL ou do sistema de arquivos.
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        log(f"Falha ao gerar artefatos de mensagem/card: {exc}", "ERROR", exec_id)
-        return 1
-
-    log(
-        f"cards_manifest.json e {total_pages} card(s) paginados por bloco gerados para {len(rows)} OB(s).",
-        "INFO",
-        exec_id,
-    )
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

@@ -2,6 +2,24 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.134] - 03/12/2026
+
+Evolução e migração da automação **OBs Vendas Programadas (`OVP-08`)** para **OBs Prioridade Carregamento (`OPC-08`)** (`OBs Prioridade Carregamento/`, slug `obs-prioridade-carregamento`), unificando o monitoramento de carregamentos noturnos de **Filiais (`CR-%`)** e entregas de **Clientes externos** (venda de malha e beneficiamento de terceiros) com regras, silenciamento e cards separados por bloco no mesmo disparo WhatsApp.
+
+### Alterado
+
+- **Migração estrutural e renomeação (`OVP-08` → `OPC-08`):**
+  - Diretório e artefatos renomeados para `OBs Prioridade Carregamento/` (`run_obs_prioridade_carregamento.py`, `extract_opc.py`, `queries/obs_prioridade_carregamento.sql`, `opc_result.json`, `opc_state.json`, `Logs/Opc.jsonl`, `docs/runbooks/obs-prioridade-carregamento-runbook.md`), com atualização de manifesto (`OPC-08`), `.env.example` (`OPC_WHATSAPP_TARGET`), `.gitignore`, `Tools/`, `.github/workflows/governanca.yml` e skills operacionais.
+- **Escopo Oracle unificado (`queries/obs_prioridade_carregamento.sql`):**
+  - CTE `OB_DESTINO` somente leitura em tabelas físicas indexadas com exclusão de pedidos cancelados (`NVL(PED.SITUACAO, 0) <> 6`), mantendo **Filiais** (`CR-%` exceto `CR-MATRIZ%`/`CR-TEX%`/`CR-CONFECCAO%`, `TIPOPEDIDO = 2`, `CD_SUBTIPOPED = 1`) e incorporando **Clientes externos** (`NOT LIKE 'CR-%'`: Venda de Malha `TIPOPEDIDO = 0`, `CD_SUBTIPOPED IN (4, 5)` e Beneficiamento de Terceiros `TIPOPEDIDO = 3`, `CD_SUBTIPOPED IN (2, 3, 6)`), expondo `TIPO_DESTINO`, `TIPO_PEDIDO` e `SUBTIPO_PEDIDO`.
+- **Regras em blocos e silenciamento independente (`config.json`, `opc/config.py`, `opc/rules.py`, `extract_opc.py`):**
+  - `config.json` estruturado em `geral`, `filiais` (virada às `06:00`, `D-1`: `10-MTG` `0h`, `20-RMC` `> 4h`, `40-TIN` `> 24h`, pós-tingimento `> 12h`, `160-CDQ` com `NC CQ` `0h`) e `clientes` (virada às `00:00`, alertas `24h` em `ATRASADO`/`D0`, silêncio na madrugada `00:00–05:59` só quando há apenas `D-1`, ocultação independente de Filiais, `D-1`: `10-MTG` `0h`, `20-RMC` `> 2h`, `40-TIN` `> 12h`, pós-tingimento `> 6h`, `160-CDQ` com `NC CQ` `0h`; ambos com `150-EXP` integral em `ATRASADO`/`D0` e excluída em `D-1`).
+  - Avaliação independente de madrugada e mudança em `D-1` por bloco, preservando o estado do bloco silenciado em `opc_state.json`.
+- **Apresentação em cards separados (`opc/card.py`, `opc/caption.py`, `format_message.py`):**
+  - Disparo único via `cards_manifest.json` gerando primeiro o card de Filiais (`OBs Vendas Programadas · Filiais`, coluna `Filial`, legenda `*VENDAS PROGRAMADAS · FILIAIS*`) e, quando houver alerta de cliente, o card de Clientes (`OBs Clientes · Venda e Terceiros`, coluna `Cliente` abreviada, tag `TERC` para `TIPOPEDIDO = 3`, legenda `*CLIENTES · VENDA / TERCEIROS*`).
+- **Documentação e governança sincronizadas:**
+  - Atualizados `README.md`, `OBs Prioridade Carregamento/README.md`, `OBs Prioridade Carregamento/CONTEXT.md`, `docs/runbooks/obs-prioridade-carregamento-runbook.md` e `docs/governanca/automation-criticality-map.md`.
+
 ## [1.3.133] - 01/12/2026
 
 Refinamento das regras de priorização, fase `150-EXP`, critérios internos de `D-1` e supressão de reenvio repetitivo na automação **OBs Vendas Programadas (`OVP-08`)**, alinhado por entrevista operacional (`/grill-me`) e validado por suíte unitária (`34 passed`), governança estrita e `-DryRun` em produção somente leitura.

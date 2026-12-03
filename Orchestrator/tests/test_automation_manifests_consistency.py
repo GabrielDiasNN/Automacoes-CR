@@ -19,7 +19,7 @@ _AUTOMATION_DIRS = [
     "OBs Paradas Fase",
     "OBs Fluxo Sem Tingimento",
     "OBs Restricao Branco",
-    "OBs Vendas Programadas",
+    "OBs Prioridade Carregamento",
 ]
 
 

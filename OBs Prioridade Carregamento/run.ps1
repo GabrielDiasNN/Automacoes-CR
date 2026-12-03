@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-    Shim de entrada da automacao OBs Vendas Programadas (OVP-08): delega ao runner Python.
+    Shim de entrada da automacao OBs Prioridade Carregamento (OPC-08): delega ao runner Python.
 .DESCRIPTION
-    A orquestracao (pre-flight, lock OVP-08, extract, transform, dispatch por WhatsApp e
-    commit do estado) esta em run_obs_vendas_programadas.py, que usa lib/python/hub_runner.py e
+    A orquestracao (pre-flight, lock OPC-08, extract, transform, dispatch por WhatsApp e
+    commit do estado) esta em run_obs_prioridade_carregamento.py, que usa lib/python/hub_runner.py e
     lib/python/hub_whatsapp.py.
     Este script so faz tres coisas: resolve o interpretador do projeto
     (Resolve-HubPythonExe, valido em worktree), chama o runner repassando o ExecId e
@@ -17,7 +17,7 @@
     Validacao manual: pre-flight, extract e transform rodam de verdade, mas nenhum
     WhatsApp e enviado e o estado nao e confirmado. Nao use em producao.
 .EXAMPLE
-    powershell.exe -NoProfile -File "OBs Vendas Programadas\run.ps1" -DryRun
+    powershell.exe -NoProfile -File "OBs Prioridade Carregamento\run.ps1" -DryRun
 .NOTES
     Version: 3.0.0
     Runtime: Windows PowerShell 5.1 (powershell.exe).
@@ -41,7 +41,7 @@ if (-not $ScriptDir) { $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.P
 
 $projectRoot = Split-Path -Parent $ScriptDir
 $libProcess  = Join-Path $projectRoot "lib\Lib-Process.psm1"
-$runnerPy    = Join-Path $ScriptDir "run_obs_vendas_programadas.py"
+$runnerPy    = Join-Path $ScriptDir "run_obs_prioridade_carregamento.py"
 
 Import-Module $libProcess -Force
 

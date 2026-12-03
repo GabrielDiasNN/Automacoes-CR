@@ -29,13 +29,13 @@ AUTOMACOES = [
     ("OBs Fluxo Sem Tingimento", "run_ofst.py", "OFST-06", "CODIGOS_SEM_FALHA"),
     ("OBs Restricao Branco", "run_orb.py", "ORB-07", "CODIGOS_SEM_FALHA"),
     (
-        "OBs Vendas Programadas",
-        "run_obs_vendas_programadas.py",
-        "OVP-08",
+        "OBs Prioridade Carregamento",
+        "run_obs_prioridade_carregamento.py",
+        "OPC-08",
         "CODIGOS_SEM_FALHA",
     ),
 ]
-_OBS_CARDS_RUNNERS = ("run_ofst.py", "run_orb.py", "run_obs_vendas_programadas.py")
+_OBS_CARDS_RUNNERS = ("run_ofst.py", "run_orb.py", "run_obs_prioridade_carregamento.py")
 PASTAS = [a[0] for a in AUTOMACOES]
 OBS_CARDS_MOTOR = REPO_ROOT / "lib" / "python" / "obs_cards_runner.py"
 
@@ -181,7 +181,7 @@ def test_runner_valida_o_python_no_preflight_e_rotaciona_o_log(
         ("OBs Paradas Fase", "run_obs_paradas.py"),
         ("OBs Fluxo Sem Tingimento", "run_ofst.py"),
         ("OBs Restricao Branco", "run_orb.py"),
-        ("OBs Vendas Programadas", "run_obs_vendas_programadas.py"),
+        ("OBs Prioridade Carregamento", "run_obs_prioridade_carregamento.py"),
     ],
 )
 def test_runners_whatsapp_gravam_o_lote_pelo_helper_compartilhado(
@@ -193,7 +193,7 @@ def test_runners_whatsapp_gravam_o_lote_pelo_helper_compartilhado(
     if runner == "run_obs_paradas.py":
         assert "hub_whatsapp" in fonte
     else:
-        # Lote 2: ORB/OFST/OVP delegam ao obs_cards_runner e nao limpam chrome.exe antes do Oracle.
+        # Lote 2: ORB/OFST/OPC delegam ao obs_cards_runner e nao limpam chrome.exe antes do Oracle.
         assert "obs_cards_runner" in fonte
         motor = _motor_cards()
         assert "hub_whatsapp" in motor
@@ -205,7 +205,7 @@ def test_runners_whatsapp_gravam_o_lote_pelo_helper_compartilhado(
     [
         ("OBs Restricao Branco", "run_orb.py"),
         ("OBs Fluxo Sem Tingimento", "run_ofst.py"),
-        ("OBs Vendas Programadas", "run_obs_vendas_programadas.py"),
+        ("OBs Prioridade Carregamento", "run_obs_prioridade_carregamento.py"),
     ],
 )
 def test_orb_e_ofst_so_reportam_record_counts_de_result_fresco(

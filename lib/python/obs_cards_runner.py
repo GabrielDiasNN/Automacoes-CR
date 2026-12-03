@@ -1,4 +1,4 @@
-"""Motor compartilhado dos runners de OBs paginadas em cards PNG (OFST-06, ORB-07 e OVP-08).
+"""Motor compartilhado dos runners de OBs paginadas em cards PNG (OFST-06, ORB-07 e OPC-08).
 
 Reproduz o fluxo comum sobre ``hub_runner`` e ``hub_whatsapp``:
 1. pre-flight (disco, paths, Oracle em queue/endpoint e whatsapp-config.json);
@@ -48,7 +48,7 @@ class MensagensSpec:
 
 @dataclass(frozen=True)
 class ObsCardsSpec:
-    """Parametros que distinguem cada automacao de cards (OFST-06, ORB-07, OVP-08)."""
+    """Parametros que distinguem cada automacao de cards (OFST-06, ORB-07, OPC-08)."""
 
     automacao: str
     chave_lock: str

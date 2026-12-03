@@ -13,6 +13,6 @@ if exist "%~dp0cards_manifest.json" (
   powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference = 'Stop'; Import-Module '%~dp0..\lib\Lib-Config.psm1' -Force; Import-HubEnv; & '%~dp0..\lib\Send-WhatsApp.ps1' -ExecId 'MANUAL_BAT' -Mode BATCH -ConfigPath '%~dp0whatsapp-config.json' -BatchInputFile '%~dp0batch_input.json' -BatchResultFile '%~dp0batch_result.json'; exit $LASTEXITCODE"
   exit /b !ERRORLEVEL!
 )
-echo [ERRO] Nenhum card.png ou cards_manifest.json encontrado em OBs Vendas Programadas. 1>&2
+echo [ERRO] Nenhum card.png ou cards_manifest.json encontrado em OBs Prioridade Carregamento. 1>&2
 exit /b 1
 

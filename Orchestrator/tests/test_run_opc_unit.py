@@ -1,4 +1,4 @@
-"""Testes unitarios do runner de OBs Vendas Programadas (run_obs_vendas_programadas.py)."""
+"""Testes unitarios do runner de OBs Prioridade Carregamento (run_obs_prioridade_carregamento.py)."""
 
 from __future__ import annotations
 
@@ -19,14 +19,14 @@ pytestmark = pytest.mark.unitario
 # pylint: disable=too-few-public-methods
 
 RAIZ_REPO = Path(__file__).resolve().parents[2]
-OVP_DIR = RAIZ_REPO / "OBs Vendas Programadas"
+OPC_DIR = RAIZ_REPO / "OBs Prioridade Carregamento"
 ro: Any = carregar_modulo_automacao(
-    "run_obs_vendas_programadas", OVP_DIR / "run_obs_vendas_programadas.py"
+    "run_obs_prioridade_carregamento", OPC_DIR / "run_obs_prioridade_carregamento.py"
 )
 
 DESTINO_ENV = "AUTOMACAO_ALERT_WHATSAPP"
-DESTINO = "TESTE-DESTINO-OVP-0001"
-EXEC_ID = "EXEC-TESTE-OVP-0001"
+DESTINO = "TESTE-DESTINO-OPC-0001"
+EXEC_ID = "EXEC-TESTE-OPC-0001"
 PNG = b"\x89PNG-teste"
 ESTADO_TMP = {"notified": {"1001": {"janela": "D0", "codigo_fase": 40}}}
 EXTRACAO_OK = hr.PythonStepResult(
@@ -41,7 +41,7 @@ CardSpec = tuple[str, str, str, tuple[str, ...]]
 
 
 class _ExtractFalso:
-    """Dublê de hr.run_python_step para extract_ovp.py."""
+    """Dublê de hr.run_python_step para extract_opc.py."""
 
     def __init__(
         self, resposta: hr.PythonStepResult | BaseException, grava_tmp: bool
@@ -58,10 +58,10 @@ class _ExtractFalso:
             raise self.resposta
         pasta = Path(spec.script_path).parent
         if self.grava_tmp:
-            (pasta / "ovp_state.json.tmp").write_text(
+            (pasta / "opc_state.json.tmp").write_text(
                 json.dumps(ESTADO_TMP), encoding="utf-8"
             )
-            (pasta / "ovp_result.json").write_text(
+            (pasta / "opc_result.json").write_text(
                 json.dumps({"record_counts": {"qualified": 2, "notified": 2}}),
                 encoding="utf-8",
             )
@@ -151,7 +151,7 @@ def _ambiente_isolado(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(name="pasta")
 def _pasta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(hr, "free_disk_gb", lambda _caminho: 10.0)
-    (tmp_path / "extract_ovp.py").write_text("# mock\n", encoding="utf-8")
+    (tmp_path / "extract_opc.py").write_text("# mock\n", encoding="utf-8")
     (tmp_path / "format_message.py").write_text("# mock\n", encoding="utf-8")
     (tmp_path / "whatsapp-config.json").write_text(
         json.dumps(
@@ -206,15 +206,15 @@ def _rodar(
     return codigo, caminhos, wa
 
 
-def test_identidade_e_caminhos_ovp() -> None:
-    assert ro.AUTOMACAO == "OBs Vendas Programadas"
-    assert ro.CHAVE_LOCK == "OVP-08"
+def test_identidade_e_caminhos_opc() -> None:
+    assert ro.AUTOMACAO == "OBs Prioridade Carregamento"
+    assert ro.CHAVE_LOCK == "OPC-08"
     assert ro.CODIGOS_SEM_FALHA == (0, 2, 22)
-    caminhos = ro.Caminhos.da_pasta(OVP_DIR, RAIZ_REPO)
-    assert caminhos.extract_py.name == "extract_ovp.py"
-    assert caminhos.estado.name == "ovp_state.json"
-    assert caminhos.estado_tmp.name == "ovp_state.json.tmp"
-    assert caminhos.resultado.name == "ovp_result.json"
+    caminhos = ro.Caminhos.da_pasta(OPC_DIR, RAIZ_REPO)
+    assert caminhos.extract_py.name == "extract_opc.py"
+    assert caminhos.estado.name == "opc_state.json"
+    assert caminhos.estado_tmp.name == "opc_state.json.tmp"
+    assert caminhos.resultado.name == "opc_result.json"
 
 
 def test_executar_fluxo_feliz_card_unico_e_dry_run(
@@ -283,7 +283,7 @@ def test_executar_lote_partial_sent_e_idempotencia_e_main(
         or 0,
     )
     assert ro.main(["MANUAL", "--dry-run"]) == 0
-    assert chamado["spec"].chave_lock == "OVP-08"
+    assert chamado["spec"].chave_lock == "OPC-08"
     assert chamado["argv"] == ["MANUAL", "--dry-run"]
 
 
