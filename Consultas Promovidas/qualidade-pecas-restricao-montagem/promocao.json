@@ -31,6 +31,7 @@
   },
   "excecao": {
     "titulo_alerta": "Conferência de Peças com Restrição na Montagem",
+    "cor_header": "#F97316",
     "condicoes": [
       {
         "coluna": "PECAS_COM_RESTRICAO",
@@ -43,8 +44,8 @@
       "NUMERO_OB",
       "ARTIGO",
       "PECAS_COM_RESTRICAO",
-      "OPERADOR",
-      "FASE_ATUAL"
+      "FASE_ATUAL",
+      "OPERADOR"
     ]
   }
 }

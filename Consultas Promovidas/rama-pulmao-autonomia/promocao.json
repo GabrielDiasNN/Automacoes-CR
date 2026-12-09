@@ -19,10 +19,19 @@
       "sum:TOTAL_KG",
       "min:AUTONOMIA_HORAS"
     ],
-    "colunas": []
+    "colunas": [
+      "RAMA",
+      "CODIGO_FASE",
+      "LOCALIZACAO_FISICA_WIP",
+      "QTD_OBS",
+      "TOTAL_KG",
+      "RITMO_REFERENCIA_KG_H",
+      "AUTONOMIA_HORAS"
+    ]
   },
   "excecao": {
     "titulo_alerta": "Pulmão e Autonomia das Ramas",
+    "cor_header": "#F59E0B",
     "condicoes": [
       {
         "coluna": "LOCALIZACAO_FISICA_WIP",

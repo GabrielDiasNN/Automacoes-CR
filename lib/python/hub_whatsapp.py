@@ -693,8 +693,9 @@ def _absolutizar(candidato: str, cwd: str) -> str:
     for parte in re.split(r"[\\/]+", candidato):
         if parte in (".", ""):
             continue
-        if parte == ".." and len(segmentos) > 1:
-            segmentos.pop()
+        if parte == "..":
+            if len(segmentos) > 1:
+                segmentos.pop()
             continue
         segmentos.append(parte)
     prefixo = "\\\\" if re.match(r"^[\\/]{2}", candidato) else ""
@@ -735,7 +736,7 @@ def resolve_whatsapp_target(alvo: object, origem: Path) -> str:
         raise ValueError(
             f"Destino do WhatsApp ausente: 'target' nao e um objeto em {origem}."
         )
-    env_bruto = alvo.get("contactIdEnv")
+    env_bruto = _prop(alvo, "contactIdEnv")
     nome_env = env_bruto.strip() if isinstance(env_bruto, str) else ""
     if nome_env:
         destino = os.environ.get(nome_env, "")
@@ -746,8 +747,13 @@ def resolve_whatsapp_target(alvo: object, origem: Path) -> str:
                 "placeholder de schema, nunca um destino real."
             )
         return destino
-    placeholder = _texto(alvo.get("contactId")) or _texto(alvo.get("contactPhone"))
-    if not placeholder.strip():
+    contact_id = _texto(_prop(alvo, "contactId"))
+    placeholder = (
+        contact_id
+        if not _em_branco(contact_id)
+        else _texto(_prop(alvo, "contactPhone"))
+    )
+    if _em_branco(placeholder):
         raise ValueError(
             f"Destino do WhatsApp ausente: 'target'{trecho} nao declara contactId, "
             "contactPhone nem contactIdEnv."
@@ -780,7 +786,10 @@ def _leitor_fluxo(
 
     def ler() -> None:
         for linha in fluxo:
-            encaminhar(linha.rstrip("\r\n"), nivel_padrao)
+            try:
+                encaminhar(linha.rstrip("\r\n"), nivel_padrao)
+            except Exception:  # pylint: disable=broad-exception-caught
+                continue
 
     leitor = threading.Thread(target=ler, daemon=True)
     leitor.start()
@@ -823,6 +832,47 @@ def _opcional(valor: Path | None) -> str | None:
     return None if valor is None else str(valor)
 
 
+def _id_ou_none(valor: object) -> str | None:
+    """Normaliza ID opcional de mensagem (str nao vazia ou None)."""
+    return valor.strip() if isinstance(valor, str) and valor.strip() else None
+
+
+def read_whatsapp_send_result(path: Path) -> dict[str, Any] | None:
+    """Le ``send_result.json`` (UTF-8) e devolve o payload validado ou None se ausente/invalido."""
+    try:
+        bruto = (
+            path.read_text(encoding="utf-8-sig", errors="strict")
+            if path.is_file()
+            else ""
+        )
+        dados: object = json.loads(bruto) if bruto.strip() else None
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(dados, dict) or not isinstance(dados.get("ok"), bool):
+        return None
+    msg_id = dados.get("message_id")
+    quoted_id = dados.get("quoted_message_id")
+    fallback = dados.get("fallback_without_quote", False)
+    skipped_reason = dados.get("skipped_reason")
+    valido = (
+        (msg_id is None or isinstance(msg_id, str))
+        and (quoted_id is None or isinstance(quoted_id, str))
+        and isinstance(fallback, bool)
+        and (skipped_reason is None or isinstance(skipped_reason, str))
+    )
+    if not valido:
+        return None
+    resultado: dict[str, Any] = {
+        "ok": dados["ok"],
+        "message_id": _id_ou_none(msg_id),
+        "quoted_message_id": _id_ou_none(quoted_id),
+        "fallback_without_quote": fallback,
+    }
+    if "skipped_reason" in dados:
+        resultado["skipped_reason"] = _id_ou_none(skipped_reason)
+    return resultado
+
+
 def send_whatsapp(  # pylint: disable=too-many-arguments,too-many-locals
     ctx: hr.HubRunContext,
     *,
@@ -834,6 +884,8 @@ def send_whatsapp(  # pylint: disable=too-many-arguments,too-many-locals
     phone: str | None = None,
     batch_input_file: Path | None = None,
     batch_result_file: Path | None = None,
+    quoted_message_id: str | None = None,
+    send_result_file: Path | None = None,
     step: str = "dispatch",
     executor: ExecutorWhatsApp = executar_send_whatsapp,
 ) -> int:
@@ -845,6 +897,16 @@ def send_whatsapp(  # pylint: disable=too-many-arguments,too-many-locals
     Os parametros sao nomeados e nao um objeto, por contrato com o script: o mesmo motivo
     de ``hub_runner.retry_attempt``.
     """
+    quoted_limpo = (
+        quoted_message_id.strip()
+        if isinstance(quoted_message_id, str) and quoted_message_id.strip()
+        else None
+    )
+    send_result_limpo = (
+        str(send_result_file)
+        if send_result_file is not None and str(send_result_file).strip()
+        else None
+    )
     opcoes: tuple[tuple[str, str | None], ...] = (
         ("-ExecId", ctx.exec_id),
         ("-Mode", mode),
@@ -853,6 +915,8 @@ def send_whatsapp(  # pylint: disable=too-many-arguments,too-many-locals
         ("-ConfigPath", _opcional(config_path)),
         ("-BatchInputFile", _opcional(batch_input_file)),
         ("-BatchResultFile", _opcional(batch_result_file)),
+        ("-QuotedMessageId", quoted_limpo),
+        ("-SendResultFile", send_result_limpo),
         ("-LogFile", str(ctx.log_path)),
     )
     argv = [
@@ -866,15 +930,24 @@ def send_whatsapp(  # pylint: disable=too-many-arguments,too-many-locals
     for nome, valor in opcoes:
         if valor is not None:
             argv.extend((nome, valor))
+    ambiente_bruto = {
+        **os.environ,
+        **ctx.ambiente(),
+        "HUB_LOG_STRUCTURED": "1",
+        "HUB_STEP": step,
+    }
+    ambiente = {
+        chave: valor
+        for chave, valor in ambiente_bruto.items()
+        if not (
+            chave.upper().startswith(("ORACLE_", "GITHUB_"))
+            or chave.upper() == "ORCHESTRATOR_API_KEY"
+        )
+    }
     comando = ComandoWhatsApp(
         argv=tuple(argv),
         work_dir=work_dir,
-        ambiente={
-            **os.environ,
-            **ctx.ambiente(),
-            "HUB_LOG_STRUCTURED": "1",
-            "HUB_STEP": step,
-        },
+        ambiente=ambiente,
     )
 
     def encaminhar(linha: str, nivel_padrao: str) -> None:

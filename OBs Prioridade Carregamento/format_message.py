@@ -36,7 +36,7 @@ from card_pagination import (  # noqa: E402
     write_atomic_text,
 )
 from card_render import (  # noqa: E402
-    TEXT_DIM,
+    LIGHT_TEXT_MUTED,
     load_validated_payload,
     resolve_manifest_path,
 )
@@ -83,7 +83,7 @@ __all__ = [
     "RESULT_FILE",
     "SUBBAR_H",
     "TAG_SOFT_ESTILO",
-    "TEXT_DIM",
+    "LIGHT_TEXT_MUTED",
     "TINT_TEAL",
     "ImageDraw",
     "_build_foco_line",
@@ -291,6 +291,12 @@ def main() -> int:
         return 1
 
     if not blocos_ativos:
+        out_dir = os.path.dirname(os.path.abspath(CARD_FILE))
+        cleanup_stale_page_images(out_dir)
+        manifest_path = resolve_manifest_path(CARD_FILE, CARDS_MANIFEST_FILE)
+        for stale in (CARD_FILE, MESSAGE_FILE, manifest_path):
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(stale)
         log("Nenhuma OB em opc_result.json; encerrando com exit 2.", "INFO", exec_id)
         return 2
 

@@ -19,10 +19,22 @@
       "sum:KG_FILA",
       "sum:HORAS_FILA"
     ],
-    "colunas": []
+    "colunas": [
+      "MQ",
+      "NOME_MAQUINA",
+      "QT_UPS_FILA",
+      "QT_COM_HORARIO",
+      "QT_SEM_HORARIO",
+      "QT_ATRASADAS",
+      "KG_FILA",
+      "HORAS_FILA",
+      "PRIMEIRA_PROG",
+      "ULTIMA_PROG"
+    ]
   },
   "excecao": {
     "titulo_alerta": "Fila Programada por Máquina de Tingimento (Atrasos)",
+    "cor_header": "#38BDF8",
     "condicoes": [
       {
         "coluna": "QT_ATRASADAS",

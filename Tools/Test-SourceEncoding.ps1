@@ -31,6 +31,7 @@ $script:SkipPathFragments = @(
     "\node_modules\",
     "\Logs\",
     "\.wwebjs_auth\",
+    "\.wwebjs_cache\",
     "\.code-search\",
     # Arquivos de estado runtime gerados pelo Orchestrator (ignorados pelo .gitignore)
     "email_state.json",
@@ -41,18 +42,22 @@ $script:SkipPathFragments = @(
     "opc_state.json",
     "obs_state.json",
     "obs_seen_state.json",
+    "mpt_state.json",
     "ofst_result.json",
     "orb_result.json",
     "opc_result.json",
     "obs_result.json",
+    "mpt_result.json",
     "rb_result.json",
     "re_result.json",
+    "send_result.json",
     "cards_manifest.json",
     "batch_input.json",
     "batch_result.json",
     "OBs Fluxo Sem Tingimento\message.txt",
     "OBs Restricao Branco\message.txt",
-    "OBs Prioridade Carregamento\message.txt"
+    "OBs Prioridade Carregamento\message.txt",
+    "Mix Programacoes Tingimento\message.txt"
 )
 
 function Convert-ToRelativePath {

@@ -44,4 +44,5 @@ Automação de monitoramento de OBs (Ordens de Beneficiamento) paradas por fase.
 ## 🧠 Gestão de Contexto (AI-Native)
 - **Obrigação:** Atualizar este contexto após mudanças nas fases monitoradas, na resolução de contatos via `.env` ou no protocolo BATCH do WhatsApp.
 - **Estado (07/07/2026):** Fase 47-UMM (UMEDECIMENTO DE MALHA) adicionada ao monitoramento (`threshold_dias: 0.5`, responsável `lider_reserva_3_turno`).
+- **Estado (08/12/2026):** Cards PNG migrados para o tema claro sem zebra (`#4472C4` no cabeçalho com pílula `#2F5597`, subbar `#EFF4FC`, linhas brancas `#FFFFFF` mantendo o layout `800 px` de 2 linhas por OB, destaque vermelho `#FEF2F2` em urgentes e rodapé `#F4F6FA`), com revisão completa da acentuação PT-BR das fases em `lib/python/obp_config.py` (`normalize_fase`).
 - **Objetivo:** Permitir que a IA entenda o fluxo Oracle → cards PNG → WhatsApp BATCH e a idempotência via hash SHA-256 sem reanalisar o código Python.

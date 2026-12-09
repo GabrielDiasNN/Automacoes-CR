@@ -1,0 +1,32 @@
+{
+  "id": "MPT-09",
+  "name": "Mix Programacoes Tingimento",
+  "slug": "mix-programacoes-tingimento",
+  "criticality": "medium",
+  "sla_minutes": 180,
+  "owner_area": "PCP / Tinturaria",
+  "entrypoint": "run.ps1",
+  "runtime": "powershell",
+  "channels": [
+    "whatsapp"
+  ],
+  "queue_group": "oracle",
+  "max_runtime_minutes": 15,
+  "max_retries": 2,
+  "schedule_summary": "Semanal as sextas-feiras as 16:00 (0 16 * * 4)",
+  "schedule": "{\"schedule_version\":2,\"schedule_type\":\"cron\",\"cron_expression\":\"0 16 * * 4\",\"timezone\":\"America/Sao_Paulo\"}",
+  "runbook_path": "docs/runbooks/mix-programacoes-tingimento-runbook.md",
+  "context_path": "Mix Programacoes Tingimento/CONTEXT.md",
+  "readme_path": "Mix Programacoes Tingimento/README.md",
+  "orchestrator": {
+    "script_path": "./Mix Programacoes Tingimento/run.ps1"
+  },
+  "dependencies": {
+    "oracle": true,
+    "outlook": false,
+    "whatsapp": true
+  },
+  "smoke_tests": [
+    "Orchestrator/tests/test_mix_programacoes_tingimento.py"
+  ]
+}

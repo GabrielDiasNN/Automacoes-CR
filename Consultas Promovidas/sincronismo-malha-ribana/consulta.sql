@@ -17,6 +17,7 @@ OTIMIZAÇÃO E AUDITORIA PÓS-HOMOLOGAÇÃO (04/10/2026):
   - DT_ENTREGA_PROMETIDA consolidada deterministicamente pela Regra B (decisão funcional do PCP): data associada ao PEDIDO comercial principal exibido, garantindo tupla indivisível (ID_LOJA, NOME_LOJA, PEDIDO, PEDIDOCLIENTE, DT_ENTREGA_PROMETIDA)
   - Matriz de classificação blindada contra falsos concluídos em ordens com expedição parcial e saldo fabril ativo
   - Granularidade comprovada: estritamente 1 linha por (CODIGO_GRUPO, NUMERO_OB) em DADOS_OB_UNICAS e 1 linha por CODIGO_GRUPO no resultado final
+  - Regra de faturamento/expedição: peça só conta como expedida quando o romaneio está em SGTPRD.ROMANEIO.STATUS IN (4, 6) (Romaneio Faturado ou Expedido); romaneios confirmados/emitidos ainda não faturados (STATUS 0/1/2/3/8/10/11/12) e cancelados/devolvidos (5/9) não contam como expedidos, e conjuntos com produção encerrada aguardando faturamento seguem na régua normal de prazo.
 TABELAS PRINCIPAIS:
   - SGTPRD.OB (Cabeçalho da ordem de beneficiamento)
   - SGTPRD.OB_PRODUTO (Peças e quilos programados por pedido/entrega)
@@ -26,7 +27,7 @@ TABELAS PRINCIPAIS:
   - SGTPRD.PEDPRODUCAOOB + SGTPRD.OFORDENS + SGTPRD.OFPEDIDO (Cadeia de ordens de fabricação)
   - SGTPRD.ITENSPEDIDOQTDES + SGTPRD.ITENSPEDIDOGRADE + SGTPRD.ITENSPEDIDOCOMERCIAL (Itens e grades de pedidos)
   - SGTPRD.PEDIDOCOMERCIAL + SGTPRD.PESSOASFJ (Pedidos comerciais e lojas de destino da rede CR)
-  - SGTPRD.GERAPECADESTINOOB + SGTPRD.PECAS_ROMANEIO_SAIDA (Histórico de romaneios e peças expedidas)
+  - SGTPRD.GERAPECADESTINOOB + SGTPRD.PECAS_ROMANEIO_SAIDA + SGTPRD.ROMANEIO (Histórico de romaneios, status de faturamento/expedição e peças)
   - SGTPRD.OB_FASES + SGTPRD.FASES_FLUXO + SGTPRD.OBSERVACAO (Fases do fluxo, tingimento grupo 40 e defeitos)
 CUIDADOS OPERACIONAIS: Consulta 100% somente leitura via tabelas físicas indexadas.
 REVISÃO: 05/10/2026 (Procedimento revisao-queries-oracle)
@@ -361,16 +362,30 @@ GENEALOGIA_LOTES AS (
 ),
 
 EXPEDICAO_OB AS (
+    -- Apenas romaneios faturados (4) ou expedidos (6) contam como expedição efetiva;
+    -- romaneios abertos/confirmados sem faturamento (0,1,2,3,8,10,11,12) sinalizam espera de NF.
     SELECT /*+ MATERIALIZE */
         d.NUMERO_OB,
-        MAX(prs.NUMERO_ROMANEIO_SAID) KEEP (
-            DENSE_RANK FIRST ORDER BY prs.DATAEXPEDICAO DESC NULLS LAST, prs.NUMERO_ROMANEIO_SAID DESC
+        MAX(CASE WHEN rom.STATUS IN (4, 6) THEN prs.NUMERO_ROMANEIO_SAID END) KEEP (
+            DENSE_RANK FIRST ORDER BY
+                CASE WHEN rom.STATUS IN (4, 6) THEN 0 ELSE 1 END ASC,
+                COALESCE(prs.DATAEXPEDICAO, rom.DTEXPEDICAO, rom.DTCONFIRMACAO) DESC NULLS LAST,
+                prs.NUMERO_ROMANEIO_SAID DESC
         ) AS NUMERO_ROMANEIO,
-        MAX(prs.DATAEXPEDICAO) AS DATA_EXPEDICAO,
-        COUNT(DISTINCT d.IDPECASPRODUTO) AS PECAS_EXPEDIDAS,
-        ROUND(SUM(prs.PESO_PECA), 2) AS KG_EXPEDIDOS
+        MAX(CASE WHEN rom.STATUS IN (4, 6) THEN
+            COALESCE(
+                prs.DATAEXPEDICAO,
+                rom.DTEXPEDICAO,
+                CASE WHEN NVL(rom.DATA_EXPEDICAO, 0) > 0 THEN TO_DATE(TO_CHAR(rom.DATA_EXPEDICAO), 'YYYYMMDD') END,
+                rom.DTCONFIRMACAO
+            )
+        END) AS DATA_EXPEDICAO,
+        COUNT(DISTINCT CASE WHEN rom.STATUS IN (4, 6) THEN d.IDPECASPRODUTO END) AS PECAS_EXPEDIDAS,
+        ROUND(NVL(SUM(CASE WHEN rom.STATUS IN (4, 6) THEN prs.PESO_PECA END), 0), 2) AS KG_EXPEDIDOS,
+        MAX(CASE WHEN rom.STATUS IN (0, 1, 2, 3, 8, 10, 11, 12) THEN 1 ELSE 0 END) AS TEM_ROMANEIO_NAO_FAT
     FROM SGTPRD.GERAPECADESTINOOB d
     JOIN SGTPRD.PECAS_ROMANEIO_SAIDA prs ON prs.IDPECASPRODUTO = d.IDPECASPRODUTO
+    JOIN SGTPRD.ROMANEIO rom ON rom.NUMERO_ROMANEIO = prs.NUMERO_ROMANEIO_SAID
     JOIN UNIVERSO_OB u ON u.NUMERO_OB = d.NUMERO_OB
     GROUP BY d.NUMERO_OB
 ),
@@ -399,7 +414,9 @@ FASE_ATUAL_OB AS (
             f.CODIGO_FASE,
             CASE
                 WHEN u.EH_PROGRAMADA = 1 THEN 'PROGRAMADA'
-                WHEN u.STATUS_OB = 0 THEN 'CONCLUÍDO / EXPEDIDO'
+                WHEN u.STATUS_OB = 0 AND NVL(exp_f.PECAS_EXPEDIDAS, 0) > 0 THEN 'FATURADO / EXPEDIDO'
+                WHEN u.STATUS_OB = 0 AND NVL(exp_f.TEM_ROMANEIO_NAO_FAT, 0) = 1 THEN 'ROMANEIO NÃO FATURADO'
+                WHEN u.STATUS_OB = 0 THEN 'OB ENCERRADA (SEM ROMANEIO)'
                 ELSE TRIM(ff.DESCRICAO_FASE)
             END AS NOME_FASE,
             f.STATUS AS STATUS_FASE,
@@ -423,6 +440,7 @@ FASE_ATUAL_OB AS (
         JOIN UNIVERSO_OB u ON u.NUMERO_OB = f.NUMERO_OB
         JOIN SGTPRD.FASES_FLUXO ff ON ff.CODIGO_FASE = f.CODIGO_FASE
         LEFT JOIN SGTPRD.OBSERVACAO obs ON obs.CODIGO = f.CODIGO_OBSERVACAO
+        LEFT JOIN EXPEDICAO_OB exp_f ON exp_f.NUMERO_OB = u.NUMERO_OB
     )
     WHERE RN = 1
 ),
@@ -798,6 +816,8 @@ CLASSIFICACAO AS (
         base.DIAS_ATE_ENTREGA,
         base.EM_PRODUCAO_MALHA,
         base.EM_PRODUCAO_RIBANA,
+        base.OBS_MALHA_ATIVAS,
+        base.OBS_RIBANA_ATIVAS,
         base.OBS_MALHA,
         base.ITEM_MALHA,
         base.ARTIGO_MALHA,
@@ -841,6 +861,8 @@ CLASSIFICACAO AS (
             c.DIAS_ATE_ENTREGA,
             c.EM_PRODUCAO_MALHA,
             c.EM_PRODUCAO_RIBANA,
+            c.OBS_MALHA_ATIVAS,
+            c.OBS_RIBANA_ATIVAS,
             c.OBS_MALHA,
             c.ITEM_MALHA,
             c.ARTIGO_MALHA,
@@ -877,12 +899,10 @@ CLASSIFICACAO AS (
                 WHEN c.PECAS_EXP_RIBANA > 0 AND c.PECAS_EXP_MALHA = 0
                 THEN 'RIBANA_SEM_MALHA'
 
-                -- 2. Conclusão Operacional Real: SEM NENHUMA OB ATIVA NO CHÃO DE FÁBRICA
+                -- 2. Conclusão Operacional Real: produção encerrada E ambos faturados/expedidos (STATUS 4 ou 6)
                 WHEN c.OBS_MALHA_ATIVAS = 0 AND c.OBS_RIBANA_ATIVAS = 0
-                THEN CASE
-                    WHEN c.PECAS_EXP_MALHA > 0 AND c.PECAS_EXP_RIBANA > 0 THEN 'CONCLUIDO_ATENDIDO'
-                    ELSE 'CONCLUIDO_SEM_ACAO'
-                END
+                     AND c.PECAS_EXP_MALHA > 0 AND c.PECAS_EXP_RIBANA > 0
+                THEN 'CONCLUIDO_ATENDIDO'
 
                 -- 3. Ordens ainda em programação (não emitidas)
                 WHEN c.EM_PRODUCAO_MALHA = 'NAO' AND c.EM_PRODUCAO_RIBANA = 'NAO'
@@ -921,39 +941,54 @@ SELECT
     -- (MAPA_SITUACAO), nao mais hardcoded aqui — evita a string de exibicao dessincronizar do
     -- numero se uma situacao nova for adicionada e so o mapa for atualizado.
     CASE cl.SITUACAO_COD
-        WHEN 'MALHA_SEM_RIBANA' THEN cl.PRIORIDADE_EXIBICAO || ' - CRÍTICO: MALHA EXPEDIDA SEM RIBANA (0% RIBANA)'
-        WHEN 'RIBANA_SEM_MALHA' THEN cl.PRIORIDADE_EXIBICAO || ' - CRÍTICO: RIBANA EXPEDIDA SEM MALHA (0% MALHA)'
-        WHEN 'CONCLUIDO_ATENDIDO' THEN cl.PRIORIDADE_EXIBICAO || ' - CONCLUÍDO / ATENDIDO (MALHA E RIBANA EXPEDIDAS)'
-        WHEN 'CONCLUIDO_SEM_ACAO' THEN cl.PRIORIDADE_EXIBICAO || ' - CONCLUÍDO (ENCERRADO / SEM AÇÃO)'
-        WHEN 'PROGRAMADO_A_INICIAR' THEN cl.PRIORIDADE_EXIBICAO || ' - PROGRAMADO / A INICIAR (' || cl.DIAS_ATE_ENTREGA || ' DIAS)'
-        WHEN 'ATRASADO' THEN cl.PRIORIDADE_EXIBICAO || ' - ATRASADO EM PROCESSO HÁ ' || ABS(cl.DIAS_ATE_ENTREGA) || ' DIA(S)'
+        WHEN 'MALHA_SEM_RIBANA' THEN cl.PRIORIDADE_EXIBICAO || ' - CRÍTICO: MALHA S/ RIBANA'
+        WHEN 'RIBANA_SEM_MALHA' THEN cl.PRIORIDADE_EXIBICAO || ' - CRÍTICO: RIBANA S/ MALHA'
+        WHEN 'CONCLUIDO_ATENDIDO' THEN cl.PRIORIDADE_EXIBICAO || ' - CONCLUÍDO (MALHA E RIBANA FATURADAS)'
+        WHEN 'CONCLUIDO_SEM_ACAO' THEN cl.PRIORIDADE_EXIBICAO || ' - CONCLUÍDO (SEM AÇÃO)'
+        WHEN 'PROGRAMADO_A_INICIAR' THEN cl.PRIORIDADE_EXIBICAO || ' - PROGRAMADO / A INICIAR (' || cl.DIAS_ATE_ENTREGA || 'D)'
+        WHEN 'ATRASADO' THEN cl.PRIORIDADE_EXIBICAO || ' - ATRASADO HÁ ' || ABS(cl.DIAS_ATE_ENTREGA) || ' DIA(S)'
         WHEN 'VENCE_HOJE' THEN cl.PRIORIDADE_EXIBICAO || ' - VENCE HOJE (PRIORIDADE MÁXIMA)'
         WHEN 'URGENTE' THEN cl.PRIORIDADE_EXIBICAO || ' - URGENTE: VENCE EM ' || cl.DIAS_ATE_ENTREGA || ' DIA(S)'
-        ELSE cl.PRIORIDADE_EXIBICAO || ' - PROGRAMADO / NO PRAZO (' || cl.DIAS_ATE_ENTREGA || ' DIAS)'
+        ELSE cl.PRIORIDADE_EXIBICAO || ' - NO PRAZO (' || cl.DIAS_ATE_ENTREGA || ' DIAS)'
     END AS STATUS_CONTROLE_ACAO,
 
     -- RECOMENDAÇÃO OPERACIONAL PRESCRITIVA
     CASE cl.SITUACAO_COD
         WHEN 'MALHA_SEM_RIBANA'
-        THEN 'URGÊNCIA MÁXIMA: Malha já foi expedida para a filial mas a Ribana NÃO FOI ENVIADA (0% expedido). ' ||
+        THEN 'URGÊNCIA MÁXIMA: Malha já foi faturada/expedida para a filial mas a Ribana NÃO FOI FATURADA (0% expedido). ' ||
              CASE
                  WHEN cl.DEFEITO_RIBANA IS NOT NULL THEN 'Motivo/Defeito Ribana: ' || cl.DEFEITO_RIBANA || '. '
-                 ELSE 'Ribana parada em ' || NVL(cl.FASE_RIBANA, 'CQ') || '. '
+                 ELSE 'Ribana em ' || NVL(cl.FASE_RIBANA, 'CQ') || '. '
              END || 'Providenciar reposição ou liberação urgente da ribana!'
 
         WHEN 'RIBANA_SEM_MALHA'
-        THEN 'URGÊNCIA MÁXIMA: Ribana já expedida para a filial mas a Malha NÃO FOI ENVIADA (0% expedido). ' ||
+        THEN 'URGÊNCIA MÁXIMA: Ribana já foi faturada/expedida para a filial mas a Malha NÃO FOI FATURADA (0% expedido). ' ||
              CASE
                  WHEN cl.DEFEITO_MALHA IS NOT NULL THEN 'Motivo/Defeito Malha: ' || cl.DEFEITO_MALHA || '. '
-                 ELSE 'Malha parada em ' || NVL(cl.FASE_MALHA, 'CQ') || '. '
+                 ELSE 'Malha em ' || NVL(cl.FASE_MALHA, 'CQ') || '. '
              END || 'Providenciar liberação urgente da malha!'
 
-        WHEN 'CONCLUIDO_ATENDIDO' THEN 'Atendimento concluído. Malha e Ribana expedidas para a loja.'
+        WHEN 'CONCLUIDO_ATENDIDO' THEN 'Atendimento concluído. Malha e Ribana faturadas/expedidas para a loja.'
         WHEN 'CONCLUIDO_SEM_ACAO' THEN 'Conjunto encerrado no sistema. Nenhuma ação pendente.'
         WHEN 'PROGRAMADO_A_INICIAR' THEN 'Ordem em programação (PCP). Conjunto ainda não colocado em chão de fábrica (aguardando emissão).'
-        WHEN 'ATRASADO' THEN 'ATRASO CRÍTICO: Programação vencida há ' || ABS(cl.DIAS_ATE_ENTREGA) || ' dias. Priorizar sincronização e expedição urgente!'
-        WHEN 'VENCE_HOJE' THEN 'PRIORIDADE DO DIA: Vence hoje. Alinhar CQ e expedição para despacho conjunto no turno atual!'
-        WHEN 'URGENTE' THEN 'ALERTA DE PRAZO: Vencimento iminente. Acompanhar conclusão das fases finais.'
+        WHEN 'ATRASADO' THEN
+            CASE
+                WHEN cl.OBS_MALHA_ATIVAS = 0 AND cl.OBS_RIBANA_ATIVAS = 0
+                THEN 'ATRASO NO FATURAMENTO: Produção concluída há ' || ABS(cl.DIAS_ATE_ENTREGA) || ' dia(s) da entrega, aguardando faturamento/expedição dos romaneios.'
+                ELSE 'ATRASO CRÍTICO: Programação vencida há ' || ABS(cl.DIAS_ATE_ENTREGA) || ' dias. Priorizar sincronização e expedição urgente!'
+            END
+        WHEN 'VENCE_HOJE' THEN
+            CASE
+                WHEN cl.OBS_MALHA_ATIVAS = 0 AND cl.OBS_RIBANA_ATIVAS = 0
+                THEN 'PRIORIDADE DO DIA: Vence hoje. Produção concluída, aguardando faturamento/expedição dos romaneios no turno atual!'
+                ELSE 'PRIORIDADE DO DIA: Vence hoje. Alinhar CQ e expedição para despacho conjunto no turno atual!'
+            END
+        WHEN 'URGENTE' THEN
+            CASE
+                WHEN cl.OBS_MALHA_ATIVAS = 0 AND cl.OBS_RIBANA_ATIVAS = 0
+                THEN 'ALERTA DE PRAZO: Produção concluída, aguardando faturamento/expedição dos romaneios antes do vencimento.'
+                ELSE 'ALERTA DE PRAZO: Vencimento iminente. Acompanhar conclusão das fases finais.'
+            END
         ELSE 'Acompanhamento de rotina. Fluxo dentro do prazo planejado.'
     END AS RECOMENDACAO_OPERACIONAL,
 

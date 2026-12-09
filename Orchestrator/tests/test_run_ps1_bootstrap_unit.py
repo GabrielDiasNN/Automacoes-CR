@@ -1,4 +1,4 @@
-"""Contratos de bootstrap das 7 automacoes com `run.ps1`.
+"""Contratos de bootstrap das 8 automacoes com `run.ps1`.
 
 Desde a 1.3.117 todo `run.ps1` e um shim: resolve o interpretador, chama o
 runner Python da pasta e repassa o exit code. Lock, pre-flight, telemetria e
@@ -32,6 +32,12 @@ AUTOMACOES = [
         "OBs Prioridade Carregamento",
         "run_obs_prioridade_carregamento.py",
         "OPC-08",
+        "CODIGOS_SEM_FALHA",
+    ),
+    (
+        "Mix Programacoes Tingimento",
+        "run_mix_programacoes_tingimento.py",
+        "MPT-09",
         "CODIGOS_SEM_FALHA",
     ),
 ]

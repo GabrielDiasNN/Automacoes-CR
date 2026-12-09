@@ -20,10 +20,7 @@
       "TP_ORDEM",
       "ARTIGO",
       "COR",
-      "REGRA_LOTE_PRODUTO",
-      "REGRA_LOTE_FIO",
-      "REGRA_AGULHAS",
-      "REGRA_FABRICANTE_MODELO",
+      "REGRAS_VIOLADAS",
       "FASE_ATUAL",
       "ST_FASE",
       "OPERADOR",
@@ -32,11 +29,13 @@
   },
   "excecao": {
     "titulo_alerta": "OBs Montadas Fora da Regra de Separação",
+    "cor_header": "#F97316",
     "condicoes": [],
     "renotificar_apos_horas": 24,
     "colunas_card": [
       "NUMERO_OB",
       "ARTIGO",
+      "REGRAS_VIOLADAS",
       "FASE_ATUAL",
       "OPERADOR",
       "HORARIO_CONFIRMADO"

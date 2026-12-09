@@ -1,0 +1,22 @@
+{
+  "app": {
+    "enabled": true
+  },
+  "auth": {
+    "clientId": "hub-global"
+  },
+  "_comentario_target": "Piloto no grupo de alertas (AUTOMACAO_ALERT_WHATSAPP). Apos validacao do tema e card, trocar contactIdEnv para o grupo definitivo de producao (MPT_WHATSAPP_TARGET). contactId e apenas placeholder de schema.",
+  "target": {
+    "enabled": true,
+    "type": "group",
+    "contactIdEnv": "AUTOMACAO_ALERT_WHATSAPP",
+    "contactId": "550000000000-0000000000@g.us"
+  },
+  "message": {
+    "textFile": "message.txt",
+    "sendAttachment": true
+  },
+  "paths": {
+    "attachmentPath": "card.png"
+  }
+}

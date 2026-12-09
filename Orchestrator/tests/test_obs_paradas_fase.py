@@ -2,8 +2,10 @@
 
 import importlib.util
 import json
+import math
 import re
 import sys
+from dataclasses import FrozenInstanceError
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -274,23 +276,27 @@ def test_build_phase_image_gera_png_2x_com_dimensoes_esperadas(tmp_path: Path) -
 
     assert out_path.is_file()
     assert not (tmp_path / "CALANDRA_DE_COMPACTACAO.png.tmp").exists()
-    _, expected_h = module.whatsapp_safe_layout(
-        module.CARD_W,
-        module.HEADER_H + module.SUBBAR_H + module.FOOTER_H,
-        len(obs_fase),
-        module.OB_ROW_H,
+    min_h = math.ceil(module.CARD_W / module.WHATSAPP_MAX_ASPECT)
+    expected_h = max(
+        module.HEADER_H
+        + module.SUBBAR_H
+        + module.FOOTER_H
+        + len(obs_fase) * module.OB_ROW_H,
+        min_h,
     )
     with Image.open(out_path) as img:
         assert img.format == "PNG"
         assert img.width == 800
         assert img.height == expected_h
-        assert img.width / img.height <= 3.0
 
     out_one = tmp_path / "CALANDRA_1_OB.png"
     module.build_phase_image("Revisão Malha Crua", obs_fase[:1], 1.0, str(out_one))
     with Image.open(out_one) as img_1:
         assert img_1.width == 800
-        assert img_1.width / img_1.height <= 3.0
+        assert img_1.height == max(
+            module.HEADER_H + module.SUBBAR_H + module.FOOTER_H + module.OB_ROW_H,
+            min_h,
+        )
 
 
 def test_build_phase_image_desenha_bolinhas_coloridas_no_rodape(
@@ -325,11 +331,12 @@ def test_build_phase_image_desenha_bolinhas_coloridas_no_rodape(
     out_path = tmp_path / "FOOTER_DOTS.png"
     module.build_phase_image("Calandra de Compactação", obs_fase, 1.0, str(out_path))
 
-    _, img_h = module.whatsapp_safe_layout(
-        module.CARD_W,
-        module.HEADER_H + module.SUBBAR_H + module.FOOTER_H,
-        len(obs_fase),
-        module.OB_ROW_H,
+    img_h = max(
+        module.HEADER_H
+        + module.SUBBAR_H
+        + module.FOOTER_H
+        + len(obs_fase) * module.OB_ROW_H,
+        math.ceil(module.CARD_W / module.WHATSAPP_MAX_ASPECT),
     )
     footer_y_min = (img_h - module.FOOTER_H) * module.SCALE
     footer_fills = [
@@ -337,8 +344,8 @@ def test_build_phase_image_desenha_bolinhas_coloridas_no_rodape(
         for xy, fill in elipses
         if (xy[0][1] if isinstance(xy[0], (tuple, list)) else xy[1]) >= footer_y_min
     ]
-    assert module.SIGNAL_GREEN in footer_fills
-    assert module.BORDER_STRONG in footer_fills
+    assert module.LIGHT_GREEN_DOT in footer_fills
+    assert module.LIGHT_PERM_DOT in footer_fills
 
 
 def _capturar_desenhos_phase(
@@ -391,10 +398,11 @@ def _assert_colunas_linha_ob(
     kb_bbox = draw.textbbox((kb_item[0], kb_item[1]), kb_item[2], font=kb_item[3])
     assert kb_bbox[2] < limite_esq
 
+    body_y_min = (module.HEADER_H + module.SUBBAR_H) * module.SCALE
     vol_item = next(
         t
         for t in textos
-        if "pçs ·" in t[2] and t[1] >= ob_item[1] and t[1] < footer_y_min
+        if "pçs ·" in t[2] and t[1] >= body_y_min and t[1] < footer_y_min
     )
     prod_item = next(t for t in textos if "RIBANA" in t[2])
     prod_bbox = draw.textbbox(
@@ -419,7 +427,7 @@ def _assert_sem_sobreposicao_phase(
         perm_dots = [
             xy
             for xy, fill in elipses
-            if fill == module.BORDER_STRONG
+            if fill == module.LIGHT_PERM_DOT
             and (xy[0][1] if isinstance(xy[0], (tuple, list)) else xy[1])
             >= footer_y_min
         ]
@@ -534,11 +542,12 @@ def test_build_phase_image_rodape_sem_sobreposicao_e_ob_longa_com_dias_altos(
     textos, elipses = _capturar_desenhos_phase(
         module, monkeypatch, obs_fase, tmp_path / "COLISAO_CHECK.png"
     )
-    _, img_h = module.whatsapp_safe_layout(
-        module.CARD_W,
-        module.HEADER_H + module.SUBBAR_H + module.FOOTER_H,
-        len(obs_fase),
-        module.OB_ROW_H,
+    img_h = max(
+        module.HEADER_H
+        + module.SUBBAR_H
+        + module.FOOTER_H
+        + len(obs_fase) * module.OB_ROW_H,
+        math.ceil(module.CARD_W / module.WHATSAPP_MAX_ASPECT),
     )
     _assert_sem_sobreposicao_phase(
         module, textos, elipses, (img_h - module.FOOTER_H) * module.SCALE
@@ -672,11 +681,11 @@ def test_obp_fmt_threshold_e_colisao_volume_extremo(
     textos_ex, elipses_ex = _capturar_desenhos_phase(
         module, monkeypatch, obs_extrema, tmp_path / "COLISAO_VOL.png"
     )
-    _, h_ex = module.whatsapp_safe_layout(
-        module.CARD_W,
-        module.HEADER_H + module.SUBBAR_H + module.FOOTER_H,
-        len(obs_extrema),
-        module.OB_ROW_H,
+    h_ex = (
+        module.HEADER_H
+        + module.SUBBAR_H
+        + module.FOOTER_H
+        + len(obs_extrema) * module.OB_ROW_H
     )
     _assert_sem_sobreposicao_phase(
         module, textos_ex, elipses_ex, (h_ex - module.FOOTER_H) * module.SCALE
@@ -746,3 +755,217 @@ def test_obp_main_exit2_limpa_artefatos_obsoletos(
     assert exc_vazio.value.code == 2
     assert not manifest_file.exists()
     assert not stale_png.exists()
+
+
+def test_normalize_fase_revisa_acentuacoes_pt_br() -> None:
+    module = _load_module(
+        "generate_phase_cards_acentos_test", AUTOMATION_DIR / "generate_phase_cards.py"
+    )
+    esperados = (
+        ("RMC-REVISÃO MALHA CRUA", "Revisão Malha Crua"),
+        ("RMC-REVISAO MALHA CRUA", "Revisão Malha Crua"),
+        ("CDP-CONFERENCIA DE PESO", "Conferência de Peso"),
+        ("IVF-INVERSÃO P/FELPAGEM", "Inversão p/ Felpagem"),
+        ("CDC-CONFERENCIA DE COR", "Conferência de Cor"),
+        ("CDC-CONFERÊNCIA DE COR", "Conferência de Cor"),
+        ("PPA-PREPARAÇÃO AMACIANTE", "Preparação Amaciante"),
+        ("PPA-PREPARACAO AMACIANTE", "Preparação Amaciante"),
+        ("UMM-UMEDECIMENTO DE MALHA", "Umedecimento de Malha"),
+        ("HID-HIDRO UMIDO", "Hidro Úmido"),
+        ("HIS-HIDRO SECO", "Hidro Seco"),
+        ("SEC-SECADOR", "Secador"),
+        ("FEL-FELPAGEM", "Felpagem"),
+        ("CLB-CALANDRA DE BRILHO", "Calandra de Brilho"),
+        ("CLC-CALANDRA DE COMPACTACAO", "Calandra de Compactação"),
+        ("ABR-ABRIDOR", "Abridor"),
+        ("RAU-RAMAR UMIDO", "Ramar Úmido"),
+        ("RAS-RAMAR SECO", "Ramar Seco"),
+        ("EXP-EXPEDICAO ACABADO", "Expedição Acabado"),
+        ("CDQ-CONTROLE DE QUALIDADE", "Controle de Qualidade"),
+        ("CDF-CONFERÊNCIA DE FELPA", "Conferência de Felpa"),
+        ("CDF-CONFERENCIA DE FELPA", "Conferência de Felpa"),
+        ("ZZZ-FASE DA ESTAMPARIA", "Fase da Estamparia"),
+    )
+    for bruto, esperado in esperados:
+        assert module.normalize_fase(bruto) == esperado
+
+
+def test_build_phase_image_tema_claro_sem_zebra_e_linha_urgente(
+    tmp_path: Path,
+) -> None:
+    module = _load_module(
+        "generate_phase_cards_light_test", AUTOMATION_DIR / "generate_phase_cards.py"
+    )
+    obs_fase = [
+        {
+            "NUMERO_OB": 195829,
+            "PLACA_KANBAN": "B204",
+            "ALTERNATIVO": "20451",
+            "DS_ITEM": "POLIAMIDA FITNESS PRETO",
+            "NOME_CLIENTE": "CR-MATRIZ/PR",
+            "DT_ENTREGA": "2026-12-15T00:00:00",
+            "QT_PECAS": 40,
+            "QT_KILOS_REAL": 806.0,
+            "_dias_float": 2.4,
+            "_threshold": 1.0,
+            "_is_new": False,
+        },
+        {
+            "NUMERO_OB": 195429,
+            "PLACA_KANBAN": "A055",
+            "ALTERNATIVO": "03051",
+            "DS_ITEM": "M/M 30/1 CARDADA OE PRETO",
+            "NOME_CLIENTE": "CR-APUCARANA2/PR",
+            "DT_ENTREGA": "2026-12-16T00:00:00",
+            "QT_PECAS": 30,
+            "QT_KILOS_REAL": 617.0,
+            "_dias_float": 1.4,
+            "_threshold": 1.0,
+            "_is_new": True,
+        },
+        {
+            "NUMERO_OB": 195460,
+            "PLACA_KANBAN": "A055",
+            "ALTERNATIVO": "01051",
+            "DS_ITEM": "RIBANA 30/1 OE PRETO",
+            "NOME_CLIENTE": "CR-APUCARANA2/PR",
+            "DT_ENTREGA": "2026-12-16T00:00:00",
+            "QT_PECAS": 3,
+            "QT_KILOS_REAL": 36.0,
+            "_dias_float": 1.0,
+            "_threshold": 1.0,
+            "_is_new": False,
+        },
+    ]
+    out_path = tmp_path / "RAMAR_UMIDO_LIGHT.png"
+    module.build_phase_image("Ramar Úmido", obs_fase, 1.0, str(out_path))
+    row_h = module.OB_ROW_H
+    img_h = max(
+        module.HEADER_H + module.SUBBAR_H + module.FOOTER_H + len(obs_fase) * row_h,
+        math.ceil(module.CARD_W / module.WHATSAPP_MAX_ASPECT),
+    )
+    body_y = module.HEADER_H + module.SUBBAR_H
+    with Image.open(out_path) as img:
+        assert img.getpixel((400, 10)) == (68, 114, 196)
+        assert img.getpixel((400, module.HEADER_H + 8)) == (239, 244, 252)
+        assert img.getpixel((2, body_y + 10)) == (220, 38, 38)
+        assert img.getpixel((700, body_y + row_h - 8)) == (254, 242, 242)
+        assert img.getpixel((700, body_y + 2 * row_h - 8)) == (255, 255, 255)
+        assert img.getpixel((700, body_y + 3 * row_h - 8)) == (255, 255, 255)
+        assert img.getpixel((400, img_h - 10)) == (244, 246, 250)
+
+
+def test_obp_config_frozen_none_bool_e_env_dinamico(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _load_module(
+        "generate_phase_cards_regress_test", AUTOMATION_DIR / "generate_phase_cards.py"
+    )
+    obp_cfg = sys.modules["obp_config"]
+
+    # FaseConfig imutavel
+    fc = obp_cfg.FaseConfig("DESC", 1.0, "5511")
+    with pytest.raises(FrozenInstanceError):
+        fc.threshold_dias = 2.0
+
+    # _join_responsavel e _resolve_contato ignoram None
+    assert acessar_privado(obp_cfg, "_join_responsavel")([None, "5511", ""]) == "5511"
+    assert acessar_privado(obp_cfg, "_resolve_contato")(None) == ""
+    assert (
+        acessar_privado(obp_cfg, "_resolve_contato")(
+            [{"numero": None}, {"numero": "5522"}]
+        )
+        == "5522"
+    )
+
+    # _default_fases_monitoradas le env atualizado em tempo de chamada
+    monkeypatch.setenv("OBP_CONTATO_LIDER_3_TURNO", "55999999999")
+    cfg_sem_fases = tmp_path / "cfg_sem_fases.json"
+    cfg_sem_fases.write_text(json.dumps({"max_obs_por_mensagem": 5}), encoding="utf-8")
+    fases_ausente, _, _, _ = acessar_privado(obp_cfg, "_load_config")(
+        tmp_path / "nao_existe.json"
+    )
+    fases_sem, _, _, _ = acessar_privado(obp_cfg, "_load_config")(cfg_sem_fases)
+    assert fases_ausente["20"].responsavel == "55999999999"
+    assert fases_sem["20"].responsavel == "55999999999"
+
+    # Rejeicao de bool em DIAS_PARADO / _apply_phase_filter e "1.0" convertido para int
+    apply_filter = acessar_privado(obp_cfg, "_apply_phase_filter")
+    assert not apply_filter({"ST": "1.0"}, "80", {"80": {"ST": 1}})
+    assert apply_filter({"ST": True}, "80", {"80": {"ST": 1}})
+    filtradas = acessar_privado(obp_cfg, "_filter_obs")(
+        [{"CODIGO_FASE": 80, "DIAS_PARADO": True}],
+        {"80": obp_cfg.FaseConfig("CLC", 0.5, "")},
+        {},
+    )
+    assert filtradas == []
+
+
+def test_generate_phase_cards_exit2_seen_tmp_e_erro_io(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = _load_module(
+        "generate_phase_cards_exit2_test", AUTOMATION_DIR / "generate_phase_cards.py"
+    )
+
+    # Colisao multipla em _normalizar_phase_key usa sufixo incremental
+    usados: set[str] = set()
+    norm_key = acessar_privado(module, "_normalizar_phase_key")
+    assert norm_key("Indefinida", 80, usados) == "INDEFINIDA"
+    assert norm_key("Indefinida", 90, usados) == "INDEFINIDA_90"
+    assert norm_key("Indefinida", 90, usados) == "INDEFINIDA_90_2"
+
+    # _ob_display_data tolera _dias_float/_threshold nao numericos
+    dados = acessar_privado(module, "_ob_display_data")(
+        {"_dias_float": float("nan"), "_threshold": "bad"}, 1.0
+    )
+    assert dados[0] == 0.0
+
+    # exit 2 grava schema canonico vazio em obs_seen_state.json.tmp sem mutar obs_seen_state.json
+    cfg_ok = tmp_path / "cfg_ok.json"
+    cfg_ok.write_text('{"max_obs_por_mensagem": 5}', encoding="utf-8")
+    result_file = tmp_path / "obs_result.json"
+    result_file.write_text(json.dumps({"rows": []}), encoding="utf-8")
+    seen_file = tmp_path / "obs_seen_state.json"
+    seen_file.write_text(json.dumps({"numero_obs": ["100"]}), encoding="utf-8")
+    seen_tmp = tmp_path / "obs_seen_state.json.tmp"
+    monkeypatch.setattr(module, "CONFIG_FILE", str(cfg_ok))
+    monkeypatch.setattr(module, "RESULT_FILE", str(result_file))
+    monkeypatch.setattr(module, "IMAGES_DIR", str(tmp_path / "images"))
+    monkeypatch.setattr(module, "MANIFEST_FILE", str(tmp_path / "phase_cards.json"))
+    monkeypatch.setattr(module, "SEEN_STATE_FILE", str(seen_file))
+    monkeypatch.setattr(module, "SEEN_STATE_TMP_FILE", str(seen_tmp))
+    monkeypatch.setattr(module.sys, "argv", ["generate_phase_cards.py", "TESTE-ZERA"])
+    with pytest.raises(SystemExit) as exc_2:
+        module.main()
+    assert exc_2.value.code == 2
+    assert json.loads(seen_file.read_text(encoding="utf-8")) == {"numero_obs": ["100"]}
+    dados_tmp = json.loads(seen_tmp.read_text(encoding="utf-8"))
+    assert isinstance(dados_tmp, dict)
+    assert dados_tmp["numero_obs"] == []
+    assert "updated_at" in dados_tmp
+
+    # Erro na geracao de cards/manifesto loga ERROR e sai 1
+    result_file.write_text(
+        json.dumps(
+            {
+                "rows": [
+                    {
+                        "NUMERO_OB": 1,
+                        "CODIGO_FASE": 80,
+                        "FASE_ATUAL": "CLC",
+                        "DIAS_PARADO": 2.0,
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        module,
+        "build_phase_image",
+        lambda *_a, **_k: (_ for _ in ()).throw(OSError("disco cheio")),
+    )
+    with pytest.raises(SystemExit) as exc_err:
+        module.main()
+    assert exc_err.value.code == 1

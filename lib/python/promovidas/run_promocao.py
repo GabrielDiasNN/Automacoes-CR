@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -54,14 +54,6 @@ def _resolver_destino_whatsapp(cfg: config.ConfigPromocao) -> tuple[str, str]:
     return destino, client_id
 
 
-def _resultado_card_unico(exit_code: int) -> tuple[int, bool]:
-    if exit_code == 0:
-        return 0, True
-    if exit_code in (EXIT_REAUTENTICACAO, EXIT_ADIADO):
-        return exit_code, False
-    return EXIT_FALHA_ORQUESTRACAO, False
-
-
 def _resultado_lote(entrega: hw.EntregaWhatsApp, exit_code: int) -> tuple[int, bool]:
     if entrega.status == "AllSent":
         return 0, True
@@ -93,6 +85,7 @@ def _enviar_whatsapp(
     destino, client_id = _resolver_destino_whatsapp(cfg)
     batch_in = pasta / "batch_input.json"
     batch_out = pasta / "batch_result.json"
+    hr.remove_quietly(batch_out)
     hw.write_whatsapp_batch_input(resultado.cards, pasta, batch_in)
 
     exit_code = hw.send_whatsapp(
@@ -107,9 +100,6 @@ def _enviar_whatsapp(
         step="dispatch",
     )
 
-    if len(resultado.cards) == 1:
-        return _resultado_card_unico(exit_code)
-
     entrega = hw.resolve_whatsapp_batch_delivery(
         resultado.cards,
         batch_out,
@@ -120,13 +110,14 @@ def _enviar_whatsapp(
     return _resultado_lote(entrega, exit_code)
 
 
-def _despachar_excecoes(
+def _despachar_excecoes(  # pylint: disable=too-many-arguments
     ctx: hr.HubRunContext,
     cfg: config.ConfigPromocao,
     pasta: Path,
     excecoes: list[dict[str, Any]],
     *,
     dry_run: bool,
+    kpis: Mapping[str, Any] | None = None,
 ) -> int:
     if "whatsapp" not in cfg.destinos or cfg.excecao is None:
         return 0
@@ -147,10 +138,25 @@ def _despachar_excecoes(
         )
         return 0
 
+    kpis_card = (
+        kpis
+        if kpis is not None
+        else (
+            regras.calcular_kpis(pendentes, cfg.painel.kpis)
+            if cfg.painel.kpis
+            else None
+        )
+    )
     hr.start_step(
         ctx, "transform", mensagem=f"Gerando card(s) para {len(pendentes)} excecao(oes)"
     )
-    _, _, manifest_path = card.gerar_artefatos_whatsapp(cfg, pendentes, pasta)
+    try:
+        _, _, manifest_path = card.gerar_artefatos_whatsapp(
+            cfg, pendentes, pasta, kpis=kpis_card
+        )
+    except Exception:
+        hr.complete_step(ctx, ok=False)
+        raise
     hr.complete_step(ctx, ok=True)
 
     if dry_run:
@@ -163,6 +169,10 @@ def _despachar_excecoes(
     )
     try:
         code, commit = _enviar_whatsapp(ctx, cfg, pasta, manifest_path, state_tmp_path)
+    except Exception:
+        hr.complete_step(ctx, ok=False)
+        raise
+    else:
         hr.complete_step(ctx, ok=code in (0, EXIT_ADIADO))
         if commit and state_tmp_path.exists():
             os.replace(state_tmp_path, state_path)
@@ -228,7 +238,7 @@ def _executar_promocao(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Ponto de entrada: ``python -m promovidas.run_promocao --config <promocao.json> [ExecId] [--dry-run]``."""
+    """Ponto de entrada: ``python -m promovidas.run_promocao --config <json> [ExecId]``."""
     parser = argparse.ArgumentParser(description="Runner de consultas promovidas")
     parser.add_argument("--config", required=True, help="Caminho para promocao.json")
     parser.add_argument("exec_id", nargs="?", default="", help="ExecId do Orchestrator")

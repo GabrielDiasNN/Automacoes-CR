@@ -5,9 +5,9 @@
 - **Componente / Diretório:** `Consultas Promovidas/rama-risco-atraso`
 - **Criticidade:** `HIGH`
 - **SLA de Recuperação:** `60 minutos`
-- **Horários de Disparo:** `A cada 2h das 05:00 as 19:00 (Seg-Sex) e 05:00 as 13:00 (Sab) [modo sombra]`
+- **Horários de Disparo:** `A cada 2h das 05:06 as 19:06 (Seg-Sex) e 05:06 as 13:06 (Sab) [modo sombra]`
 - **Dono do Negócio:** `PCP / Acabamento`
-- **Modo de Validação:** `sombra` (grupo de alerta `AUTOMACAO_ALERT_WHATSAPP`)
+- **Modo de Validação:** `sombra` (grupo de alerta `AUTOMACAO_ALERT_WHATSAPP`; exceção restrita a `1. CRÍTICO: DATA DE EXPEDIÇÃO JÁ VENCIDA`)
 
 ## Recuperação
 
