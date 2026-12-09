@@ -29,6 +29,8 @@ from card_render import (
     LIGHT_BORDER_GRID,
     LIGHT_BORDER_PANEL,
     LIGHT_HEADER_ACCENT,
+    LIGHT_SEV_AMBER_ACCENT,
+    LIGHT_SEV_AMBER_TEXT,
     LIGHT_SEV_RED_ACCENT,
     LIGHT_SEV_RED_TEXT,
     LIGHT_TEXT_MUTED,
@@ -131,6 +133,35 @@ LIGHT_URGENT_BG: RGB = (254, 242, 242)
 LIGHT_URGENT_BORDER: RGB = (254, 202, 202)
 LIGHT_RED: RGB = LIGHT_SEV_RED_ACCENT
 LIGHT_RED_TEXT: RGB = LIGHT_SEV_RED_TEXT
+LIGHT_AMBER_BG: RGB = (255, 251, 235)
+LIGHT_AMBER_BORDER: RGB = (253, 230, 138)
+LIGHT_AMBER: RGB = LIGHT_SEV_AMBER_ACCENT
+LIGHT_AMBER_TEXT: RGB = LIGHT_SEV_AMBER_TEXT
+
+_SEVERITY_STYLE: dict[str, tuple[RGB, RGB | None, RGB, RGB, RGB]] = {
+    # (row_bg, accent_bar, border, primary_text, secondary_text)
+    "red": (
+        LIGHT_URGENT_BG,
+        LIGHT_RED,
+        LIGHT_URGENT_BORDER,
+        LIGHT_RED_TEXT,
+        LIGHT_RED_TEXT,
+    ),
+    "amber": (
+        LIGHT_AMBER_BG,
+        LIGHT_AMBER,
+        LIGHT_AMBER_BORDER,
+        LIGHT_AMBER_TEXT,
+        LIGHT_AMBER_TEXT,
+    ),
+    "none": (
+        LIGHT_BG_CANVAS,
+        None,
+        LIGHT_BORDER_GRID,
+        LIGHT_TEXT_PRIMARY,
+        LIGHT_TEXT_SECONDARY,
+    ),
+}
 
 FonteCard = ImageFont.FreeTypeFont | ImageFont.ImageFont
 _load_font = load_font
@@ -149,14 +180,24 @@ def fmt_entrega(dt_entrega: Any) -> str:
         return "—"
 
 
-def _ob_display_data(
-    ob: dict[str, Any], threshold: float
-) -> tuple[float, bool, str, str, str, str, str]:
-    """Extrai (dias, urgente, kanban, alternativo, produto, cliente, entrega) de uma OB."""
+def _ob_severidade(ob: dict[str, Any], threshold: float) -> str:
+    """Retorna 'red' (>= 2x limite), 'amber' (>= 1.5x limite) ou 'none'."""
     dias = coerce_nonneg_float(ob.get("_dias_float"))
     thr_raw = ob.get("_threshold")
     thr = coerce_nonneg_float(thr_raw if thr_raw is not None else threshold)
-    urgente = dias >= thr * 2
+    if dias >= thr * 2:
+        return "red"
+    if dias >= thr * 1.5:
+        return "amber"
+    return "none"
+
+
+def _ob_display_data(
+    ob: dict[str, Any], threshold: float
+) -> tuple[float, str, str, str, str, str, str]:
+    """Extrai (dias, severidade, kanban, alternativo, produto, cliente, entrega) de uma OB."""
+    dias = coerce_nonneg_float(ob.get("_dias_float"))
+    sev = _ob_severidade(ob, threshold)
     kanban = sanitize_text(ob.get("PLACA_KANBAN"), default="S/Kanban")
     if kanban == "SEM KANBAN":
         kanban = "S/Kanban"
@@ -164,7 +205,7 @@ def _ob_display_data(
     entrega = fmt_entrega(ob.get("DT_ENTREGA"))
     alternativo = sanitize_text(ob.get("ALTERNATIVO"), default="")
     produto = sanitize_text(ob.get("DS_ITEM")).upper()
-    return (dias, urgente, kanban, alternativo, produto, cliente, entrega)
+    return (dias, sev, kanban, alternativo, produto, cliente, entrega)
 
 
 def _load_seen_obs(path: str) -> set[str]:
@@ -302,10 +343,10 @@ def _draw_ob_e_kanban(
     draw: ImageDraw.ImageDraw,
     ob: dict[str, Any],
     kanban: str,
-    pos_ctx: tuple[int, int, int, int, bool],
+    pos_ctx: tuple[int, int, int, int, str],
     fonts: dict[str, FontType],
 ) -> None:
-    cx, line1_y, row_center_y, left_limit, urgente = pos_ctx
+    cx, line1_y, row_center_y, left_limit, sev = pos_ctx
     kb_reserve = 0 if kanban == "S/Kanban" else scale_px(KANBAN_BADGE_W + 7)
     ob_txt = truncate_text(
         draw,
@@ -318,7 +359,7 @@ def _draw_ob_e_kanban(
             (cx, line1_y),
             ob_txt,
             font=fonts["ob"],
-            fill=LIGHT_RED_TEXT if urgente else LIGHT_TEXT_PRIMARY,
+            fill=_SEVERITY_STYLE[sev][3],
         )
         cx += text_width(draw, ob_txt, fonts["ob"]) + scale_px(7)
 
@@ -331,10 +372,10 @@ def _draw_ob_ident_and_dias(
     draw: ImageDraw.ImageDraw,
     ob: dict[str, Any],
     kanban: str,
-    y_ctx: tuple[int, int, float, bool, RGB],
+    y_ctx: tuple[int, int, float, str, RGB],
     fonts: dict[str, FontType],
 ) -> None:
-    line1_y, row_center_y, dias, urgente, row_bg = y_ctx
+    line1_y, row_center_y, dias, sev, row_bg = y_ctx
     dot_r = scale_px(DOT_RADIUS)
     cx = scale_px(PAD)
     dias_txt = truncate_text(
@@ -344,7 +385,7 @@ def _draw_ob_ident_and_dias(
         max(
             0,
             scale_px(SEP_X - 8)
-            - (cx + 2 * dot_r + scale_px(6 + (15 if urgente else 0))),
+            - (cx + 2 * dot_r + scale_px(6 + (15 if sev != "none" else 0))),
         ),
     )
     dx = scale_px(SEP_X - 8) - text_width(draw, dias_txt, fonts["ob"])
@@ -361,8 +402,8 @@ def _draw_ob_ident_and_dias(
             cx + 2 * dot_r + scale_px(6),
             line1_y,
             row_center_y,
-            (dx - scale_px(15) if urgente else dx) - scale_px(6),
-            urgente,
+            (dx - scale_px(15) if sev != "none" else dx) - scale_px(6),
+            sev,
         ),
         fonts,
     )
@@ -372,13 +413,13 @@ def _draw_ob_ident_and_dias(
             (dx, line1_y),
             dias_txt,
             font=fonts["ob"],
-            fill=LIGHT_RED_TEXT if urgente else LIGHT_TEXT_SECONDARY,
+            fill=_SEVERITY_STYLE[sev][4],
         )
-    if urgente:
+    if sev in ("red", "amber"):
         draw_urgency_triangle(
             draw,
             (dx - scale_px(12), row_center_y),
-            colors=(LIGHT_RED, row_bg),
+            colors=(LIGHT_RED if sev == "red" else LIGHT_AMBER, row_bg),
             size=5.0,
         )
 
@@ -386,10 +427,10 @@ def _draw_ob_ident_and_dias(
 def _draw_volume_text(
     draw: ImageDraw.ImageDraw,
     ob: dict[str, Any],
-    pos: tuple[int, int, int, bool],
+    pos: tuple[int, int, int, str],
     font: FontType,
 ) -> int:
-    right_edge, line1_y, max_w, urgente = pos
+    right_edge, line1_y, max_w, sev = pos
     vol_txt = truncate_text(
         draw,
         f"{coerce_nonneg_int(ob.get('QT_PECAS'))} pçs · {fmt_kg(coerce_nonneg_float(ob.get('QT_KILOS_REAL')))} kg",
@@ -402,7 +443,7 @@ def _draw_volume_text(
             (right_edge - vol_w, line1_y),
             vol_txt,
             font=font,
-            fill=LIGHT_RED_TEXT if urgente else LIGHT_TEXT_PRIMARY,
+            fill=_SEVERITY_STYLE[sev][3],
         )
     return vol_w
 
@@ -410,10 +451,10 @@ def _draw_volume_text(
 def _draw_ob_produto_e_vol(
     draw: ImageDraw.ImageDraw,
     ob: dict[str, Any],
-    row_info: tuple[int, int, int, bool, tuple[str, str, str]],
+    row_info: tuple[int, int, int, str, tuple[str, str, str]],
     fonts: dict[str, FontType],
 ) -> None:
-    line1_y, line2_y, row_center_y, urgente, textos = row_info
+    line1_y, line2_y, row_center_y, sev, textos = row_info
     right_edge = scale_px(CARD_W - PAD)
     draw.text(
         (
@@ -435,7 +476,7 @@ def _draw_ob_produto_e_vol(
     vol_w = _draw_volume_text(
         draw,
         ob,
-        (right_edge, line1_y, max(scale_px(110), (right_edge - prod_px) // 2), urgente),
+        (right_edge, line1_y, max(scale_px(110), (right_edge - prod_px) // 2), sev),
         fonts["ob"],
     )
     prod_fit = truncate_text(
@@ -458,16 +499,14 @@ def _draw_ob_produto_e_vol(
         )
 
 
-def _draw_ob_row_bg(
-    draw: ImageDraw.ImageDraw, y0: int, h_px: int, urgente: bool
-) -> RGB:
-    row_bg = LIGHT_URGENT_BG if urgente else LIGHT_BG_CANVAS
+def _draw_ob_row_bg(draw: ImageDraw.ImageDraw, y0: int, h_px: int, sev: str) -> RGB:
+    row_bg, accent, border, _, _ = _SEVERITY_STYLE[sev]
     draw.rectangle([(0, y0), (scale_px(CARD_W), y0 + h_px)], fill=row_bg)
-    if urgente:
-        draw.rectangle([(0, y0), (scale_px(5), y0 + h_px)], fill=LIGHT_RED)
+    if accent is not None:
+        draw.rectangle([(0, y0), (scale_px(5), y0 + h_px)], fill=accent)
     draw.line(
         [(0, y0 + h_px - SCALE), (scale_px(CARD_W), y0 + h_px - SCALE)],
-        fill=LIGHT_URGENT_BORDER if urgente else LIGHT_BORDER_GRID,
+        fill=border,
         width=SCALE,
     )
     return row_bg
@@ -482,8 +521,8 @@ def _draw_ob_row(
     _, cur_y, row_h, threshold = row_ctx
     y0, h_px = scale_px(cur_y), scale_px(row_h)
     dados = _ob_display_data(ob, threshold)
-    urgente = dados[1]
-    row_bg = _draw_ob_row_bg(draw, y0, h_px, urgente)
+    sev = dados[1]
+    row_bg = _draw_ob_row_bg(draw, y0, h_px, sev)
 
     row_center_y = y0 + h_px // 2
     _draw_ob_ident_and_dias(
@@ -494,7 +533,7 @@ def _draw_ob_row(
             center_text_y(draw, "OB", fonts["ob"], y0, h_px),
             row_center_y,
             dados[0],
-            urgente,
+            sev,
             row_bg,
         ),
         fonts,
@@ -506,7 +545,7 @@ def _draw_ob_row(
             y0 + scale_px(5),
             y0 + scale_px(21),
             row_center_y,
-            urgente,
+            sev,
             (dados[3], dados[4], f"{dados[5]} · Entrega {dados[6]}"),
         ),
         fonts,
@@ -519,15 +558,9 @@ def _build_phase_chrome(
     threshold: float,
 ) -> tuple[CardHeaderSpec, str, str, str]:
     n_obs = len(obs_fase)
-    n_urgentes = sum(
-        1
-        for o in obs_fase
-        if coerce_nonneg_float(o.get("_dias_float"))
-        >= coerce_nonneg_float(
-            o.get("_threshold") if o.get("_threshold") is not None else threshold
-        )
-        * 2
-    )
+    sevs = [_ob_severidade(o, threshold) for o in obs_fase]
+    n_urgentes = sum(1 for s in sevs if s == "red")
+    n_atencao = sum(1 for s in sevs if s == "amber")
     n_novas = sum(1 for o in obs_fase if o.get("_is_new"))
     obs_distintas = len({o.get("NUMERO_OB") for o in obs_fase})
     pcs_total = sum(coerce_nonneg_int(o.get("QT_PECAS")) for o in obs_fase)
@@ -539,6 +572,8 @@ def _build_phase_chrome(
     ]
     if n_urgentes:
         sub_partes.append(f"{n_urgentes} urgente{'s' if n_urgentes != 1 else ''}")
+    if n_atencao:
+        sub_partes.append(f"{n_atencao} atenção")
     if n_novas:
         sub_partes.append(f"{n_novas} nova{'s' if n_novas != 1 else ''}")
 
