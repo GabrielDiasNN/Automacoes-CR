@@ -36,9 +36,15 @@ def _build_ob_lines(ob: dict[str, Any]) -> list[str]:
         kanban = "S/Kanban"
     alternativo = ob.get("ALTERNATIVO") or ""
     produto = (ob.get("DS_ITEM") or "—").title()
-    dias = fmt_dias(ob["_dias_float"])
-    urgente = ob["_dias_float"] >= float(ob["_threshold"]) * 2
-    urgencia = " ⚠️" if urgente else ""
+    dias_num = float(ob["_dias_float"])
+    thr_num = float(ob["_threshold"])
+    dias = fmt_dias(dias_num)
+    if dias_num >= thr_num * 2:
+        urgencia = " ⚠️"
+    elif dias_num >= thr_num * 1.5:
+        urgencia = " ⏳"
+    else:
+        urgencia = ""
     num_ob = ob.get("NUMERO_OB", "—")
     pecas = ob.get("QT_PECAS") or 0
     kilos_raw = ob.get("QT_KILOS_REAL") or 0

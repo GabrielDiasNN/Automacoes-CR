@@ -969,3 +969,71 @@ def test_generate_phase_cards_exit2_seen_tmp_e_erro_io(
     with pytest.raises(SystemExit) as exc_err:
         module.main()
     assert exc_err.value.code == 1
+
+
+def test_build_phase_image_dois_niveis_ambar_e_vermelho(
+    tmp_path: Path,
+) -> None:
+    module = _load_module(
+        "generate_phase_cards_sev_test", AUTOMATION_DIR / "generate_phase_cards.py"
+    )
+    obs_fase = [
+        {
+            "NUMERO_OB": 200001,
+            "PLACA_KANBAN": "B100",
+            "ALTERNATIVO": "10001",
+            "DS_ITEM": "ITEM CRITICO",
+            "NOME_CLIENTE": "CLIENTE A",
+            "DT_ENTREGA": "2026-12-15T00:00:00",
+            "QT_PECAS": 5,
+            "QT_KILOS_REAL": 100.0,
+            "_dias_float": 2.0,
+            "_threshold": 1.0,
+            "_is_new": True,
+        },
+        {
+            "NUMERO_OB": 200002,
+            "PLACA_KANBAN": None,
+            "ALTERNATIVO": "10002",
+            "DS_ITEM": "ITEM ATENCAO",
+            "NOME_CLIENTE": "CLIENTE B",
+            "DT_ENTREGA": "2026-12-15T00:00:00",
+            "QT_PECAS": 3,
+            "QT_KILOS_REAL": 60.0,
+            "_dias_float": 1.5,
+            "_threshold": 1.0,
+            "_is_new": True,
+        },
+        {
+            "NUMERO_OB": 200003,
+            "PLACA_KANBAN": None,
+            "ALTERNATIVO": "10003",
+            "DS_ITEM": "ITEM NORMAL",
+            "NOME_CLIENTE": "CLIENTE C",
+            "DT_ENTREGA": "2026-12-15T00:00:00",
+            "QT_PECAS": 2,
+            "QT_KILOS_REAL": 40.0,
+            "_dias_float": 1.4,
+            "_threshold": 1.0,
+            "_is_new": False,
+        },
+    ]
+    out_path = tmp_path / "CDQ_DOIS_NIVEIS.png"
+    module.build_phase_image("Controle de Qualidade", obs_fase, 1.0, str(out_path))
+    row_h = module.OB_ROW_H
+    body_y = module.HEADER_H + module.SUBBAR_H
+    with Image.open(out_path) as img:
+        # Linha 0 (2.0 d >= 2x): vermelho
+        assert img.getpixel((2, body_y + 10)) == (220, 38, 38)
+        assert img.getpixel((700, body_y + row_h - 8)) == (254, 242, 242)
+        # Linha 1 (1.5 d >= 1.5x e < 2x): ambar
+        assert img.getpixel((2, body_y + row_h + 10)) == (217, 119, 6)
+        assert img.getpixel((700, body_y + 2 * row_h - 8)) == (255, 251, 235)
+        # Linha 2 (1.4 d < 1.5x): normal
+        assert img.getpixel((2, body_y + 2 * row_h + 10)) == (255, 255, 255)
+        assert img.getpixel((700, body_y + 3 * row_h - 8)) == (255, 255, 255)
+    chrome = acessar_privado(module, "_build_phase_chrome")(
+        "Controle de Qualidade", obs_fase, 1.0
+    )
+    assert "1 urgente" in chrome[1]
+    assert "1 atenção" in chrome[1]
