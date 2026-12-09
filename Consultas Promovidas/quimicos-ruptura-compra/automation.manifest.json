@@ -1,6 +1,6 @@
 {
   "id": "CP-04",
-  "name": "Sentinela Ruptura Quimicos",
+  "name": "Controle de Químicos",
   "slug": "quimicos-ruptura-compra",
   "criticality": "high",
   "sla_minutes": 180,

@@ -502,6 +502,7 @@ def _gerar_cards(sessao: _Sessao) -> list[_Fase]:
     resultado = hr.run_python_step(ctx, spec)
     hr.complete_step(ctx, ok=resultado.exit_code in (0, 2))
     if resultado.exit_code == 2:
+        _promover_estado_tmp(sessao)
         _sair(2, "Nenhuma OB qualificada — nenhum card gerado.")
     if resultado.exit_code != 0:
         _sair(

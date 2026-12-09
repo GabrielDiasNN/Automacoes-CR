@@ -1,12 +1,13 @@
 # {
-#   "version": "1.0.0",
-#   "description": "Renderizacao de cards PNG 2x (1140px) da OPC-08 para Filiais e Clientes"
+#   "version": "2.0.0",
+#   "description": "Renderizacao de cards PNG 2x (1140px, tema claro MPT-09) da OPC-08 para Filiais e Clientes"
 # }
-"""Camada de renderizacao de cards PNG 2x (1140px, LANCZOS) da OPC-08.
+"""Camada de renderização de cards PNG 2x (1140px, LANCZOS) da OPC-08.
 
-Suporta dois tipos de card no mesmo padrao Sala de Instrumentacao:
+Adota o padrão visual claro sem zebra da ``MPT-09`` sobre ``lib/python/card_render.py``,
+suportando dois tipos de card:
 - ``FILIAL``: OBs Vendas Programadas · Filiais (carregamento noturno);
-- ``CLIENTE``: OBs Clientes · Venda e Terceiros (horario comercial).
+- ``CLIENTE``: OBs Clientes · Venda e Terceiros (horário comercial).
 """
 
 # pylint: disable=import-error
@@ -28,34 +29,37 @@ if str(_LIB_PY_DIR) not in sys.path:
 
 from card_pagination import DEFAULT_MAX_MESSAGE_CHARS  # noqa: E402
 from card_render import (  # noqa: E402
-    BG_CANVAS,
-    BG_SURFACE,
-    BG_SURFACE_UP,
-    BORDER_SUBTLE,
+    LIGHT_BAR_FILL,
+    LIGHT_BAR_TRACK,
+    LIGHT_BG_CANVAS,
+    LIGHT_BG_HEADER_BOX,
+    LIGHT_BG_PHASE_ROW,
+    LIGHT_BG_SECTION_TITLE,
+    LIGHT_BG_TABLE_HEADER,
+    LIGHT_BG_TOTAL_ROW,
+    LIGHT_BORDER_GRID,
+    LIGHT_BORDER_PANEL,
+    LIGHT_BORDER_TOTAL,
+    LIGHT_SEV_AMBER_TEXT,
+    LIGHT_SEV_GREEN_TEXT,
+    LIGHT_SEV_ORANGE_ACCENT,
+    LIGHT_SEV_RED_ACCENT,
+    LIGHT_SEV_RED_TEXT,
+    LIGHT_TEXT_MUTED,
+    LIGHT_TEXT_PRIMARY,
+    LIGHT_TEXT_SECONDARY,
+    LIGHT_TEXT_SECTION_TITLE,
     RGB,
     SCALE,
-    SIGNAL_AMBER,
-    SIGNAL_BLUE,
-    SIGNAL_BLUE_LIGHT,
-    SIGNAL_CYAN,
-    SIGNAL_GREEN,
-    SIGNAL_ORANGE,
-    SIGNAL_RED,
-    SIGNAL_RED_BRIGHT,
-    SIGNAL_YELLOW_LIGHT,
-    SOLID_AMBER,
-    TEXT_DIM,
-    TEXT_MAIN,
-    TEXT_SECONDARY,
     TEXT_WHITE,
-    TINT_AMBER,
-    TINT_BLUE,
-    TINT_GHOST,
-    TINT_GREEN,
-    TINT_ORANGE,
-    TINT_PURPLE,
-    TINT_RED,
-    TRACK_BG,
+    TINT_AMBER_LIGHT,
+    TINT_BLUE_LIGHT,
+    TINT_GHOST_LIGHT,
+    TINT_GREEN_LIGHT,
+    TINT_ORANGE_LIGHT,
+    TINT_PURPLE_LIGHT,
+    TINT_RED_LIGHT,
+    TINT_TEAL_LIGHT,
     WHATSAPP_MAX_ASPECT,
     CardBox,
     CardHeaderSpec,
@@ -63,12 +67,13 @@ from card_render import (  # noqa: E402
     FontType,
     PillSpec,
     TintStyle,
+    aligned_text_x,
     center_text_y,
-    draw_column_header,
-    draw_instrument_footer,
-    draw_instrument_header,
+    coerce_nonneg_float,
+    coerce_nonneg_int,
+    draw_light_footer,
+    draw_light_rounded_header,
     draw_soft_pill,
-    draw_subbar,
     load_font,
     sanitize_text,
     save_card_image_atomic,
@@ -77,72 +82,88 @@ from card_render import (  # noqa: E402
     truncate_text,
 )
 
-# ── Dimensoes logicas 1x (renderizacao fisica em 2x + LANCZOS) ───────────────
+# ── Dimensões lógicas 1x (renderização física em 2x + LANCZOS) ───────────────
 CARD_W = 1140
-PAD_X = 22
-HEADER_H = 60
+PAD = 20
+PAD_X = PAD
+CONTENT_W = CARD_W - 2 * PAD
+HEADER_H = 64
 SUBBAR_H = 30
+SECTION_GAP = 12
 PLACAR_CARD_H = 54
 PLACAR_GAP = 10
 COL_HEADER_H = 28
-SECTION_H = 32
-PHASE_H = 28
+SECTION_H = 30
+PHASE_H = 26
 ROW_H = 40
 SUBROW_CQ_H = 24
-FOOTER_H = 38
+TOTAL_ROW_H = 32
+FOOTER_H = 34
 MAX_MESSAGE_CHARS = DEFAULT_MAX_MESSAGE_CHARS
 
-# ── Paleta Sala de Instrumentacao ────────────────────────────────────────────
-BG_PLACAR_BAR = BG_CANVAS
-BG_PLACAR_CARD = BG_SURFACE_UP
-BG_PHASE = BG_SURFACE_UP
-BG_PHASE_ATR = (52, 20, 26)
-BG_ROW_EVEN = BG_CANVAS
-BG_ROW_ODD = BG_SURFACE
-BG_ROW_ATR = TINT_RED[0]
+# Indicadores semânticos de janela e severidade em fundo claro
+IND_ATRASADO: RGB = LIGHT_SEV_RED_ACCENT
+IND_D0: RGB = LIGHT_SEV_ORANGE_ACCENT
+IND_D1: RGB = (68, 114, 196)
 
-BORDER_PHASE = (54, 67, 82)
-BORDER_ATR = TINT_RED[1]
+TEXT_URGENT_RED: RGB = LIGHT_SEV_RED_TEXT
+TEXT_WARN_AMBER: RGB = LIGHT_SEV_AMBER_TEXT
+TEXT_OK_GREEN: RGB = LIGHT_SEV_GREEN_TEXT
 
-TINT_TEAL: TintStyle = ((16, 46, 52), (45, 138, 148), (153, 246, 228))
+TINT_TEAL: TintStyle = TINT_TEAL_LIGHT
 
-# Semantica estrita: Vermelho (ATRASADO) > Laranja (D0) > Azul-aco (D-1)
+# Semântica estrita: Vermelho (ATRASADO) > Laranja (D0) > Azul (D-1)
 SECAO_ESTILO: dict[str, tuple[str, RGB, RGB, RGB]] = {
-    "ATRASADO": ("ATRASADO", SIGNAL_RED, TINT_RED[0], SIGNAL_RED_BRIGHT),
-    "D0": ("Carrega hoje (D0)", SIGNAL_ORANGE, (36, 25, 20), (253, 186, 116)),
-    "D-1": ("Carrega amanhã (D-1)", SIGNAL_BLUE, (20, 29, 44), SIGNAL_BLUE_LIGHT),
+    "ATRASADO": (
+        "ATRASADO",
+        IND_ATRASADO,
+        LIGHT_BG_SECTION_TITLE,
+        LIGHT_TEXT_SECTION_TITLE,
+    ),
+    "D0": (
+        "Carrega hoje (D0)",
+        IND_D0,
+        LIGHT_BG_SECTION_TITLE,
+        LIGHT_TEXT_SECTION_TITLE,
+    ),
+    "D-1": (
+        "Carrega amanhã (D-1)",
+        IND_D1,
+        LIGHT_BG_SECTION_TITLE,
+        LIGHT_TEXT_SECTION_TITLE,
+    ),
 }
 
 TAG_SOFT_ESTILO: dict[str, TintStyle] = {
-    "TRAVADA": TINT_RED,
-    "FALTA EMBALAR": TINT_AMBER,
-    "PRÉ-TIN": TINT_BLUE,
-    "COMPL": TINT_PURPLE,
-    "NC CQ": TINT_RED,
-    "NOVA": TINT_GHOST,
-    "AVANÇOU": TINT_GREEN,
+    "TRAVADA": TINT_RED_LIGHT,
+    "FALTA EMBALAR": TINT_AMBER_LIGHT,
+    "PRÉ-TIN": TINT_BLUE_LIGHT,
+    "COMPL": TINT_PURPLE_LIGHT,
+    "NC CQ": TINT_RED_LIGHT,
+    "NOVA": TINT_GHOST_LIGHT,
+    "AVANÇOU": TINT_GREEN_LIGHT,
     "TERC": TINT_TEAL,
 }
 
-# Tags renderizadas como texto mono limpo (sem caixa/pill) para reduzir ruido visual
+# Tags renderizadas como texto mono limpo (sem caixa/pill) para reduzir ruído visual
 _PLAIN_TAGS = frozenset({"NOVA", "AVANÇOU"})
 
 
 def _build_column_specs(dest_label: str) -> tuple[ColumnSpec, ...]:
     return (
-        ColumnSpec(key="NUMERO_OB", label="OB", x=22, width=68, align="left"),
-        ColumnSpec(key="PLACA_KANBAN", label="Kanban", x=96, width=60, align="left"),
-        ColumnSpec(key="PROGRAMACAO", label="Prog.", x=162, width=56, align="left"),
-        ColumnSpec(key="FILIAL", label=dest_label, x=224, width=134, align="left"),
-        ColumnSpec(key="EXPEDIREM", label="Entrega", x=364, width=52, align="center"),
-        ColumnSpec(key="ALTERNATIVO", label="Alt.", x=422, width=52, align="left"),
-        ColumnSpec(key="DESCRICAO", label="Descrição", x=480, width=166, align="left"),
-        ColumnSpec(key="QT_PECAS", label="Pçs", x=652, width=44, align="right"),
-        ColumnSpec(key="QT_KILOS", label="Kg", x=702, width=66, align="right"),
+        ColumnSpec(key="NUMERO_OB", label="OB", x=30, width=66, align="left"),
+        ColumnSpec(key="PLACA_KANBAN", label="Kanban", x=102, width=56, align="left"),
+        ColumnSpec(key="PROGRAMACAO", label="Prog.", x=164, width=54, align="left"),
+        ColumnSpec(key="FILIAL", label=dest_label, x=224, width=132, align="left"),
+        ColumnSpec(key="EXPEDIREM", label="Entrega", x=362, width=52, align="center"),
+        ColumnSpec(key="ALTERNATIVO", label="Alt.", x=420, width=52, align="left"),
+        ColumnSpec(key="DESCRICAO", label="Descrição", x=478, width=160, align="left"),
+        ColumnSpec(key="QT_PECAS", label="Pçs", x=644, width=44, align="right"),
+        ColumnSpec(key="QT_KILOS", label="Kg", x=694, width=70, align="right"),
         ColumnSpec(
-            key="TEMPO_PARADO_FMT", label="Parado", x=774, width=54, align="right"
+            key="TEMPO_PARADO_FMT", label="Parado", x=770, width=50, align="right"
         ),
-        ColumnSpec(key="TAGS", label="Status", x=840, width=278, align="left"),
+        ColumnSpec(key="TAGS", label="Status", x=840, width=270, align="left"),
     )
 
 
@@ -172,26 +193,26 @@ def normalizar_tipo_card(tipo_card: str) -> str:
 
 def _load_fonts() -> dict[str, FontType]:
     return {
-        "header": load_font(scale_px(19), bold=True),
-        "header_sub": load_font(scale_px(12.5), bold=False),
-        "header_kpi": load_font(scale_px(13.5), bold=True, mono=True),
+        "header": load_font(scale_px(18), bold=True),
+        "header_sub": load_font(scale_px(12), bold=False),
+        "header_kpi": load_font(scale_px(12), bold=True, mono=True),
         "kpi_title": load_font(scale_px(12), bold=True),
         "kpi_val": load_font(scale_px(14), bold=True, mono=True),
         "kpi_sub": load_font(scale_px(11.5), bold=False, mono=True),
         "cq_sub": load_font(scale_px(11.5), bold=False),
         "col_header": load_font(scale_px(11.5), bold=True),
-        "section": load_font(scale_px(13.5), bold=True),
-        "section_meta": load_font(scale_px(12), bold=False, mono=True),
-        "phase": load_font(scale_px(12.5), bold=True),
+        "section": load_font(scale_px(13), bold=True),
+        "section_meta": load_font(scale_px(11.5), bold=False, mono=True),
+        "phase": load_font(scale_px(12), bold=True),
         "phase_meta": load_font(scale_px(12), bold=True, mono=True),
-        "ob": load_font(scale_px(14), bold=True, mono=True),
-        "cell": load_font(scale_px(13), bold=False),
-        "cell_bold": load_font(scale_px(13), bold=True),
-        "num_cell": load_font(scale_px(13), bold=False, mono=True),
-        "num_bold": load_font(scale_px(13), bold=True, mono=True),
+        "ob": load_font(scale_px(13.5), bold=True, mono=True),
+        "cell": load_font(scale_px(12.5), bold=False),
+        "cell_bold": load_font(scale_px(12.5), bold=True),
+        "num_cell": load_font(scale_px(12.5), bold=False, mono=True),
+        "num_bold": load_font(scale_px(12.5), bold=True, mono=True),
         "kanban": load_font(scale_px(12.5), bold=True, mono=True),
         "tag": load_font(scale_px(11), bold=True, mono=True),
-        "footer": load_font(scale_px(11.5), bold=False, mono=True),
+        "footer": load_font(scale_px(11), bold=False, mono=True),
     }
 
 
@@ -203,38 +224,15 @@ def _fmt_data_br(iso_or_yyyymmdd: str) -> str:
 
 
 def _fmt_data_curta(iso_or_yyyymmdd: str) -> str:
-    """Formata data como DD/MM para exibicao compacta em colunas e chips."""
+    """Formata data como DD/MM para exibição compacta em colunas e chips."""
     txt = str(iso_or_yyyymmdd or "").strip().replace("-", "")
     if len(txt) == 8 and txt.isdigit():
         return f"{txt[6:8]}/{txt[4:6]}"
     return txt or "-"
 
 
-def _safe_int_nonneg(valor: Any) -> int:
-    if valor is None or isinstance(valor, bool):
-        return 0
-    try:
-        num = float(valor)
-    except (TypeError, ValueError, OverflowError):
-        return 0
-    if not math.isfinite(num) or num <= 0:
-        return 0
-    try:
-        return int(num)
-    except (ValueError, OverflowError):
-        return 0
-
-
-def _safe_float_nonneg(valor: Any) -> float:
-    if valor is None or isinstance(valor, bool):
-        return 0.0
-    try:
-        num = float(valor)
-    except (TypeError, ValueError, OverflowError):
-        return 0.0
-    if not math.isfinite(num) or num <= 0:
-        return 0.0
-    return num
+_safe_int_nonneg = coerce_nonneg_int
+_safe_float_nonneg = coerce_nonneg_float
 
 
 def _fmt_pecas(valor: Any) -> str:
@@ -249,18 +247,22 @@ def _fmt_kg(valor: Any) -> str:
     return f"{kg:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def _fmt_kg_total(kg: float) -> str:
+    return _fmt_kg(kg) if kg > 0 else "0,0"
+
+
 def _fmt_kg_int(valor: Any) -> str:
-    """Formata kg arredondado em pt-BR sem decimais para leitura rapida na legenda."""
+    """Formata kg arredondado em pt-BR sem decimais para leitura rápida na legenda."""
     kg = _safe_float_nonneg(valor)
     return f"{round(kg):,}".replace(",", ".")
 
 
 def _resumo_fases_pagina(page_rows: list[dict[str, Any]]) -> str:
-    """Agrupa contagem de OBs por fase na pagina: `` `160-CDQ` (4) · `80-CLC` (7) ``."""
+    """Agrupa contagem de OBs por fase na página: `` `160-CDQ` (4) · `80-CLC` (7) ``."""
     contagem: dict[str, int] = {}
     for row in page_rows:
         cod = row.get("CODIGO_FASE")
-        desc = sanitize_text(row.get("DESCRICAO_FASE")) or ""
+        desc = sanitize_text(row.get("DESCRICAO_FASE"), default="")
         sigla = desc.split("-", 1)[0].strip() if desc else ""
         if cod is not None and sigla:
             chave = f"{cod}-{sigla}"
@@ -274,7 +276,7 @@ def _resumo_fases_pagina(page_rows: list[dict[str, Any]]) -> str:
 
 def _fmt_fase_label(row: dict[str, Any]) -> str:
     cod = row.get("CODIGO_FASE")
-    desc = sanitize_text(row.get("DESCRICAO_FASE")) or "Sem fase"
+    desc = sanitize_text(row.get("DESCRICAO_FASE"), default="") or "Sem fase"
     if cod is not None:
         return f"{cod} · {desc}"
     return desc
@@ -284,19 +286,21 @@ def _estilo_tag(tag: str) -> TintStyle:
     if tag in TAG_SOFT_ESTILO:
         return TAG_SOFT_ESTILO[tag]
     if "EXP" in tag:
-        return TINT_RED
+        return TINT_RED_LIGHT
     if "PÓS-TIN" in tag or "TIN" in tag or "RMC" in tag:
-        return TINT_ORANGE
-    return TINT_GHOST
+        return TINT_ORANGE_LIGHT
+    return TINT_GHOST_LIGHT
 
 
 def _cor_progresso_kpi(janela: str, pct: int) -> RGB:
-    """Cor semantica da barra de progresso sem falso alerta vermelho em D-1."""
+    """Cor semântica do percentual no placar claro sem falso alerta vermelho em D-1."""
+    if pct >= 80:
+        return TEXT_OK_GREEN
     if janela == "D-1":
-        return SIGNAL_GREEN if pct >= 80 else SIGNAL_BLUE
+        return IND_D1
     if janela == "D0":
-        return SIGNAL_GREEN if pct >= 80 else SIGNAL_AMBER
-    return SIGNAL_GREEN if pct >= 80 else SIGNAL_RED
+        return TEXT_WARN_AMBER
+    return IND_ATRASADO
 
 
 def _filtrar_placar_relevante(
@@ -353,11 +357,11 @@ def paginate_by_phase_blocks(
 
     blocos: list[list[dict[str, Any]]] = []
     for row in rows:
-        chave = (str(row.get("JANELA") or ""), row.get("CODIGO_FASE"))
+        chave = (str(row.get("JANELA") or "D0"), row.get("CODIGO_FASE"))
         if (
             blocos
             and (
-                str(blocos[-1][0].get("JANELA") or ""),
+                str(blocos[-1][0].get("JANELA") or "D0"),
                 blocos[-1][0].get("CODIGO_FASE"),
             )
             == chave
@@ -392,32 +396,38 @@ def paginate_by_phase_blocks(
 def _draw_placar_barra(
     draw: ImageDraw.ImageDraw,
     bounds: tuple[int, int, int, int],
-    kpi_info: tuple[int, RGB, str],
+    kpi_info: tuple[int, str],
     fonts: dict[str, FontType],
 ) -> None:
-    pct, cor_bar, frac_txt = kpi_info
+    pct, frac_txt = kpi_info
     x1, y1, x2, _ = bounds
     fw = text_width(draw, frac_txt, fonts["kpi_sub"])
     draw.text(
         (x2 - scale_px(12) - fw, y1 + scale_px(31)),
         frac_txt,
         font=fonts["kpi_sub"],
-        fill=TEXT_SECONDARY,
+        fill=LIGHT_TEXT_SECONDARY,
     )
     bar_x1 = x1 + scale_px(12)
     bar_x2 = int(x2 - scale_px(20) - fw)
     if bar_x2 > bar_x1 + scale_px(20):
         draw.rounded_rectangle(
-            (bar_x1, y1 + scale_px(36), bar_x2, y1 + scale_px(42)),
+            (bar_x1, y1 + scale_px(36), bar_x2, y1 + scale_px(44)),
             radius=scale_px(3),
-            fill=TRACK_BG,
+            fill=LIGHT_BAR_TRACK,
         )
-        fill_w = int((bar_x2 - bar_x1) * max(0.0, min(1.0, pct / 100.0)))
-        if fill_w > scale_px(4):
+        clamped = max(0.0, min(1.0, pct / 100.0))
+        if clamped > 0.0:
+            fill_w = max(scale_px(3), int(round((bar_x2 - bar_x1) * clamped)))
             draw.rounded_rectangle(
-                (bar_x1, y1 + scale_px(36), bar_x1 + fill_w, y1 + scale_px(42)),
+                (
+                    bar_x1,
+                    y1 + scale_px(36),
+                    min(bar_x2, bar_x1 + fill_w),
+                    y1 + scale_px(44),
+                ),
                 radius=scale_px(3),
-                fill=cor_bar,
+                fill=LIGHT_BAR_FILL,
             )
 
 
@@ -426,52 +436,53 @@ def _draw_placar_header(
     bounds: tuple[int, int, int, int],
     p: dict[str, Any],
     fonts: dict[str, FontType],
-) -> tuple[int, RGB]:
+) -> int:
     x1, y1, x2, y2 = bounds
     janela_p = str(p.get("janela", ""))
     is_atr = janela_p == "ATRASADO"
+    accent_cor = SECAO_ESTILO.get(
+        janela_p, ("", IND_D1, LIGHT_BG_SECTION_TITLE, LIGHT_TEXT_SECTION_TITLE)
+    )[1]
 
     draw.rounded_rectangle(
         bounds,
         radius=scale_px(6),
-        fill=TINT_RED[0] if is_atr else BG_PLACAR_CARD,
-        outline=BORDER_ATR if is_atr else BORDER_SUBTLE,
+        fill=LIGHT_BG_CANVAS,
+        outline=IND_ATRASADO if is_atr else LIGHT_BORDER_PANEL,
         width=SCALE,
     )
     draw.rounded_rectangle(
-        (x1, y1 + scale_px(7), x1 + scale_px(4), y2 - scale_px(7)),
+        (x1, y1 + scale_px(6), x1 + scale_px(4), y2 - scale_px(6)),
         radius=scale_px(2),
-        fill=SECAO_ESTILO.get(janela_p, ("", SIGNAL_BLUE, BG_SURFACE, TEXT_WHITE))[1],
+        fill=accent_cor,
     )
 
     pct = _safe_int_nonneg(p.get("pct_prontas"))
-    cor_bar = _cor_progresso_kpi(janela_p, pct)
     pw = text_width(draw, f"{pct}%", fonts["kpi_val"])
     draw.text(
         (x2 - scale_px(12) - pw, y1 + scale_px(8)),
         f"{pct}%",
         font=fonts["kpi_val"],
-        fill=cor_bar,
+        fill=_cor_progresso_kpi(janela_p, pct),
     )
 
-    destino = sanitize_text(p.get("filial") or p.get("cliente"))
     lbl = truncate_text(
         draw,
         (
             f"{'ATR · ' if is_atr else ''}"
             f"{_fmt_data_curta(str(p.get('expedirem') or ''))} · "
-            f"{destino}"
+            f"{sanitize_text(p.get('filial') or p.get('cliente'))}"
         ),
         fonts["kpi_title"],
-        x2 - x1 - pw - scale_px(34),
+        max(0, x2 - x1 - pw - scale_px(34)),
     )
     draw.text(
         (x1 + scale_px(12), y1 + scale_px(10)),
         lbl,
         font=fonts["kpi_title"],
-        fill=SIGNAL_RED_BRIGHT if is_atr else TEXT_MAIN,
+        fill=TEXT_URGENT_RED if is_atr else LIGHT_TEXT_PRIMARY,
     )
-    return pct, cor_bar
+    return pct
 
 
 def _draw_placar_card(
@@ -486,13 +497,12 @@ def _draw_placar_card(
         scale_px(cx + card_w),
         scale_px(cy + PLACAR_CARD_H),
     )
-    pct, cor_bar = _draw_placar_header(draw, bounds, p, fonts)
+    pct = _draw_placar_header(draw, bounds, p, fonts)
     _draw_placar_barra(
         draw,
         bounds,
         (
             pct,
-            cor_bar,
             f"{_safe_int_nonneg(p.get('prontas'))}/{_safe_int_nonneg(p.get('total'))}",
         ),
         fonts,
@@ -502,20 +512,14 @@ def _draw_placar_card(
 def _draw_placar_bar(
     draw: ImageDraw.ImageDraw,
     placar: list[dict[str, Any]],
-    col_header_y: int,
+    placar_top: int,
     fonts: dict[str, FontType],
 ) -> None:
-    placar_top = HEADER_H + SUBBAR_H
-    draw.rectangle(
-        (0, scale_px(placar_top), scale_px(CARD_W), scale_px(col_header_y)),
-        fill=BG_PLACAR_BAR,
-    )
     cards_per_row = min(4, max(1, len(placar)))
-    avail_w = CARD_W - 2 * PAD_X
-    card_w = (avail_w - (cards_per_row - 1) * PLACAR_GAP) / cards_per_row
+    card_w = (CONTENT_W - (cards_per_row - 1) * PLACAR_GAP) / cards_per_row
     for idx, p in enumerate(placar):
-        cx = PAD_X + (idx % 4) * (card_w + PLACAR_GAP)
-        cy = placar_top + 10 + (idx // 4) * (PLACAR_CARD_H + PLACAR_GAP)
+        cx = PAD + (idx % 4) * (card_w + PLACAR_GAP)
+        cy = placar_top + (idx // 4) * (PLACAR_CARD_H + PLACAR_GAP)
         _draw_placar_card(draw, (p, cx, cy, card_w), fonts)
 
 
@@ -545,6 +549,29 @@ def _section_title_text(
     return sec_title
 
 
+def _draw_table_column_header(
+    draw: ImageDraw.ImageDraw,
+    col_specs: tuple[ColumnSpec, ...],
+    y_col_hdr: int,
+    fonts: dict[str, FontType],
+) -> int:
+    x_px = scale_px(PAD)
+    x_end_px = scale_px(CARD_W - PAD)
+    y_px = scale_px(y_col_hdr)
+    h_px = scale_px(COL_HEADER_H)
+    draw.rectangle([(x_px, y_px), (x_end_px, y_px + h_px)], fill=LIGHT_BG_TABLE_HEADER)
+
+    font = fonts["col_header"]
+    for col in col_specs:
+        label = truncate_text(draw, col.label, font, scale_px(col.width))
+        if not label:
+            continue
+        tx = aligned_text_x(draw, label, font, col, scale=SCALE)
+        ty = center_text_y(draw, label, font, y_px, h_px)
+        draw.text((tx, ty), label, font=font, fill=TEXT_WHITE)
+    return y_col_hdr + COL_HEADER_H
+
+
 def _draw_section_meta(
     draw: ImageDraw.ImageDraw,
     sec_ctx: tuple[str, list[dict[str, Any]], dict[str, Any]],
@@ -565,7 +592,7 @@ def _draw_section_meta(
     mw = text_width(draw, sec_meta, fonts["section_meta"])
     draw.text(
         (
-            scale_px(CARD_W - PAD_X) - mw,
+            scale_px(CARD_W - PAD - 10) - mw,
             center_text_y(draw, sec_meta, fonts["section_meta"], y_sec, h_sec),
         ),
         sec_meta,
@@ -575,6 +602,37 @@ def _draw_section_meta(
     return mw
 
 
+def _draw_section_chrome(
+    draw: ImageDraw.ImageDraw,
+    cur_y: int,
+    janela: str,
+    sec_accent: RGB,
+    sec_bg: RGB,
+) -> tuple[int, int]:
+    x_px, x_end_px = scale_px(PAD), scale_px(CARD_W - PAD)
+    y_sec, h_sec = scale_px(cur_y), scale_px(SECTION_H)
+    draw.rectangle((x_px, y_sec, x_end_px, y_sec + h_sec), fill=sec_bg)
+    draw.rectangle(
+        (x_px, y_sec, x_px + scale_px(6 if janela == "ATRASADO" else 5), y_sec + h_sec),
+        fill=sec_accent,
+    )
+    draw.line(
+        (x_px, y_sec + h_sec - 1, x_end_px, y_sec + h_sec - 1),
+        fill=LIGHT_BORDER_GRID,
+        width=1,
+    )
+    draw.ellipse(
+        (
+            x_px + scale_px(12),
+            y_sec + h_sec // 2 - scale_px(4),
+            x_px + scale_px(20),
+            y_sec + h_sec // 2 + scale_px(4),
+        ),
+        fill=sec_accent,
+    )
+    return y_sec, h_sec
+
+
 def _draw_section_bar(
     draw: ImageDraw.ImageDraw,
     sec_ctx: tuple[str, list[dict[str, Any]], dict[str, Any], int],
@@ -582,42 +640,29 @@ def _draw_section_bar(
 ) -> None:
     janela, grupo_janela_rows, contagem, cur_y = sec_ctx
     sec_title, sec_accent, sec_bg, sec_txt_color = SECAO_ESTILO.get(
-        janela, (janela, SIGNAL_BLUE, BG_SURFACE, TEXT_WHITE)
+        janela, (janela, IND_D1, LIGHT_BG_SECTION_TITLE, LIGHT_TEXT_SECTION_TITLE)
     )
-    y_sec, h_sec = scale_px(cur_y), scale_px(SECTION_H)
-    draw.rectangle((0, y_sec, scale_px(CARD_W), y_sec + h_sec), fill=sec_bg)
-    draw.rectangle((0, y_sec, scale_px(6), y_sec + h_sec), fill=sec_accent)
-    draw.line(
-        (0, y_sec + h_sec - SCALE, scale_px(CARD_W), y_sec + h_sec - SCALE),
-        fill=BORDER_ATR if janela == "ATRASADO" else BORDER_SUBTLE,
-        width=SCALE,
-    )
-    draw.ellipse(
-        (
-            scale_px(PAD_X),
-            y_sec + h_sec // 2 - scale_px(4),
-            scale_px(PAD_X + 8),
-            y_sec + h_sec // 2 + scale_px(4),
-        ),
-        fill=sec_accent,
-    )
-
+    y_sec, h_sec = _draw_section_chrome(draw, cur_y, janela, sec_accent, sec_bg)
     mw = _draw_section_meta(
         draw,
         (janela, grupo_janela_rows, contagem),
-        (y_sec, h_sec, sec_txt_color if janela == "ATRASADO" else TEXT_SECONDARY),
+        (
+            y_sec,
+            h_sec,
+            TEXT_URGENT_RED if janela == "ATRASADO" else LIGHT_TEXT_SECONDARY,
+        ),
         fonts,
     )
     titulo = truncate_text(
         draw,
         _section_title_text(janela, sec_title, grupo_janela_rows),
         fonts["section"],
-        max(0, scale_px(CARD_W - 2 * PAD_X - 24) - mw),
+        max(0, scale_px(CONTENT_W - 44) - mw),
     )
     if titulo:
         draw.text(
             (
-                scale_px(PAD_X + 16),
+                scale_px(PAD) + scale_px(26),
                 center_text_y(draw, titulo, fonts["section"], y_sec, h_sec),
             ),
             titulo,
@@ -626,25 +671,46 @@ def _draw_section_bar(
         )
 
 
+def _draw_aligned_totais_cells(
+    draw: ImageDraw.ImageDraw,
+    totais: tuple[int, float],
+    cols_num: tuple[ColumnSpec, ColumnSpec],
+    y_info: tuple[int, int],
+    font: FontType,
+) -> None:
+    y_box, h_box = y_info
+    for texto, col_spec in zip(
+        (str(totais[0]), _fmt_kg_total(totais[1])), cols_num, strict=True
+    ):
+        txt_fit = truncate_text(draw, texto, font, scale_px(col_spec.width))
+        if txt_fit:
+            draw.text(
+                (
+                    aligned_text_x(draw, txt_fit, font, col_spec, scale=SCALE),
+                    center_text_y(draw, txt_fit, font, y_box, h_box),
+                ),
+                txt_fit,
+                font=font,
+                fill=LIGHT_TEXT_PRIMARY,
+            )
+
+
 def _draw_phase_totals(
     draw: ImageDraw.ImageDraw,
     fase_rows: list[dict[str, Any]],
-    y_info: tuple[int, int, bool],
+    col_specs: tuple[ColumnSpec, ...],
+    y_info: tuple[int, int],
     fonts: dict[str, FontType],
 ) -> int:
-    y_ph, h_ph, is_atrasado = y_info
-    ph_pcs = sum(_safe_int_nonneg(r.get("QT_PECAS")) for r in fase_rows)
-    ph_kg_txt = _fmt_kg(sum(_safe_float_nonneg(r.get("QT_KILOS")) for r in fase_rows))
+    y_ph, h_ph = y_info
+    ph_pcs, ph_kg = _totais_pagina(fase_rows)
     is_parcial = any(r.get("_FASE_CONT") or r.get("_FASE_PARCIAL") for r in fase_rows)
     ph_obs_txt = (
         f"{'Subtotal (pág.):' if is_parcial else 'Subtotal:'} {len(fase_rows)} OB(s)"
     )
-    col_pcs = COLUMN_SPECS[7]
-    col_kg = COLUMN_SPECS[8]
-    subtotal_x = scale_px(col_pcs.x - 18) - text_width(
+    subtotal_x = scale_px(col_specs[7].x - 14) - text_width(
         draw, ph_obs_txt, fonts["phase_meta"]
     )
-
     draw.text(
         (
             subtotal_x,
@@ -652,64 +718,54 @@ def _draw_phase_totals(
         ),
         ph_obs_txt,
         font=fonts["phase_meta"],
-        fill=SIGNAL_YELLOW_LIGHT if is_atrasado else TEXT_SECONDARY,
+        fill=LIGHT_TEXT_SECONDARY,
     )
-    draw.text(
-        (
-            scale_px(col_pcs.x + col_pcs.width)
-            - text_width(draw, str(ph_pcs), fonts["phase_meta"]),
-            center_text_y(draw, str(ph_pcs), fonts["phase_meta"], y_ph, h_ph),
-        ),
-        str(ph_pcs),
-        font=fonts["phase_meta"],
-        fill=TEXT_WHITE,
-    )
-    draw.text(
-        (
-            scale_px(col_kg.x + col_kg.width)
-            - text_width(draw, ph_kg_txt, fonts["phase_meta"]),
-            center_text_y(draw, ph_kg_txt, fonts["phase_meta"], y_ph, h_ph),
-        ),
-        ph_kg_txt,
-        font=fonts["phase_meta"],
-        fill=TEXT_WHITE,
+    _draw_aligned_totais_cells(
+        draw,
+        (ph_pcs, ph_kg),
+        (col_specs[7], col_specs[8]),
+        (y_ph, h_ph),
+        fonts["phase_meta"],
     )
     return subtotal_x
 
 
+def _draw_phase_chrome(
+    draw: ImageDraw.ImageDraw, cur_y: int, janela: str
+) -> tuple[int, int]:
+    sec_accent = SECAO_ESTILO.get(
+        janela, ("", IND_D1, LIGHT_BG_SECTION_TITLE, LIGHT_TEXT_SECTION_TITLE)
+    )[1]
+    x_px, x_end_px = scale_px(PAD), scale_px(CARD_W - PAD)
+    y_ph, h_ph = scale_px(cur_y), scale_px(PHASE_H)
+    draw.rectangle((x_px, y_ph, x_end_px, y_ph + h_ph), fill=LIGHT_BG_PHASE_ROW)
+    draw.rectangle((x_px, y_ph, x_px + scale_px(4), y_ph + h_ph), fill=sec_accent)
+    draw.line(
+        (x_px, y_ph + h_ph - 1, x_end_px, y_ph + h_ph - 1),
+        fill=LIGHT_BORDER_GRID,
+        width=1,
+    )
+    return y_ph, h_ph
+
+
 def _draw_phase_bar(
     draw: ImageDraw.ImageDraw,
-    phase_ctx: tuple[str, list[dict[str, Any]], str, int],
+    phase_ctx: tuple[str, list[dict[str, Any]], str, int, tuple[ColumnSpec, ...]],
     fonts: dict[str, FontType],
 ) -> None:
-    fase_lbl, fase_rows, janela, cur_y = phase_ctx
-    is_atrasado = janela == "ATRASADO"
-    sec_accent = SECAO_ESTILO.get(janela, ("", SIGNAL_BLUE, BG_SURFACE, TEXT_WHITE))[1]
-    y_ph, h_ph = scale_px(cur_y), scale_px(PHASE_H)
-    draw.rectangle(
-        (0, y_ph, scale_px(CARD_W), y_ph + h_ph),
-        fill=BG_PHASE_ATR if is_atrasado else BG_PHASE,
+    fase_lbl, fase_rows, janela, cur_y, col_specs = phase_ctx
+    y_ph, h_ph = _draw_phase_chrome(draw, cur_y, janela)
+    subtotal_x = _draw_phase_totals(draw, fase_rows, col_specs, (y_ph, h_ph), fonts)
+    text_x = scale_px(col_specs[0].x)
+    fase_fit = truncate_text(
+        draw, fase_lbl, fonts["phase"], max(0, subtotal_x - text_x - scale_px(8))
     )
-    draw.rectangle(
-        (0, y_ph, scale_px(6 if is_atrasado else 4), y_ph + h_ph), fill=sec_accent
-    )
-    draw.line(
-        (0, y_ph + h_ph - SCALE, scale_px(CARD_W), y_ph + h_ph - SCALE),
-        fill=BORDER_ATR if is_atrasado else BORDER_PHASE,
-        width=SCALE,
-    )
-    subtotal_x = _draw_phase_totals(draw, fase_rows, (y_ph, h_ph, is_atrasado), fonts)
-    max_fase_w = max(0, subtotal_x - scale_px(PAD_X + 16))
-    fase_fit = truncate_text(draw, fase_lbl, fonts["phase"], max_fase_w)
     if fase_fit:
         draw.text(
-            (
-                scale_px(PAD_X + 4),
-                center_text_y(draw, fase_fit, fonts["phase"], y_ph, h_ph),
-            ),
+            (text_x, center_text_y(draw, fase_fit, fonts["phase"], y_ph, h_ph)),
             fase_fit,
             font=fonts["phase"],
-            fill=TEXT_WHITE if is_atrasado else SIGNAL_CYAN,
+            fill=LIGHT_TEXT_SECTION_TITLE,
         )
 
 
@@ -726,25 +782,22 @@ def _cell_style(
             else fonts["cell_bold"] if is_atrasado else fonts["cell"]
         )
     )
-    cor_txt = TEXT_WHITE if is_atrasado else TEXT_MAIN
     horas_num = row.get("HORAS_PARADO")
 
     if key == "TEMPO_PARADO_FMT":
-        if is_atrasado:
-            return fonts["num_bold"], SIGNAL_YELLOW_LIGHT
-        if isinstance(horas_num, (int, float)) and horas_num >= 24.0:
-            return fonts["num_bold"], SIGNAL_RED_BRIGHT
+        if is_atrasado or (isinstance(horas_num, (int, float)) and horas_num >= 24.0):
+            return fonts["num_bold"], TEXT_URGENT_RED
         if isinstance(horas_num, (int, float)) and horas_num >= 8.0:
-            return font_use, (253, 186, 116)
+            return fonts["num_bold"], TEXT_WARN_AMBER
     elif key == "EXPEDIREM":
         return (
-            (fonts["num_bold"], SIGNAL_YELLOW_LIGHT)
+            (fonts["num_bold"], TEXT_URGENT_RED)
             if is_atrasado
-            else (font_use, TEXT_SECONDARY)
+            else (font_use, LIGHT_TEXT_SECONDARY)
         )
-    elif key in ("ALTERNATIVO", "PROGRAMACAO") and not is_atrasado:
-        return font_use, TEXT_SECONDARY
-    return font_use, cor_txt
+    elif key in ("ALTERNATIVO", "PROGRAMACAO"):
+        return font_use, LIGHT_TEXT_SECONDARY
+    return font_use, LIGHT_TEXT_PRIMARY
 
 
 def _resolve_cell_text(row: dict[str, Any], key: str) -> str:
@@ -755,25 +808,17 @@ def _resolve_cell_text(row: dict[str, Any], key: str) -> str:
     if key == "EXPEDIREM":
         return _fmt_data_curta(str(row.get(key) or ""))
     if key == "FILIAL":
-        return sanitize_text(row.get("FILIAL") or row.get("CLIENTE")) or "-"
-    return sanitize_text(row.get(key)) or "-"
-
-
-def _cell_x(x: int, width: int, align: str, tw: int) -> float:
-    if align == "right":
-        return float(scale_px(x + width) - tw)
-    if align == "center":
-        return float(scale_px(x) + (scale_px(width) - tw) / 2.0)
-    return float(scale_px(x))
+        return sanitize_text(row.get("FILIAL") or row.get("CLIENTE"), default="") or "-"
+    return sanitize_text(row.get(key), default="") or "-"
 
 
 def _draw_row_cells(
     draw: ImageDraw.ImageDraw,
-    row_ctx: tuple[dict[str, Any], bool, int, int],
+    row_ctx: tuple[dict[str, Any], bool, int, int, tuple[ColumnSpec, ...]],
     fonts: dict[str, FontType],
 ) -> None:
-    row, is_atrasado, y_row, h_row = row_ctx
-    for col in COLUMN_SPECS[2:10]:
+    row, is_atrasado, y_row, h_row, col_specs = row_ctx
+    for col in col_specs[2:10]:
         font_use, cor_txt = _cell_style(col.key, row, is_atrasado, fonts)
         val = truncate_text(
             draw,
@@ -781,7 +826,7 @@ def _draw_row_cells(
             font_use,
             scale_px(col.width - 4),
         )
-        tx = _cell_x(col.x, col.width, col.align, text_width(draw, val, font_use))
+        tx = aligned_text_x(draw, val, font_use, col, scale=SCALE)
         draw.text(
             (tx, center_text_y(draw, val, font_use, y_row, h_row)),
             val,
@@ -790,81 +835,143 @@ def _draw_row_cells(
         )
 
 
-def _draw_row_tags(
-    draw: ImageDraw.ImageDraw,
-    tags: list[Any],
-    row_y: tuple[int, int],
-    fonts: dict[str, FontType],
-) -> None:
-    y_row, h_row = row_y
-    col_tags = COLUMN_SPECS[10]
-    tx_tag = scale_px(col_tags.x)
-    max_tx = scale_px(col_tags.x + col_tags.width)
-    for tag in tags:
-        t_str = sanitize_text(tag, default="")
-        if not t_str:
-            continue
-        if t_str in _PLAIN_TAGS:
-            tw_plain = int(text_width(draw, t_str, fonts["tag"]))
-            if tx_tag + tw_plain > max_tx:
-                break
-            draw.text(
-                (tx_tag, center_text_y(draw, t_str, fonts["tag"], y_row, h_row)),
-                t_str,
-                font=fonts["tag"],
-                fill=SIGNAL_GREEN if t_str == "AVANÇOU" else TEXT_DIM,
-            )
-            tx_tag += tw_plain + scale_px(8)
-            continue
+def _tag_metrics(
+    draw: ImageDraw.ImageDraw, t_str: str, font: FontType
+) -> tuple[bool, int, int]:
+    if t_str in _PLAIN_TAGS:
+        tw = int(text_width(draw, t_str, font))
+        return True, tw, tw + scale_px(8)
+    tw = int(text_width(draw, t_str, font)) + scale_px(8)
+    return False, tw, tw + scale_px(3)
 
-        tw_tag = int(text_width(draw, t_str, fonts["tag"])) + scale_px(8)
-        if tx_tag + tw_tag > max_tx:
+
+def _medir_tags_visiveis(
+    draw: ImageDraw.ImageDraw,
+    tags_limpas: list[str],
+    tx_tag: int,
+    max_tx: int,
+    font_tag: FontType,
+) -> tuple[list[tuple[str, bool, int, int]], str, int]:
+    x_sim = tx_tag
+    itens_medidos: list[tuple[str, bool, int, int]] = []
+    for t_str in tags_limpas:
+        is_plain, item_w, step_w = _tag_metrics(draw, t_str, font_tag)
+        if x_sim + item_w > max_tx:
             break
+        itens_medidos.append((t_str, is_plain, item_w, step_w))
+        x_sim += step_w
+
+    omitted = len(tags_limpas) - len(itens_medidos)
+    plus_txt = ""
+    plus_w = 0
+    if omitted > 0:
+        while True:
+            plus_txt = f"+{omitted}"
+            plus_w = int(text_width(draw, plus_txt, font_tag)) + scale_px(8)
+            x_fim = tx_tag + sum(item[3] for item in itens_medidos)
+            if x_fim + plus_w <= max_tx or not itens_medidos:
+                break
+            itens_medidos.pop()
+            omitted = len(tags_limpas) - len(itens_medidos)
+    return itens_medidos, plus_txt, plus_w
+
+
+def _desenhar_item_tag(
+    draw: ImageDraw.ImageDraw,
+    tx_tag: int,
+    row_y: tuple[int, int],
+    font_tag: FontType,
+    item: tuple[str, bool, int, int],
+) -> int:
+    y_row, h_row = row_y
+    t_str, is_plain, item_w, step_w = item
+    if is_plain:
+        draw.text(
+            (tx_tag, center_text_y(draw, t_str, font_tag, y_row, h_row)),
+            t_str,
+            font=font_tag,
+            fill=TEXT_OK_GREEN if t_str == "AVANÇOU" else LIGHT_TEXT_SECONDARY,
+        )
+    else:
         draw_soft_pill(
             draw,
             PillSpec(
-                box=(tx_tag, y_row + scale_px(9), tw_tag, scale_px(22)),
+                box=(tx_tag, y_row + scale_px(9), item_w, scale_px(22)),
                 texto=t_str,
                 style=_estilo_tag(t_str),
                 radius=4,
             ),
-            fonts["tag"],
+            font_tag,
         )
-        tx_tag += tw_tag + scale_px(3)
+    return tx_tag + step_w
+
+
+def _draw_row_tags(
+    draw: ImageDraw.ImageDraw,
+    tags: list[Any],
+    col_tags: ColumnSpec,
+    row_y: tuple[int, int],
+    fonts: dict[str, FontType],
+) -> None:
+    tags_limpas = [t for tag in tags if (t := sanitize_text(tag, default=""))]
+    if not tags_limpas:
+        return
+    tx_tag = scale_px(col_tags.x)
+    max_tx = scale_px(col_tags.x + col_tags.width)
+    font_tag = fonts["tag"]
+    itens_medidos, plus_txt, plus_w = _medir_tags_visiveis(
+        draw, tags_limpas, tx_tag, max_tx, font_tag
+    )
+    for item in itens_medidos:
+        tx_tag = _desenhar_item_tag(draw, tx_tag, row_y, font_tag, item)
+
+    if plus_txt and tx_tag + plus_w <= max_tx:
+        draw_soft_pill(
+            draw,
+            PillSpec(
+                box=(tx_tag, row_y[0] + scale_px(9), plus_w, scale_px(22)),
+                texto=plus_txt,
+                style=TINT_GHOST_LIGHT,
+                radius=4,
+            ),
+            font_tag,
+        )
 
 
 def _draw_cq_subrow(
     draw: ImageDraw.ImageDraw,
-    sub_ctx: tuple[str, int, RGB, RGB, RGB],
+    sub_ctx: tuple[str, int, RGB, tuple[ColumnSpec, ...]],
     fonts: dict[str, FontType],
 ) -> int:
-    cq_detalhe, cur_y, bg, div_cor, sec_accent = sub_ctx
+    cq_detalhe, cur_y, sec_accent, col_specs = sub_ctx
+    x_px, x_end_px = scale_px(PAD), scale_px(CARD_W - PAD)
     y_sub, h_sub = scale_px(cur_y), scale_px(SUBROW_CQ_H)
-    draw.rectangle((0, y_sub, scale_px(CARD_W), y_sub + h_sub), fill=bg)
-    draw.rectangle(
-        (0, y_sub, scale_px(6 if bg == BG_ROW_ATR else 4), y_sub + h_sub),
-        fill=sec_accent,
-    )
+    draw.rectangle((x_px, y_sub, x_end_px, y_sub + h_sub), fill=LIGHT_BG_CANVAS)
+    draw.rectangle((x_px, y_sub, x_px + scale_px(4), y_sub + h_sub), fill=sec_accent)
     draw.line(
-        (0, y_sub + h_sub - SCALE, scale_px(CARD_W), y_sub + h_sub - SCALE),
-        fill=div_cor,
-        width=SCALE,
+        (x_px, y_sub + h_sub - 1, x_end_px, y_sub + h_sub - 1),
+        fill=LIGHT_BORDER_GRID,
+        width=1,
     )
-    kanban_x = COLUMN_SPECS[1].x
+    kanban_x = col_specs[1].x
     sub_txt = truncate_text(
         draw,
         f"CQ: {cq_detalhe}",
         fonts["cq_sub"],
-        scale_px(CARD_W - kanban_x - PAD_X),
+        scale_px(CARD_W - PAD - kanban_x - 8),
     )
     draw.text(
         (
             scale_px(kanban_x),
-            center_text_y(draw, sub_txt, fonts["cq_sub"], y_sub, h_sub) - SCALE,
+            center_text_y(draw, sub_txt, fonts["cq_sub"], y_sub, h_sub) - 1,
         ),
         sub_txt,
         font=fonts["cq_sub"],
-        fill=SIGNAL_YELLOW_LIGHT if cq_detalhe.startswith("NC:") else SIGNAL_BLUE_LIGHT,
+        fill=(
+            TEXT_URGENT_RED
+            if cq_detalhe.startswith("NC:")
+            else LIGHT_TEXT_SECTION_TITLE
+        ),
     )
     return cur_y + SUBROW_CQ_H
 
@@ -873,81 +980,120 @@ def _draw_ob_ident_e_kanban(
     draw: ImageDraw.ImageDraw,
     row: dict[str, Any],
     is_atrasado: bool,
-    y_info: tuple[int, int],
+    pos_ctx: tuple[tuple[ColumnSpec, ...], tuple[int, int]],
     fonts: dict[str, FontType],
 ) -> None:
-    y_row, h_row = y_info
-    col_ob = COLUMN_SPECS[0]
-    col_kb = COLUMN_SPECS[1]
+    col_specs, (y_row, h_row) = pos_ctx
     ob_txt = truncate_text(
         draw,
         sanitize_text(row.get("NUMERO_OB")),
         fonts["ob"],
-        scale_px(col_ob.width),
+        scale_px(col_specs[0].width),
     )
     if ob_txt:
         draw.text(
             (
-                scale_px(col_ob.x),
+                scale_px(col_specs[0].x),
                 center_text_y(draw, ob_txt, fonts["ob"], y_row, h_row),
             ),
             ob_txt,
             font=fonts["ob"],
-            fill=TEXT_WHITE if is_atrasado else TEXT_MAIN,
+            fill=TEXT_URGENT_RED if is_atrasado else LIGHT_TEXT_PRIMARY,
         )
     kb_raw = sanitize_text(row.get("PLACA_KANBAN"), default="—")
     kb_val = "—" if kb_raw in {"-", "—", ""} else kb_raw
     kb_font = fonts["kanban"] if kb_val != "—" else fonts["num_cell"]
-    kb_fit = truncate_text(draw, kb_val, kb_font, scale_px(col_kb.width))
+    kb_fit = truncate_text(draw, kb_val, kb_font, scale_px(col_specs[1].width))
     if kb_fit:
         draw.text(
             (
-                scale_px(col_kb.x),
+                scale_px(col_specs[1].x),
                 center_text_y(draw, kb_fit, kb_font, y_row, h_row),
             ),
             kb_fit,
             font=kb_font,
-            fill=(
-                (TEXT_WHITE if is_atrasado else TEXT_MAIN)
-                if kb_val != "—"
-                else TEXT_DIM
-            ),
+            fill=LIGHT_TEXT_PRIMARY if kb_val != "—" else LIGHT_TEXT_MUTED,
         )
 
 
 def _draw_ob_row(
     draw: ImageDraw.ImageDraw,
-    row_ctx: tuple[dict[str, Any], int, str, int],
+    row_ctx: tuple[dict[str, Any], str, int, tuple[ColumnSpec, ...]],
     fonts: dict[str, FontType],
 ) -> int:
-    row, idx, janela, cur_y = row_ctx
+    row, janela, cur_y, col_specs = row_ctx
     is_atrasado = janela == "ATRASADO"
-    sec_accent = SECAO_ESTILO.get(janela, ("", SIGNAL_BLUE, BG_SURFACE, TEXT_WHITE))[1]
+    sec_accent = SECAO_ESTILO.get(
+        janela, ("", IND_D1, LIGHT_BG_SECTION_TITLE, LIGHT_TEXT_SECTION_TITLE)
+    )[1]
+    x_px, x_end_px = scale_px(PAD), scale_px(CARD_W - PAD)
     y_row, h_row = scale_px(cur_y), scale_px(ROW_H)
-    bg = BG_ROW_ATR if is_atrasado else (BG_ROW_EVEN if idx % 2 == 0 else BG_ROW_ODD)
-    div_cor = BORDER_ATR if is_atrasado else BORDER_SUBTLE
 
     cq_detalhe = str(row.get("CQ_DETALHE") or "").strip()
-    draw.rectangle((0, y_row, scale_px(CARD_W), y_row + h_row), fill=bg)
+    draw.rectangle((x_px, y_row, x_end_px, y_row + h_row), fill=LIGHT_BG_CANVAS)
     if not cq_detalhe:
         draw.line(
-            (0, y_row + h_row - SCALE, scale_px(CARD_W), y_row + h_row - SCALE),
-            fill=div_cor,
-            width=SCALE,
+            (x_px, y_row + h_row - 1, x_end_px, y_row + h_row - 1),
+            fill=LIGHT_BORDER_GRID,
+            width=1,
         )
     draw.rectangle(
-        (0, y_row, scale_px(6 if is_atrasado else 4), y_row + h_row), fill=sec_accent
+        (x_px, y_row, x_px + scale_px(5 if is_atrasado else 4), y_row + h_row),
+        fill=sec_accent,
     )
 
-    _draw_ob_ident_e_kanban(draw, row, is_atrasado, (y_row, h_row), fonts)
-    _draw_row_cells(draw, (row, is_atrasado, y_row, h_row), fonts)
-    _draw_row_tags(draw, row.get("TAGS") or [], (y_row, h_row), fonts)
+    _draw_ob_ident_e_kanban(draw, row, is_atrasado, (col_specs, (y_row, h_row)), fonts)
+    _draw_row_cells(draw, (row, is_atrasado, y_row, h_row, col_specs), fonts)
+    raw_tags = row.get("TAGS")
+    _draw_row_tags(
+        draw,
+        raw_tags if isinstance(raw_tags, list) else [],
+        col_specs[10],
+        (y_row, h_row),
+        fonts,
+    )
     cur_y += ROW_H
     return (
-        _draw_cq_subrow(draw, (cq_detalhe, cur_y, bg, div_cor, sec_accent), fonts)
+        _draw_cq_subrow(draw, (cq_detalhe, cur_y, sec_accent, col_specs), fonts)
         if cq_detalhe
         else cur_y
     )
+
+
+def _draw_total_geral_row(
+    draw: ImageDraw.ImageDraw,
+    rows: list[dict[str, Any]],
+    col_specs: tuple[ColumnSpec, ...],
+    cur_y: int,
+    fonts: dict[str, FontType],
+) -> int:
+    x_px, x_end_px = scale_px(PAD), scale_px(CARD_W - PAD)
+    y_tot, h_tot = scale_px(cur_y), scale_px(TOTAL_ROW_H)
+    draw.rectangle((x_px, y_tot, x_end_px, y_tot + h_tot), fill=LIGHT_BG_TOTAL_ROW)
+    draw.line(
+        (x_px, y_tot, x_end_px, y_tot),
+        fill=LIGHT_BORDER_TOTAL,
+        width=SCALE,
+    )
+
+    lbl_tot = f"Total Geral ({len(rows)} {'OB' if len(rows) == 1 else 'OBs'})"
+    draw.text(
+        (
+            scale_px(col_specs[0].x),
+            center_text_y(draw, lbl_tot, fonts["cell_bold"], y_tot, h_tot),
+        ),
+        lbl_tot,
+        font=fonts["cell_bold"],
+        fill=LIGHT_TEXT_PRIMARY,
+    )
+    _draw_aligned_totais_cells(
+        draw,
+        _totais_pagina(rows),
+        (col_specs[7], col_specs[8]),
+        (y_tot, h_tot),
+        fonts["num_bold"],
+    )
+    return cur_y + TOTAL_ROW_H
 
 
 def _totais_pagina(rows: list[dict[str, Any]]) -> tuple[int, float]:
@@ -960,36 +1106,34 @@ def _compute_layout_y(
     rows: list[dict[str, Any]],
     placar: list[dict[str, Any]],
     arvore: list[tuple[str, list[tuple[str, list[dict[str, Any]]]]]],
-) -> tuple[int, int, int]:
+) -> tuple[int, int, int, int]:
+    placar_top = PAD + HEADER_H + SECTION_GAP
     placar_rows = ((len(placar) - 1) // 4 + 1) if placar else 0
     placar_h = (
-        placar_rows * PLACAR_CARD_H + (placar_rows - 1) * PLACAR_GAP + 20
+        placar_rows * PLACAR_CARD_H + (placar_rows - 1) * PLACAR_GAP
         if placar_rows
         else 0
     )
-    col_header_y = HEADER_H + SUBBAR_H + placar_h
-    body_start_y = col_header_y + COL_HEADER_H
+    table_top_y = (
+        placar_top + placar_h + SECTION_GAP
+        if placar_rows
+        else PAD + HEADER_H + SECTION_GAP
+    )
     cq_subrows = sum(1 for r in rows if str(r.get("CQ_DETALHE") or "").strip())
     body_h = (
-        len(arvore) * SECTION_H
-        + sum(len(f) for _, f in arvore) * PHASE_H
-        + len(rows) * ROW_H
-        + cq_subrows * SUBROW_CQ_H
+        (
+            len(arvore) * SECTION_H
+            + sum(len(f) for _, f in arvore) * PHASE_H
+            + len(rows) * ROW_H
+            + cq_subrows * SUBROW_CQ_H
+        )
+        if rows
+        else ROW_H
     )
+    table_bottom_y = table_top_y + COL_HEADER_H + body_h + TOTAL_ROW_H
     min_footer_y = math.ceil(CARD_W / WHATSAPP_MAX_ASPECT) - FOOTER_H
-    return col_header_y, body_start_y, max(body_start_y + body_h, min_footer_y)
-
-
-def _resolver_opc_accent(contagem: dict[str, Any], rows: list[dict[str, Any]]) -> RGB:
-    if _safe_int_nonneg(contagem.get("ATRASADO")) > 0 or any(
-        str(r.get("JANELA") or "") == "ATRASADO" for r in rows
-    ):
-        return SIGNAL_RED
-    if _safe_int_nonneg(contagem.get("D0")) > 0 or any(
-        str(r.get("JANELA") or "") == "D0" for r in rows
-    ):
-        return SOLID_AMBER
-    return SIGNAL_BLUE
+    footer_y = max(table_bottom_y + SECTION_GAP, min_footer_y)
+    return placar_top, table_top_y, table_bottom_y, footer_y
 
 
 def _chrome_texto_por_tipo(
@@ -1040,14 +1184,23 @@ def _build_footer_texts(
     return footer_left, footer_right
 
 
+class _HeaderChrome(NamedTuple):
+    title: str
+    subtitle: str
+    right_pill: str
+    footer_left: str
+    footer_right: str
+
+
 def _build_opc_chrome(
     payload: dict[str, Any],
     rows: list[dict[str, Any]],
     page_info: tuple[int, int] | None,
     total_batch_obs: int | None,
     tipo_card: str,
-) -> tuple[CardHeaderSpec, str, str]:
-    contagem: dict[str, Any] = payload.get("contagem_janelas", {})
+) -> _HeaderChrome:
+    raw_contagem = payload.get("contagem_janelas")
+    contagem: dict[str, Any] = raw_contagem if isinstance(raw_contagem, dict) else {}
     tot_exib = total_batch_obs if total_batch_obs is not None else len(rows)
     right_txt = (
         f"Pág. {page_info[0]}/{page_info[1]} · {len(rows)} de {tot_exib} OBs"
@@ -1057,42 +1210,62 @@ def _build_opc_chrome(
     title, subtitle, escopo_footer = _chrome_texto_por_tipo(
         payload, contagem, normalizar_tipo_card(tipo_card)
     )
-    header_spec = CardHeaderSpec(
-        title=title,
-        subtitle=subtitle,
-        right_text=right_txt,
-        accent=_resolver_opc_accent(contagem, rows),
-        right_sub=f"Exibindo {len(rows)} OB(s)",
-    )
     footer_left, footer_right = _build_footer_texts(
         rows, tot_exib, escopo_footer, page_info
     )
-    return header_spec, footer_left, footer_right
+    return _HeaderChrome(
+        title=title,
+        subtitle=subtitle,
+        right_pill=right_txt,
+        footer_left=footer_left,
+        footer_right=footer_right,
+    )
 
 
 def _draw_card_body(
     draw: ImageDraw.ImageDraw,
-    arvore: list[tuple[str, list[tuple[str, list[dict[str, Any]]]]]],
-    contagem: dict[str, Any],
+    data: _CardRenderData,
     body_start_y: int,
     fonts: dict[str, FontType],
 ) -> None:
     cur_y = body_start_y
-    for janela, fases in arvore:
-        _draw_section_bar(
-            draw,
-            (janela, [r for _, fr in fases for r in fr], contagem, cur_y),
-            fonts,
+    if not data.rows:
+        x_px, x_end_px = scale_px(PAD), scale_px(CARD_W - PAD)
+        y_px, h_px = scale_px(cur_y), scale_px(ROW_H)
+        draw.rectangle((x_px, y_px, x_end_px, y_px + h_px), fill=LIGHT_BG_CANVAS)
+        draw.text(
+            (
+                scale_px(data.col_specs[0].x),
+                center_text_y(draw, "Sem registros", fonts["cell"], y_px, h_px),
+            ),
+            "Sem registros",
+            font=fonts["cell"],
+            fill=LIGHT_TEXT_MUTED,
         )
-        cur_y += SECTION_H
-        for fase_lbl, fase_rows in fases:
-            _draw_phase_bar(draw, (fase_lbl, fase_rows, janela, cur_y), fonts)
-            cur_y += PHASE_H
-            for idx, row in enumerate(fase_rows):
-                cur_y = _draw_ob_row(draw, (row, idx, janela, cur_y), fonts)
+        cur_y += ROW_H
+    else:
+        for janela, fases in data.arvore:
+            _draw_section_bar(
+                draw,
+                (janela, [r for _, fr in fases for r in fr], data.contagem, cur_y),
+                fonts,
+            )
+            cur_y += SECTION_H
+            for fase_lbl, fase_rows in fases:
+                _draw_phase_bar(
+                    draw, (fase_lbl, fase_rows, janela, cur_y, data.col_specs), fonts
+                )
+                cur_y += PHASE_H
+                for row in fase_rows:
+                    cur_y = _draw_ob_row(
+                        draw, (row, janela, cur_y, data.col_specs), fonts
+                    )
+
+    _draw_total_geral_row(draw, data.rows, data.col_specs, cur_y, fonts)
 
 
 class _CardRenderData(NamedTuple):
+    rows: list[dict[str, Any]]
     contagem: dict[str, Any]
     placar: list[dict[str, Any]]
     arvore: list[tuple[str, list[tuple[str, list[dict[str, Any]]]]]]
@@ -1102,38 +1275,63 @@ class _CardRenderData(NamedTuple):
 def _render_card_canvas(
     draw: ImageDraw.ImageDraw,
     data: _CardRenderData,
-    layout: tuple[int, int, int],
-    chrome: tuple[CardHeaderSpec, str, str],
+    layout: tuple[int, int, int, int],
+    chrome: _HeaderChrome,
 ) -> None:
-    col_header_y, body_start_y, footer_y = layout
-    header_spec, footer_left, footer_right = chrome
+    placar_top, table_top_y, table_bottom_y, footer_y = layout
+    total_h = footer_y + FOOTER_H
     fonts = _load_fonts()
-    draw_instrument_header(
-        draw, header_spec, fonts, CardBox(width=CARD_W, height=HEADER_H, pad=PAD_X)
+
+    draw.rectangle(
+        [(0, 0), (scale_px(CARD_W), scale_px(total_h))],
+        fill=LIGHT_BG_CANVAS,
     )
-    draw_subbar(
+    draw_light_rounded_header(
         draw,
-        header_spec.subtitle,
-        fonts["header_sub"],
-        CardBox(width=CARD_W, height=SUBBAR_H, pad=PAD_X, y0=HEADER_H),
-        right_text=header_spec.right_sub,
+        CardHeaderSpec(
+            title=chrome.title,
+            subtitle=chrome.subtitle,
+            right_text=chrome.right_pill,
+            accent=LIGHT_BG_HEADER_BOX,
+        ),
+        fonts,
+        CardBox(width=CARD_W, height=HEADER_H, pad=PAD, y0=PAD),
     )
     if data.placar:
-        _draw_placar_bar(draw, data.placar, col_header_y, fonts)
-    draw_column_header(
-        draw,
-        data.col_specs,
-        fonts["col_header"],
-        CardBox(width=CARD_W, height=COL_HEADER_H, y0=col_header_y),
+        _draw_placar_bar(draw, data.placar, placar_top, fonts)
+
+    body_start_y = _draw_table_column_header(draw, data.col_specs, table_top_y, fonts)
+    _draw_card_body(draw, data, body_start_y, fonts)
+    draw.rectangle(
+        [
+            (scale_px(PAD), scale_px(table_top_y)),
+            (scale_px(CARD_W - PAD), scale_px(table_bottom_y)),
+        ],
+        outline=LIGHT_BORDER_PANEL,
+        width=SCALE,
     )
-    _draw_card_body(draw, data.arvore, data.contagem, body_start_y, fonts)
-    draw_instrument_footer(
+    draw_light_footer(
         draw,
-        footer_left,
-        footer_right,
+        chrome.footer_left,
+        chrome.footer_right,
         fonts["footer"],
-        CardBox(width=CARD_W, height=FOOTER_H, pad=PAD_X, y0=footer_y),
+        CardBox(width=CARD_W, height=FOOTER_H, pad=PAD, y0=footer_y),
     )
+
+
+def _preparar_placar_e_contagem(
+    payload: dict[str, Any], rows: list[dict[str, Any]], tipo_norm: str
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    placar_key = "placar_clientes" if tipo_norm == "CLIENTE" else "placar_filiais"
+    raw_placar = (
+        payload.get("placar") if "placar" in payload else payload.get(placar_key, [])
+    )
+    placar = _filtrar_placar_relevante(
+        raw_placar if isinstance(raw_placar, list) else [], rows
+    )
+    raw_contagem = payload.get("contagem_janelas")
+    contagem = raw_contagem if isinstance(raw_contagem, dict) else {}
+    return placar, contagem
 
 
 def build_card_image(
@@ -1144,18 +1342,16 @@ def build_card_image(
     total_batch_obs: int | None = None,
     tipo_card: str = "FILIAL",
 ) -> None:
-    """Renderiza o card PNG 2x (1140px, LANCZOS) agrupado por Janela > Fase."""
+    """Renderiza o card PNG 2x (1140px, LANCZOS, tema claro MPT-09) agrupado por Janela > Fase."""
     tipo_norm = normalizar_tipo_card(tipo_card)
-    rows: list[dict[str, Any]] = payload.get("rows", [])
-    placar_key = "placar_clientes" if tipo_norm == "CLIENTE" else "placar_filiais"
-    placar = _filtrar_placar_relevante(
-        payload.get("placar") or payload.get(placar_key, []), rows
-    )
+    rows: list[dict[str, Any]] = payload.get("rows") or []
+    placar, contagem = _preparar_placar_e_contagem(payload, rows, tipo_norm)
     arvore = _agrupar_janela_fase(rows)
     layout = _compute_layout_y(rows, placar, arvore)
     chrome = _build_opc_chrome(payload, rows, page_info, total_batch_obs, tipo_norm)
     data = _CardRenderData(
-        contagem=payload.get("contagem_janelas", {}),
+        rows=rows,
+        contagem=contagem,
         placar=placar,
         arvore=arvore,
         col_specs=(
@@ -1165,8 +1361,9 @@ def build_card_image(
 
     save_card_image_atomic(
         out_path,
-        layout[2] + FOOTER_H,
+        layout[3] + FOOTER_H,
         lambda draw: _render_card_canvas(draw, data, layout, chrome),
         width=CARD_W,
         scale=SCALE,
+        bg_color=LIGHT_BG_CANVAS,
     )

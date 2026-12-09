@@ -31,20 +31,25 @@ from card_pagination import (
     write_atomic_text,
 )
 from card_render import (
-    CARD_W,
-    FOOTER_H,
-    HEADER_H,
+    LIGHT_BG_CANVAS,
+    LIGHT_BG_HEADER_BOX,
+    LIGHT_BG_SECTION_TITLE,
+    LIGHT_BORDER_GRID,
+    LIGHT_BORDER_PANEL,
+    LIGHT_SEV_GREEN_TEXT,
+    LIGHT_TEXT_PRIMARY,
+    LIGHT_TEXT_SECONDARY,
+    LIGHT_TEXT_SECTION_TITLE,
     MAX_CARD_ROWS,
-    OB_ROW_H,
-    PAD,
     SCALE,
-    SOLID_GREEN,
-    SUBBAR_H,
     SUMMARY_ROW_H,
+    TINT_BLUE_LIGHT,
+    TINT_GREEN_LIGHT,
     CardBox,
     CardHeaderSpec,
     FontType,
     FormatMainConfig,
+    PillSpec,
 )
 
 __all__ = [
@@ -67,6 +72,15 @@ CARDS_MANIFEST_FILE = os.path.join(SCRIPT_DIR, "cards_manifest.json")
 
 log = make_logger("OFST-FORMAT")
 
+CARD_W = 920
+PAD = 20
+HEADER_H = 64
+SECTION_GAP = 12
+OB_ROW_H = 68
+FOOTER_H = 36
+CHROME_H = PAD + HEADER_H + SECTION_GAP + SECTION_GAP + FOOTER_H
+ROW_ACCENT_W = 5
+GREEN_ACCENT: cr.RGB = (22, 163, 74)
 COL_GAP = cr.COL_GAP
 MAX_MESSAGE_CHARS = DEFAULT_MAX_MESSAGE_CHARS
 
@@ -190,10 +204,29 @@ def _build_header_spec(
     return CardHeaderSpec(
         title="Depósito 95 · OBs Fluxo Sem Tingimento",
         subtitle="Fluxo 204 sem tingimento · prontas para montagem",
-        right_text=right_text,
-        accent=SOLID_GREEN,
+        right_text=f"{right_text} · {right_sub}",
+        accent=LIGHT_BG_HEADER_BOX,
         right_sub=right_sub,
     )
+
+
+def _fmt_kg_prog(row: dict[str, Any]) -> str:
+    raw = row.get("KILOS_PROGRAMADOS")
+    kg = cr.coerce_nonneg_float(raw)
+    if kg <= 0:
+        return ""
+    return f"{round(kg):,} kg prog.".replace(",", ".")
+
+
+def _fmt_detalhe_direita(row: dict[str, Any]) -> str:
+    partes: list[str] = []
+    kg_txt = _fmt_kg_prog(row)
+    if kg_txt:
+        partes.append(kg_txt)
+    saldo = _coerce_nonneg_int(row.get("QTD_PECAS_DISPONIVEIS"))
+    if saldo > 0:
+        partes.append(f"Saldo dep.: {saldo} pçs")
+    return " · ".join(partes)
 
 
 def _draw_ob_row_bg(
@@ -202,18 +235,47 @@ def _draw_ob_row_bg(
     y0: int,
     h_px: int,
 ) -> None:
-    w_px = cr.scale_px(CARD_W)
+    x_left = cr.scale_px(PAD)
+    x_right = cr.scale_px(CARD_W - PAD)
+    draw.rectangle([(x_left, y0), (x_right, y0 + h_px)], fill=LIGHT_BG_CANVAS)
     draw.rectangle(
-        [(0, y0), (w_px, y0 + h_px)],
-        fill=cr.BG_CANVAS if index % 2 == 0 else cr.BG_SURFACE,
+        [(x_left, y0), (x_left + cr.scale_px(ROW_ACCENT_W), y0 + h_px)],
+        fill=GREEN_ACCENT,
     )
-    draw.rectangle(
-        [(0, y0), (cr.scale_px(cr.ROW_ACCENT_W), y0 + h_px)], fill=cr.SIGNAL_GREEN
+    if index > 0:
+        draw.line(
+            [(x_left, y0), (x_right, y0)],
+            fill=LIGHT_BORDER_GRID,
+            width=SCALE,
+        )
+
+
+def _draw_artigo_reduzido_pill(
+    draw: ImageDraw.ImageDraw,
+    row: dict[str, Any],
+    pos: tuple[int, int, int, int],
+    font: FontType,
+) -> None:
+    cur_x, line1_y, max_x, pill_h = pos
+    rem_w = max_x - cur_x
+    if rem_w < cr.scale_px(48):
+        return
+    art_red = (
+        f"Art. {_fmt_artigo(row.get('CODIGO_ARTIGO_CRU'))} · Red. {_fmt_reduzido(row)}"
     )
-    draw.line(
-        [(0, y0 + h_px - SCALE), (w_px, y0 + h_px - SCALE)],
-        fill=cr.BORDER_SUBTLE,
-        width=SCALE,
+    cod_fit = _truncate_text(draw, art_red, font, rem_w - cr.scale_px(12))
+    if not cod_fit:
+        return
+    cod_w = _text_width(draw, cod_fit, font) + cr.scale_px(12)
+    cr.draw_soft_pill(
+        draw,
+        PillSpec(
+            box=(cur_x, line1_y + cr.scale_px(1), cod_w, pill_h),
+            texto=cod_fit,
+            style=TINT_BLUE_LIGHT,
+            radius=4,
+        ),
+        font,
     )
 
 
@@ -227,22 +289,48 @@ def _draw_ob_line1(
     ob_txt = _truncate_text(draw, f"OB {_fmt_numero_ob(row)}", fonts["ob"], max_left_w)
     if not ob_txt:
         return
-    draw.text((left_x, line1_y), ob_txt, font=fonts["ob"], fill=cr.TEXT_MAIN)
-    ob_w = _text_width(draw, ob_txt, fonts["ob"])
-    cod_fit = _fit_prefixed_detail(
-        draw,
-        "  ·  ",
-        f"Art. {_fmt_artigo(row.get('CODIGO_ARTIGO_CRU'))} · Red. {_fmt_reduzido(row)}",
-        fonts["secundaria_mono"],
-        max_left_w - ob_w,
-    )
-    if cod_fit:
-        draw.text(
-            (left_x + ob_w, line1_y + cr.scale_px(2)),
-            cod_fit,
-            font=fonts["secundaria_mono"],
-            fill=cr.TEXT_SECONDARY,
+    draw.text((left_x, line1_y), ob_txt, font=fonts["ob"], fill=LIGHT_TEXT_PRIMARY)
+    cur_x = left_x + _text_width(draw, ob_txt, fonts["ob"]) + cr.scale_px(8)
+
+    pill_txt = "PRONTA"
+    pill_w = _text_width(draw, pill_txt, fonts["tag"]) + cr.scale_px(14)
+    pill_h = cr.scale_px(19)
+    if cur_x + pill_w <= left_x + max_left_w:
+        cr.draw_soft_pill(
+            draw,
+            PillSpec(
+                box=(cur_x, line1_y + cr.scale_px(1), pill_w, pill_h),
+                texto=pill_txt,
+                style=TINT_GREEN_LIGHT,
+                radius=4,
+            ),
+            fonts["tag"],
         )
+        cur_x += pill_w + cr.scale_px(8)
+
+    _draw_artigo_reduzido_pill(
+        draw,
+        row,
+        (cur_x, line1_y, left_x + max_left_w, pill_h),
+        fonts["secundaria_mono"],
+    )
+
+
+def _draw_right_aligned_text(
+    draw: ImageDraw.ImageDraw,
+    texto: str,
+    pos: tuple[int, int],
+    font: FontType,
+    fill: tuple[int, int, int],
+) -> int | None:
+    if not texto:
+        return None
+    fit = _truncate_text(draw, texto, font, cr.scale_px(290))
+    if not fit:
+        return None
+    x_pos = pos[0] - _text_width(draw, fit, font)
+    draw.text((x_pos, pos[1]), fit, font=font, fill=fill)
+    return x_pos
 
 
 def _draw_ob_row(
@@ -254,39 +342,44 @@ def _draw_ob_row(
     y0, h_px = cr.scale_px(row_ctx[1]), cr.scale_px(row_ctx[2])
     _draw_ob_row_bg(draw, row_ctx[0], y0, h_px)
 
-    line1_y = y0 + max(cr.scale_px(6), (h_px - cr.scale_px(38)) // 2)
-    left_x, right_edge = cr.scale_px(PAD), cr.scale_px(CARD_W - PAD)
-    acao_fit = _truncate_text(
-        draw, _fmt_acao_pecas(row), fonts["acao"], cr.scale_px(250)
-    )
-    acao_x = right_edge - (
-        _text_width(draw, acao_fit, fonts["acao"]) if acao_fit else 0
-    )
-    if acao_fit:
-        draw.text(
-            (acao_x, line1_y + cr.scale_px(1)),
-            acao_fit,
-            font=fonts["acao"],
-            fill=cr.SIGNAL_GREEN,
-        )
+    line1_y = y0 + max(cr.scale_px(10), (h_px - cr.scale_px(44)) // 2)
+    left_x = cr.scale_px(PAD + ROW_ACCENT_W + 12)
+    right_edge = cr.scale_px(CARD_W - PAD - 14)
 
-    max_left_w = max(
-        0, (acao_x - cr.scale_px(COL_GAP) if acao_fit else right_edge) - left_x
+    acao_x = _draw_right_aligned_text(
+        draw,
+        _fmt_acao_pecas(row),
+        (right_edge, line1_y + cr.scale_px(1)),
+        fonts["acao"],
+        LIGHT_SEV_GREEN_TEXT,
     )
+    det_dir_x = _draw_right_aligned_text(
+        draw,
+        _fmt_detalhe_direita(row),
+        (right_edge, line1_y + cr.scale_px(24)),
+        fonts["footer"],
+        LIGHT_TEXT_SECONDARY,
+    )
+
+    right_bound = min(
+        (x for x in (acao_x, det_dir_x) if x is not None),
+        default=right_edge,
+    )
+    max_left_w = max(0, right_bound - cr.scale_px(COL_GAP) - left_x)
     _draw_ob_line1(draw, row, (line1_y, left_x, max_left_w), fonts)
 
     det_fit = _truncate_text(
         draw,
         f"{_sanitize_text(row.get('NOME_CLIENTE'))}  ·  Entrega: {_fmt_entrega(row.get('DT_ENTREGA'))}",
         fonts["secundaria"],
-        right_edge - left_x,
+        max_left_w,
     )
     if det_fit:
         draw.text(
-            (left_x, line1_y + cr.scale_px(21)),
+            (left_x, line1_y + cr.scale_px(24)),
             det_fit,
             font=fonts["secundaria"],
-            fill=cr.TEXT_DIM,
+            fill=LIGHT_TEXT_SECONDARY,
         )
 
 
@@ -302,6 +395,12 @@ def _build_footer_texts(
     return left, right
 
 
+def _load_ofst_fonts() -> dict[str, FontType]:
+    fonts = _load_card_fonts()
+    fonts["tag"] = cr.load_font(cr.scale_px(10.5), bold=True, mono=True)
+    return fonts
+
+
 def build_card_image(
     payload: dict[str, Any],
     out_path: str = CARD_FILE,
@@ -315,41 +414,68 @@ def build_card_image(
     omitted = len(rows) - len(visible_rows)
     row_h, total_h = cr.whatsapp_safe_layout(
         CARD_W,
-        HEADER_H + SUBBAR_H + (SUMMARY_ROW_H if omitted > 0 else 0) + FOOTER_H,
+        CHROME_H + (SUMMARY_ROW_H if omitted > 0 else 0),
         len(visible_rows),
         OB_ROW_H,
     )
-    fonts = _load_card_fonts()
+    fonts = _load_ofst_fonts()
     header_spec = _build_header_spec(rows, page_info, total_batch_obs)
     footer = _build_footer_texts(rows, page_info)
+    panel_y0 = PAD + HEADER_H + SECTION_GAP
 
     def _draw(draw: ImageDraw.ImageDraw) -> None:
-        cr.draw_instrument_header(
-            draw, header_spec, fonts, CardBox(width=CARD_W, height=HEADER_H, pad=PAD)
+        draw.rectangle(
+            [(0, 0), (cr.scale_px(CARD_W), cr.scale_px(total_h))],
+            fill=LIGHT_BG_CANVAS,
         )
-        cr.draw_subbar(
+        cr.draw_light_rounded_header(
             draw,
-            header_spec.subtitle,
-            fonts["detalhe"],
-            CardBox(width=CARD_W, height=SUBBAR_H, pad=PAD, y0=HEADER_H),
-            right_text=header_spec.right_sub,
+            header_spec,
+            fonts,
+            CardBox(width=CARD_W, height=HEADER_H, pad=PAD, y0=PAD),
         )
         for index, row in enumerate(visible_rows):
-            _draw_ob_row(
-                draw, row, (index, HEADER_H + SUBBAR_H + index * row_h, row_h), fonts
-            )
+            _draw_ob_row(draw, row, (index, panel_y0 + index * row_h, row_h), fonts)
+        panel_y1 = panel_y0 + row_h * len(visible_rows)
+        draw.rectangle(
+            [
+                (cr.scale_px(PAD), cr.scale_px(panel_y0)),
+                (cr.scale_px(CARD_W - PAD), cr.scale_px(panel_y1)),
+            ],
+            outline=LIGHT_BORDER_PANEL,
+            width=SCALE,
+        )
         if omitted > 0:
-            _draw_summary_banner(
-                draw,
-                omitted,
-                fonts["detalhe"],
-                CardBox(
-                    width=CARD_W,
-                    pad=PAD,
-                    y0=HEADER_H + SUBBAR_H + row_h * len(visible_rows),
-                ),
+            banner_y = cr.scale_px(panel_y1 + 6)
+            aviso = (
+                f"+ {omitted} OB(s) adicionais não exibidas neste card "
+                "(consulte a legenda)"
             )
-        cr.draw_instrument_footer(
+            draw.rectangle(
+                [
+                    (cr.scale_px(PAD), banner_y),
+                    (cr.scale_px(CARD_W - PAD), banner_y + cr.scale_px(SUMMARY_ROW_H)),
+                ],
+                fill=LIGHT_BG_SECTION_TITLE,
+                outline=LIGHT_BORDER_PANEL,
+                width=SCALE,
+            )
+            draw.text(
+                (
+                    cr.scale_px(PAD + 12),
+                    cr.center_text_y(
+                        draw,
+                        aviso,
+                        fonts["detalhe"],
+                        banner_y,
+                        cr.scale_px(SUMMARY_ROW_H),
+                    ),
+                ),
+                aviso,
+                font=fonts["detalhe"],
+                fill=LIGHT_TEXT_SECTION_TITLE,
+            )
+        cr.draw_light_footer(
             draw,
             footer[0],
             footer[1],
@@ -357,7 +483,9 @@ def build_card_image(
             CardBox(width=CARD_W, height=FOOTER_H, pad=PAD, y0=total_h - FOOTER_H),
         )
 
-    cr.save_card_image_atomic(out_path, total_h, _draw, width=CARD_W, scale=SCALE)
+    cr.save_card_image_atomic(
+        out_path, total_h, _draw, width=CARD_W, scale=SCALE, bg_color=LIGHT_BG_CANVAS
+    )
 
 
 def _render_caption_ofst(

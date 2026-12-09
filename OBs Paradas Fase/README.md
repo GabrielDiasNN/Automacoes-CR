@@ -5,7 +5,7 @@ Monitora Ordens de Beneficiamento paradas por fase no processo produtivo e envia
 ## Funcionamento
 
 1. **Extração Oracle** — `extract_obs.py` consulta o banco Oracle (host via `ORACLE_CONNECT_STRING` no `.env`) e grava `obs_result.json`
-2. **Geração de cards** — `generate_phase_cards.py` gera um PNG por fase com Pillow
+2. **Geração de cards** — `generate_phase_cards.py` gera um PNG 2× (`800 px`, 2 linhas por OB, tema claro sem zebra com cabeçalho `#4472C4`, subbar `#EFF4FC`, linhas `#FFFFFF` / `#FEF2F2` em urgentes e rodapé `#F4F6FA`) por fase com Pillow, utilizando títulos acentuados por `obp_config.normalize_fase`
 3. **Idempotência** — `delivery_state.json` evita reenvio do mesmo lote
 4. **Envio WhatsApp** — sessão `hub-global` envia todas as fases em lote único (BATCH mode)
 

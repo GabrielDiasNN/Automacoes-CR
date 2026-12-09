@@ -19,6 +19,8 @@ param(
     [string]$LogFile = "",
     [string]$BatchInputFile = "",  # Obrigatorio quando -Mode BATCH: JSON com itens {phase_key,image_path,caption}
     [string]$BatchResultFile = "", # Obrigatorio quando -Mode BATCH: caminho de saida do resultado por item
+    [string]$QuotedMessageId = "",
+    [string]$SendResultFile = "",
     [int]$SessionLockTimeoutMs = 180000
 )
 
@@ -54,9 +56,13 @@ $finalPhone = $Phone
 $finalAttachment = $AttachmentPath
 $finalClientId = $ClientId
 
-if ($ConfigPath -and (Test-Path $ConfigPath)) {
-    $json = Get-Content $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    $resolvedConfig = Convert-Path $ConfigPath
+if (-not [string]::IsNullOrWhiteSpace($ConfigPath)) {
+    if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
+        [Console]::Error.WriteLine("Arquivo de configuracao nao encontrado: $ConfigPath")
+        exit 1
+    }
+    $json = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $resolvedConfig = (Resolve-Path -LiteralPath $ConfigPath).ProviderPath
     $base = Split-Path -Parent $resolvedConfig
 
     # Distincao de exit codes: 22 = adiado por lock/cooldown (comportamento normal, o chamador
@@ -76,13 +82,16 @@ if ($ConfigPath -and (Test-Path $ConfigPath)) {
     # contactIdEnv). Falha cedo se contactIdEnv estiver declarado mas a env var ausente —
     # nesse caso o contactId do config e apenas placeholder, nunca um destino valido.
     $finalPhone = Resolve-WhatsAppTarget -Target $json.target -ConfigPath $resolvedConfig
-    $finalClientId = $json.auth.clientId
+    if ($null -ne $json.auth -and -not [string]::IsNullOrWhiteSpace([string]$json.auth.clientId)) {
+        $finalClientId = [string]$json.auth.clientId
+    }
 
     if ($Mode -ne "BATCH") {
         # Suporte a mensagem via arquivo externo (textFile) com fallback para caption inline
         if ($json.message.textFile) {
-            $txtPath = Join-Path $base $json.message.textFile
-            $finalMessage = Get-Content $txtPath -Raw -Encoding UTF8
+            $rawTextFile = [string]$json.message.textFile
+            $txtPath = if ([System.IO.Path]::IsPathRooted($rawTextFile)) { $rawTextFile } else { Join-Path $base $rawTextFile }
+            $finalMessage = Get-Content -LiteralPath $txtPath -Raw -Encoding UTF8
         }
         else {
             $finalMessage = "*$($json.message.caption.title.text)*`n$($json.message.caption.body.text)"
@@ -90,7 +99,8 @@ if ($ConfigPath -and (Test-Path $ConfigPath)) {
 
         # Resolve anexo (assume relativo ao config.json se nao for absoluto)
         if ($json.message.sendAttachment -and $json.paths.attachmentPath) {
-            $finalAttachment = Join-Path $base $json.paths.attachmentPath
+            $rawAttachment = [string]$json.paths.attachmentPath
+            $finalAttachment = if ([System.IO.Path]::IsPathRooted($rawAttachment)) { $rawAttachment } else { Join-Path $base $rawAttachment }
         }
     }
 }
@@ -104,30 +114,37 @@ function Clear-StaleWhatsAppLocksAndProcesses {
     # O daemon WhatsApp (opt-in) e' processo de vida longa e TODA a sua arvore de descendentes
     # (chrome.exe do Puppeteer) fica protegida: a selecao e' feita por Select-WhatsAppStaleProcessIds.
     try {
-        $todosProcessos = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
-        $pidsDaemon = @(Get-WhatsAppDaemonProcess | ForEach-Object { [int]$_.ProcessId })
-        $pidsEncerrar = @(Select-WhatsAppStaleProcessIds -Processes $todosProcessos -DaemonPids $pidsDaemon -Now $now)
+        $todosProcessos = @(Get-CimInstance Win32_Process -ErrorAction Stop)
+        $pidsDaemon = @(Get-WhatsAppDaemonProcess -ThrowOnError | ForEach-Object { [int]$_.ProcessId })
+        $pidsEncerrar = @(Select-WhatsAppStaleProcessIds -Processes $todosProcessos -DaemonPids $pidsDaemon -Now $now -ClientId $finalClientId)
         foreach ($idZumbi in $pidsEncerrar) {
             Stop-Process -Id $idZumbi -Force -ErrorAction SilentlyContinue
         }
     }
-    catch [System.Exception] {}
+    catch [System.Exception] {
+        Write-Host "Falha ao consultar processos via CIM durante limpeza pre-envio ($($_.Exception.Message)). Nenhum processo foi encerrado." -ForegroundColor Yellow
+    }
 
     # 2. Remoção de arquivos LOCK residuais do perfil
     if ($finalClientId) {
         $sessionPath = Join-Path $authSessionDir "session-$finalClientId"
-        if (Test-Path $sessionPath) {
+        if (Test-Path -LiteralPath $sessionPath) {
             Write-Host "Limpando arquivos de lock residuais no perfil: $sessionPath" -ForegroundColor Gray
-            $lockFiles = Get-ChildItem -Path $sessionPath -Recurse -Filter "*lock*" -ErrorAction SilentlyContinue
+            $lockFiles = @(Get-ChildItem -LiteralPath $sessionPath -Recurse -File -Filter "LOCK" -ErrorAction SilentlyContinue)
+            $lockFiles += @(Get-ChildItem -LiteralPath $sessionPath -Recurse -File -Filter "SingletonLock" -ErrorAction SilentlyContinue)
             $mainLock = Join-Path $sessionPath "Default\Lock"
-            if (Test-Path $mainLock) {
-                $lockFiles += Get-Item $mainLock -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $mainLock) {
+                $lockFiles += @(Get-Item -LiteralPath $mainLock -Force -ErrorAction SilentlyContinue)
+            }
+            $singletonLock = Join-Path $sessionPath "SingletonLock"
+            if (Test-Path -LiteralPath $singletonLock) {
+                $lockFiles += @(Get-Item -LiteralPath $singletonLock -Force -ErrorAction SilentlyContinue)
             }
 
             foreach ($file in $lockFiles) {
-                if (Test-Path $file.FullName) {
+                if ($null -ne $file -and (Test-Path -LiteralPath $file.FullName)) {
                     try {
-                        Remove-Item -Path $file.FullName -Force -ErrorAction Stop
+                        Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
                     }
                     catch [System.Exception] {}
                 }
@@ -141,16 +158,19 @@ function Clear-StaleWhatsAppLocksAndProcesses {
 # Lib-WhatsAppBatch.psm1 (importado acima) para serem testaveis; este script apenas as usa.
 
 $isBatchMode = $Mode -eq "BATCH"
+$isListGroupsMode = $Mode -eq "LIST_GROUPS"
 
 # --- Validacao ---
-if ([string]::IsNullOrWhiteSpace($finalPhone)) { Write-Error "Telefone/ChatId de destino ausente."; exit 1 }
-if ($isBatchMode) {
-    if ([string]::IsNullOrWhiteSpace($BatchInputFile)) { Write-Error "BatchInputFile ausente para -Mode BATCH."; exit 1 }
-    if ([string]::IsNullOrWhiteSpace($BatchResultFile)) { Write-Error "BatchResultFile ausente para -Mode BATCH."; exit 1 }
-}
-elseif ([string]::IsNullOrWhiteSpace($finalMessage)) {
-    Write-Error "Mensagem vazia."
-    exit 1
+if (-not $isListGroupsMode) {
+    if ([string]::IsNullOrWhiteSpace($finalPhone)) { [Console]::Error.WriteLine("Telefone/ChatId de destino ausente."); exit 1 }
+    if ($isBatchMode) {
+        if ([string]::IsNullOrWhiteSpace($BatchInputFile)) { [Console]::Error.WriteLine("BatchInputFile ausente para -Mode BATCH."); exit 1 }
+        if ([string]::IsNullOrWhiteSpace($BatchResultFile)) { [Console]::Error.WriteLine("BatchResultFile ausente para -Mode BATCH."); exit 1 }
+    }
+    elseif ([string]::IsNullOrWhiteSpace($finalMessage)) {
+        [Console]::Error.WriteLine("Mensagem vazia.")
+        exit 1
+    }
 }
 
 # --- Configurar Log padrao se vazio ---
@@ -191,12 +211,25 @@ try {
         if (-not [string]::IsNullOrWhiteSpace($portaLida)) { $daemonPort = $portaLida.Trim() }
         $daemonToken = $env:WHATSAPP_DAEMON_TOKEN
         if ([string]::IsNullOrWhiteSpace($daemonToken)) { $daemonToken = Get-EnvFileValue -Key "WHATSAPP_DAEMON_TOKEN" }
-        $daemonVivo = (@(Get-WhatsAppDaemonProcess)).Count -gt 0
-        $saudeDaemon = [pscustomobject]@{ State = ""; ClientId = "" }
-        if ($daemonVivo) {
-            $saudeDaemon = Get-WhatsAppDaemonHealth -Port $daemonPort -Token $daemonToken
+        $daemonVivo = $false
+        $cimFalhou = $false
+        try {
+            $daemonVivo = (@(Get-WhatsAppDaemonProcess -ThrowOnError)).Count -gt 0
         }
-        $daemonRoute = Get-WhatsAppDaemonRoute -DaemonRunning $daemonVivo -ClientId $finalClientId -HealthState $saudeDaemon.State -HealthClientId $saudeDaemon.ClientId
+        catch [System.Exception] {
+            Write-Host "Falha ao consultar processos do daemon WhatsApp via CIM ($($_.Exception.Message)). Adiando envio com exit 22 (fail-closed) sem encerrar processos." -ForegroundColor Yellow
+            $cimFalhou = $true
+            $lockTimedOut = $true
+            $daemonRoute = "bloqueado"
+        }
+
+        if (-not $cimFalhou) {
+            $saudeDaemon = [pscustomobject]@{ State = ""; ClientId = "" }
+            if ($daemonVivo) {
+                $saudeDaemon = Get-WhatsAppDaemonHealth -Port $daemonPort -Token $daemonToken
+            }
+            $daemonRoute = Get-WhatsAppDaemonRoute -DaemonRunning $daemonVivo -ClientId $finalClientId -HealthState $saudeDaemon.State -HealthClientId $saudeDaemon.ClientId
+        }
 
         # VISUAL e LIST_GROUPS abrem node proprio no perfil: com daemon vivo no mesmo perfil, recusam (exit 22).
         if (($Mode -eq "VISUAL" -or $Mode -eq "LIST_GROUPS") -and $daemonRoute -ne "spawn") {
@@ -227,10 +260,10 @@ try {
                 # Anexo ausente cai para texto, como o core faz no spawn.
                 $anexoDaemon = ""
                 if (-not [string]::IsNullOrWhiteSpace($finalAttachment)) {
-                    if (Test-Path -LiteralPath $finalAttachment) { $anexoDaemon = (Resolve-Path -LiteralPath $finalAttachment).ProviderPath }
+                    if (Test-Path -LiteralPath $finalAttachment -PathType Leaf) { $anexoDaemon = (Resolve-Path -LiteralPath $finalAttachment).ProviderPath }
                     else { Write-Host "Anexo ausente ou nao encontrado ($finalAttachment). Enviando apenas a mensagem de texto." -ForegroundColor Yellow }
                 }
-                $codigoDaemon = Invoke-WhatsAppDaemonSend -Port $daemonPort -Token $daemonToken -ExecId $ExecId -ClientId $finalClientId -ChatTarget $finalPhone -Caption $finalMessage -AttachmentPath $anexoDaemon
+                $codigoDaemon = Invoke-WhatsAppDaemonSend -Port $daemonPort -Token $daemonToken -ExecId $ExecId -ClientId $finalClientId -ChatTarget $finalPhone -Caption $finalMessage -AttachmentPath $anexoDaemon -QuotedMessageId $QuotedMessageId -SendResultFile $SendResultFile
             }
             $result = [pscustomobject]@{ ExitCode = $codigoDaemon }
         }
@@ -242,33 +275,37 @@ try {
         # --- Execucao ---
         Write-Host "Acionando Motor de WhatsApp Global..." -ForegroundColor Cyan
 
-        $nodeArgs = if ($isBatchMode) {
+        $rawNodeArgs = if ($isBatchMode) {
             @(
-                "`"$NodeScript`"",
-                "`"$ExecId`"",
-                "`"$Mode`"",
-                "`"$finalClientId`"",
-                "`"$finalPhone`"",
-                "`"$BatchInputFile`"",
-                "`"$BatchResultFile`"",
-                "`"$LogFile`""
+                $NodeScript,
+                $ExecId,
+                $Mode,
+                $finalClientId,
+                $finalPhone,
+                $BatchInputFile,
+                $BatchResultFile,
+                $LogFile
             )
         }
         else {
             @(
-                "`"$NodeScript`"",
-                "`"$ExecId`"",
-                "`"$Mode`"",
-                "`"$finalClientId`"",
-                "`"$finalPhone`"",
-                $(if ($finalAttachment) { "`"$finalAttachment`"" } else { '""' }),
-                '""',
-                "`"$LogFile`""
+                $NodeScript,
+                $ExecId,
+                $Mode,
+                $finalClientId,
+                $finalPhone,
+                $(if ($finalAttachment) { $finalAttachment } else { "" }),
+                "",
+                $LogFile
             )
         }
+        $nodeArgs = @(foreach ($arg in $rawNodeArgs) {
+            $valorArg = if ($null -eq $arg) { "" } else { [string]$arg }
+            '"' + ($valorArg -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
+        })
 
-        $WorkDir = if ($ConfigPath -and (Test-Path $ConfigPath)) {
-            $resolvedPath = Convert-Path $ConfigPath
+        $WorkDir = if (-not [string]::IsNullOrWhiteSpace($ConfigPath) -and (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
+            $resolvedPath = (Resolve-Path -LiteralPath $ConfigPath).ProviderPath
             $parent = Split-Path -Parent $resolvedPath
             if ([string]::IsNullOrWhiteSpace($parent)) { (Get-Location).Path } else { $parent }
         }
@@ -278,14 +315,17 @@ try {
         # Resolve node_modules: usa WorkDir quando existe, senão fallback para o motor compartilhado em lib/
         $candidateNodePath = Join-Path $WorkDir "node_modules"
         $fallbackNodePath = Join-Path $LibDir "node_modules"
-        $env:NODE_PATH = if (Test-Path $candidateNodePath) { $candidateNodePath } else { $fallbackNodePath }
 
         # Legenda em modo AUTO vai via arquivo UTF-8 temporario (HUB_WA_CAPTION_FILE) para
         # evitar truncamento/corrupcao de aspas, quebras de linha e limite CreateProcess no argv.
         $captionTempFile = $null
+        $prevNodePathEnv = $env:NODE_PATH
         $prevCaptionEnv = $env:HUB_WA_CAPTION_FILE
+        $prevQuotedEnv = $env:HUB_WA_QUOTED_MESSAGE_ID
+        $prevSendResultEnv = $env:HUB_WA_SEND_RESULT_FILE
         $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
         try {
+            $env:NODE_PATH = if (Test-Path -LiteralPath $candidateNodePath) { $candidateNodePath } else { $fallbackNodePath }
             if (-not $isBatchMode) {
                 $safeExec = $ExecId -replace '[^A-Za-z0-9_.-]', '_'
                 $captionTempFile = Join-Path ([System.IO.Path]::GetTempPath()) ("wa_caption_{0}_{1}.txt" -f $safeExec, [guid]::NewGuid().ToString("N"))
@@ -294,6 +334,20 @@ try {
             }
             else {
                 Remove-Item Env:\HUB_WA_CAPTION_FILE -ErrorAction SilentlyContinue
+            }
+
+            if (-not $isBatchMode -and -not [string]::IsNullOrWhiteSpace($QuotedMessageId)) {
+                $env:HUB_WA_QUOTED_MESSAGE_ID = $QuotedMessageId.Trim()
+            }
+            else {
+                Remove-Item Env:\HUB_WA_QUOTED_MESSAGE_ID -ErrorAction SilentlyContinue
+            }
+
+            if (-not $isBatchMode -and -not [string]::IsNullOrWhiteSpace($SendResultFile)) {
+                $env:HUB_WA_SEND_RESULT_FILE = $SendResultFile
+            }
+            else {
+                Remove-Item Env:\HUB_WA_SEND_RESULT_FILE -ErrorAction SilentlyContinue
             }
 
             $result = Invoke-NativeProcess -FilePath $NodeExe -Arguments ($nodeArgs -join " ") -WorkingDirectory $WorkDir -LogAction {
@@ -307,11 +361,29 @@ try {
             }
         }
         finally {
+            if ($null -eq $prevNodePathEnv) {
+                Remove-Item Env:\NODE_PATH -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:NODE_PATH = $prevNodePathEnv
+            }
             if ($null -eq $prevCaptionEnv) {
                 Remove-Item Env:\HUB_WA_CAPTION_FILE -ErrorAction SilentlyContinue
             }
             else {
                 $env:HUB_WA_CAPTION_FILE = $prevCaptionEnv
+            }
+            if ($null -eq $prevQuotedEnv) {
+                Remove-Item Env:\HUB_WA_QUOTED_MESSAGE_ID -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:HUB_WA_QUOTED_MESSAGE_ID = $prevQuotedEnv
+            }
+            if ($null -eq $prevSendResultEnv) {
+                Remove-Item Env:\HUB_WA_SEND_RESULT_FILE -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:HUB_WA_SEND_RESULT_FILE = $prevSendResultEnv
             }
             if ($captionTempFile -and (Test-Path -LiteralPath $captionTempFile)) {
                 Remove-Item -LiteralPath $captionTempFile -Force -ErrorAction SilentlyContinue

@@ -83,10 +83,10 @@ jobs:
           }
 
           if ([string]::IsNullOrWhiteSpace($baseSha) -or $baseSha -eq '0000000000000000000000000000000000000000') {
-            $changedFiles = @(git diff-tree --no-commit-id --name-only -r HEAD)
+            $changedFiles = @(git -c core.quotepath=false diff-tree --no-commit-id --name-only -r HEAD)
           }
           else {
-            $changedFiles = @(git diff --name-only --diff-filter=ACMR $baseSha HEAD)
+            $changedFiles = @(git -c core.quotepath=false diff --name-only --diff-filter=ACMR $baseSha HEAD)
           }
 
           $changedFiles = @($changedFiles | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
@@ -94,10 +94,10 @@ jobs:
           # Remocao de .md fica fora de $changedFiles (ACMR: os demais jobs validam arquivos que existem em disco),
           # mas o job markdown precisa saber dela: apagar uma diretriz tambem pode quebrar o gate de diretrizes.
           if ([string]::IsNullOrWhiteSpace($baseSha) -or $baseSha -eq '0000000000000000000000000000000000000000') {
-            $deletedFiles = @(git diff-tree --no-commit-id --name-only --diff-filter=D -r HEAD)
+            $deletedFiles = @(git -c core.quotepath=false diff-tree --no-commit-id --name-only --diff-filter=D -r HEAD)
           }
           else {
-            $deletedFiles = @(git diff --name-only --diff-filter=D $baseSha HEAD)
+            $deletedFiles = @(git -c core.quotepath=false diff --name-only --diff-filter=D $baseSha HEAD)
           }
           $hasDeletedMd = @($deletedFiles | Where-Object { $_ -match '\.md$' }).Count -gt 0
           $summary = ./Tools/Get-GovernanceTargetSummary.ps1 -BasePath "${{ github.workspace }}" -Paths $changedFiles
@@ -222,7 +222,7 @@ jobs:
           # acervo de consultas traz um `.py` executável
           # (`verificar_equivalencia_vw_sql_px015.py`) que nasceu fora de todo gate.
           # Violações corrigidas antes da inclusão (ver `ci-gates`).
-          python -m ruff check Orchestrator/app Orchestrator/worker.py lib/python "Produção Beneficimento/src" docs/oracle-schema/consultas "OBs Restricao Branco" "Receitas Bloqueadas" "Montagem de Terceirizados" "Receitas Emitidas" "OBs Paradas Fase" "OBs Fluxo Sem Tingimento" "OBs Prioridade Carregamento" .claude/skills Tools docs/templates Orchestrator/tests Orchestrator/migrations "Produção Beneficimento/snapshots" "Produção Beneficimento/analise_producao_diaria_beneficiamento.py"
+          python -m ruff check Orchestrator/app Orchestrator/worker.py lib/python "Produção Beneficimento/src" docs/oracle-schema/consultas "OBs Restricao Branco" "Receitas Bloqueadas" "Montagem de Terceirizados" "Receitas Emitidas" "OBs Paradas Fase" "OBs Fluxo Sem Tingimento" "OBs Prioridade Carregamento" "Mix Programacoes Tingimento" _Template .claude/skills Tools docs/templates Orchestrator/tests Orchestrator/migrations "Produção Beneficimento/snapshots" "Produção Beneficimento/analise_producao_diaria_beneficiamento.py"
 
       - name: Validar Estilo Python (Black & Isort)
         shell: pwsh
@@ -263,7 +263,7 @@ jobs:
           # gate). `Tools/log_event_validator.py` não tem nenhum finding.
           # `docs/templates` incluído em 08/09/2026 junto com o ruff: mesma
           # lacuna de inventário (ver comentário do ruff acima). Sem finding.
-          python -m bandit -r Orchestrator/app Orchestrator/worker.py lib/python "Produção Beneficimento/src" docs/oracle-schema/consultas "OBs Restricao Branco" "Receitas Bloqueadas" "Montagem de Terceirizados" "Receitas Emitidas" "OBs Paradas Fase" "OBs Fluxo Sem Tingimento" "OBs Prioridade Carregamento" .claude/skills Tools docs/templates Orchestrator/tests Orchestrator/migrations "Produção Beneficimento/snapshots" "Produção Beneficimento/analise_producao_diaria_beneficiamento.py" -ll
+          python -m bandit -r Orchestrator/app Orchestrator/worker.py lib/python "Produção Beneficimento/src" docs/oracle-schema/consultas "OBs Restricao Branco" "Receitas Bloqueadas" "Montagem de Terceirizados" "Receitas Emitidas" "OBs Paradas Fase" "OBs Fluxo Sem Tingimento" "OBs Prioridade Carregamento" "Mix Programacoes Tingimento" _Template .claude/skills Tools docs/templates Orchestrator/tests Orchestrator/migrations "Produção Beneficimento/snapshots" "Produção Beneficimento/analise_producao_diaria_beneficiamento.py" -ll
 
       - name: Auditoria de Dependencias (pip-audit)
         continue-on-error: true
@@ -312,7 +312,7 @@ jobs:
           # para dar margem a flutuacoes de plataforma (mesmo criterio da subida
           # anterior 83%->82%). Escalonamento: 77% -> 82% -> 84% (05/07/2026).
           pytest "Orchestrator\tests" -v -m "not e2e" `
-            --cov=app --cov=worker `
+            --cov=app --cov=worker --cov=lib/python `
             --cov-report=xml:coverage.xml --cov-report=term `
             --cov-fail-under=84 `
             --junitxml=junit-unit.xml
@@ -567,6 +567,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Configurar Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: lib/package-lock.json
+
+      - name: Instalar dependencias Node (lib/WhatsApp-Core.js)
+        shell: pwsh
+        env:
+          # WhatsApp-Core.js exige whatsapp-web.js no require; os testes usam mocks e nao abrem Chromium.
+          PUPPETEER_SKIP_DOWNLOAD: "true"
+        run: npm ci --prefix lib
+
       - name: Cache Modulos PowerShell (Pester)
         id: pester-cache
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
@@ -728,7 +742,7 @@ jobs:
             'governanca-agregada' = 'Governanca agregada'
             'testes-powershell'   = 'Testes PowerShell (Pester)'
             'conformidade-log'    = 'Conformidade de log'
-            'frontend'            = 'Lint JavaScript (Dashboard)'
+            'frontend'            = 'Qualidade Frontend (Dashboard React)'
             'markdown'            = 'Markdown'
           }
 

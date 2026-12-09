@@ -11,6 +11,7 @@ import json
 import math
 import os
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -85,6 +86,46 @@ TINT_GHOST: TintStyle = ((24, 30, 39), (58, 71, 87), (164, 176, 190))
 BG_COLOR: RGB = BG_CANVAS
 FOOTER_BG: RGB = BG_FOOTER
 DIVIDER_COLOR: RGB = BORDER_SUBTLE
+
+# ── Paleta clara MPT-09 (sem zebra) ──
+LIGHT_BG_CANVAS: RGB = (255, 255, 255)
+LIGHT_BG_HEADER_BOX: RGB = (68, 114, 196)
+LIGHT_HEADER_ACCENT: RGB = (47, 85, 151)
+LIGHT_PILL_BG: RGB = (47, 85, 151)
+LIGHT_TEXT_HEADER_SUB: RGB = (225, 234, 248)
+LIGHT_BG_SECTION_TITLE: RGB = (239, 244, 252)
+LIGHT_TEXT_SECTION_TITLE: RGB = (30, 58, 108)
+LIGHT_BG_TABLE_HEADER: RGB = (68, 114, 196)
+LIGHT_BG_PHASE_ROW: RGB = (246, 249, 254)
+LIGHT_BG_TOTAL_ROW: RGB = (241, 245, 249)
+LIGHT_BG_FOOTER: RGB = (244, 246, 250)
+LIGHT_BORDER_PANEL: RGB = (180, 198, 231)
+LIGHT_BORDER_GRID: RGB = (226, 232, 240)
+LIGHT_BORDER_TOTAL: RGB = (68, 114, 196)
+LIGHT_BAR_TRACK: RGB = (230, 236, 245)
+LIGHT_BAR_FILL: RGB = (99, 190, 123)
+LIGHT_TEXT_PRIMARY: RGB = (23, 33, 48)
+LIGHT_TEXT_SECONDARY: RGB = (68, 84, 106)
+LIGHT_TEXT_MUTED: RGB = (107, 114, 128)
+
+# Tokens semanticos claros (severidade e pilulas em fundo branco)
+LIGHT_SEV_RED_ACCENT: RGB = (220, 38, 38)
+LIGHT_SEV_RED_TEXT: RGB = (185, 28, 28)
+LIGHT_SEV_RED_PILL: TintStyle = ((254, 226, 226), (252, 165, 165), (153, 27, 27))
+LIGHT_SEV_AMBER_ACCENT: RGB = (217, 119, 6)
+LIGHT_SEV_AMBER_TEXT: RGB = (180, 83, 9)
+LIGHT_SEV_AMBER_PILL: TintStyle = ((254, 243, 199), (252, 211, 77), (146, 64, 14))
+LIGHT_SEV_ORANGE_ACCENT: RGB = (234, 88, 12)
+LIGHT_SEV_GREEN_TEXT: RGB = (21, 128, 61)
+
+TINT_RED_LIGHT: TintStyle = ((254, 226, 226), (220, 38, 38), (153, 27, 27))
+TINT_AMBER_LIGHT: TintStyle = ((254, 243, 199), (217, 119, 6), (146, 64, 14))
+TINT_ORANGE_LIGHT: TintStyle = ((255, 237, 213), (234, 88, 12), (154, 52, 18))
+TINT_BLUE_LIGHT: TintStyle = ((219, 234, 254), (59, 130, 246), (30, 64, 175))
+TINT_PURPLE_LIGHT: TintStyle = ((243, 232, 255), (147, 51, 234), (107, 33, 168))
+TINT_GREEN_LIGHT: TintStyle = ((220, 252, 231), (22, 163, 74), (22, 101, 52))
+TINT_GHOST_LIGHT: TintStyle = ((241, 245, 249), (148, 163, 184), (51, 65, 85))
+TINT_TEAL_LIGHT: TintStyle = ((204, 251, 241), (13, 148, 136), (17, 94, 89))
 
 # ── Dimensoes padrao (1x logico; renderizacao fisica em 2x + LANCZOS) ──
 SCALE = 2
@@ -252,6 +293,17 @@ def coerce_nonneg_int(valor: Any) -> int:
         return 0
 
 
+def coerce_nonneg_float(valor: Any) -> float:
+    """Converte valor numerico para float finito nao negativo com fallback 0.0."""
+    if isinstance(valor, bool) or valor is None:
+        return 0.0
+    try:
+        num = float(valor)
+        return num if math.isfinite(num) and num >= 0 else 0.0
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+
+
 def fmt_entrega(valor: Any) -> str:
     """DT_ENTREGA chega em isoformat (serialize_rows); exibe dd/mm/aaaa ou '—'."""
     if valor is None:
@@ -265,6 +317,16 @@ def fmt_entrega(valor: Any) -> str:
         return "—"
 
 
+def _clamp_single_line_message(resumo: str, max_chars: int) -> str:
+    if len(resumo) <= max_chars:
+        return resumo
+    if max_chars <= 0:
+        return ""
+    if max_chars == 1:
+        return "…"
+    return resumo[: max_chars - 2].rstrip() + "…\n"
+
+
 def truncate_message(
     titulo: str,
     linhas: list[str],
@@ -272,6 +334,9 @@ def truncate_message(
     max_chars: int = DEFAULT_MAX_MESSAGE_CHARS,
 ) -> str:
     """Limita legenda ao teto de caracteres sem quebrar linhas no meio."""
+    if not linhas:
+        return _clamp_single_line_message(f"{titulo}\n", max_chars).replace('"', "'")
+
     selecionadas: list[str] = []
     for idx, linha in enumerate(linhas):
         restantes = len(linhas) - idx - 1
@@ -293,13 +358,7 @@ def truncate_message(
         if corte > len(titulo) + 2:
             corpo = f"{titulo}\n\n" + "\n".join(selecionadas)
             resumo = corpo[:corte].rstrip() + sufixo
-        if len(resumo) > max_chars:
-            if max_chars <= 0:
-                resumo = ""
-            elif max_chars == 1:
-                resumo = "…"
-            else:
-                resumo = resumo[: max_chars - 2].rstrip() + "…\n"
+        resumo = _clamp_single_line_message(resumo, max_chars)
     return resumo.replace('"', "'")
 
 
@@ -339,13 +398,19 @@ def truncate_text(
         return ""
     if text_width(draw, text, font) <= max_width:
         return text
-    atual = text[:240]
-    while len(atual) > 1:
-        atual = atual[:-1]
-        candidato = atual.rstrip() + "…"
+    lo, hi = 1, len(text) - 1
+    best = ""
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        prefixo = text[:mid].rstrip()
+        candidato = f"{prefixo}…"
         if text_width(draw, candidato, font) <= max_width:
-            return candidato
-    return ""
+            if prefixo:
+                best = candidato
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return best
 
 
 def fit_prefixed_detail(
@@ -404,9 +469,21 @@ def aligned_text_x(
     return float(scale_px(col.x, scale))
 
 
+def is_high_luminance(color: RGB, threshold: float = 140.0) -> bool:
+    """Retorna True quando ``color`` possui luminancia relativa acima do limiar."""
+    luminancia = 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]
+    return luminancia > threshold
+
+
+def contrast_text_colors(bg_color: RGB) -> tuple[RGB, RGB]:
+    """Retorna ``(titulo_cor, subtitulo_cor)`` contrastantes sobre ``bg_color``."""
+    if is_high_luminance(bg_color):
+        return LIGHT_TEXT_PRIMARY, LIGHT_TEXT_SECONDARY
+    return TEXT_WHITE, LIGHT_TEXT_HEADER_SUB
+
+
 def _header_contrast_palette(accent: RGB) -> tuple[RGB, RGB, RGB, RGB | None]:
-    luminancia = 0.2126 * accent[0] + 0.7152 * accent[1] + 0.0722 * accent[2]
-    if luminancia > 140.0:
+    if is_high_luminance(accent):
         return HEADER_PILL_BG, HEADER_PILL_BG, accent, None
     return TEXT_WHITE, (12, 15, 20), TEXT_WHITE, BORDER_STRONG
 
@@ -419,16 +496,17 @@ def _draw_header_pill(
     palette: tuple[RGB, RGB, RGB | None],
 ) -> int:
     s = box.scale
+    pad_pill = scale_px(24, s)
     pill_txt = truncate_text(
         draw,
         spec.right_text,
         font,
-        int(scale_px(box.width - 2 * box.pad, s) * 0.48),
+        max(0, int(scale_px(box.width - 2 * box.pad, s) * 0.48) - pad_pill),
     )
     if not pill_txt:
         return 0
     pill_bg, pill_fg, pill_border = palette
-    pw = text_width(draw, pill_txt, font) + scale_px(24, s)
+    pw = text_width(draw, pill_txt, font) + pad_pill
     ph = scale_px(30, s)
     px = scale_px(box.width - box.pad, s) - pw
     py = (scale_px(box.height, s) - ph) // 2
@@ -605,6 +683,163 @@ def draw_instrument_footer(
         )
 
 
+def darken_rgb(cor: RGB, factor: float = 0.72) -> RGB:
+    """Escurece cor RGB preservando o par oficial MPT-09 (#4472C4 -> #2F5597)."""
+    if cor == LIGHT_BG_HEADER_BOX and factor == 0.72:
+        return LIGHT_HEADER_ACCENT
+    return (
+        max(0, int(round(cor[0] * factor))),
+        max(0, int(round(cor[1] * factor))),
+        max(0, int(round(cor[2] * factor))),
+    )
+
+
+def _draw_light_header_pill(
+    draw: ImageDraw.ImageDraw,
+    right_text: str,
+    pill_font: FontType,
+    layout_ctx: tuple[int, int, int, int],
+    accent_scale: tuple[RGB, int],
+) -> int:
+    right_edge, y_px, h_px, max_w = layout_ctx
+    header_accent, s = accent_scale
+    pill_txt = (
+        truncate_text(draw, right_text, pill_font, max(0, max_w - scale_px(22, s)))
+        if right_text
+        else ""
+    )
+    if not pill_txt:
+        return right_edge
+    pill_w = text_width(draw, pill_txt, pill_font) + scale_px(22, s)
+    pill_x = right_edge - pill_w
+    pill_y = y_px + (h_px - scale_px(28, s)) // 2
+    draw.rounded_rectangle(
+        [(pill_x, pill_y), (pill_x + pill_w, pill_y + scale_px(28, s))],
+        radius=scale_px(5, s),
+        fill=header_accent,
+    )
+    draw.text(
+        (
+            pill_x + (pill_w - text_width(draw, pill_txt, pill_font)) // 2,
+            center_text_y(draw, pill_txt, pill_font, pill_y, scale_px(28, s)),
+        ),
+        pill_txt,
+        font=pill_font,
+        fill=contrast_text_colors(header_accent)[0],
+    )
+    return pill_x
+
+
+def _draw_light_header_titles(
+    draw: ImageDraw.ImageDraw,
+    spec: CardHeaderSpec,
+    fonts: dict[str, FontType],
+    coords: tuple[int, int, int, int],
+) -> None:
+    x_px, y_px, max_title_w, s = coords
+    title_fg, sub_fg = contrast_text_colors(spec.accent)
+    title_fit = truncate_text(draw, spec.title, fonts["header"], max_title_w)
+    if title_fit:
+        draw.text(
+            (x_px + scale_px(16, s), y_px + scale_px(10, s)),
+            title_fit,
+            font=fonts["header"],
+            fill=title_fg,
+        )
+    sub_fit = (
+        truncate_text(draw, spec.subtitle, fonts["header_sub"], max_title_w)
+        if spec.subtitle
+        else ""
+    )
+    if sub_fit:
+        draw.text(
+            (x_px + scale_px(16, s), y_px + scale_px(38, s)),
+            sub_fit,
+            font=fonts["header_sub"],
+            fill=sub_fg,
+        )
+
+
+def draw_light_rounded_header(
+    draw: ImageDraw.ImageDraw,
+    spec: CardHeaderSpec,
+    fonts: dict[str, FontType],
+    box: CardBox = CardBox(height=64, pad=20, y0=20),
+) -> None:
+    """Desenha cabecalho arredondado claro (padrao MPT-09) com filete lateral e pill a direita."""
+    s = box.scale
+    x_px = scale_px(box.pad, s)
+    y_px = scale_px(box.y0, s)
+    w_px = scale_px(box.width - 2 * box.pad, s)
+    h_px = scale_px(box.height, s)
+    header_accent = darken_rgb(spec.accent)
+
+    draw.rounded_rectangle(
+        [(x_px, y_px), (x_px + w_px, y_px + h_px)],
+        radius=scale_px(6, s),
+        fill=spec.accent,
+        outline=LIGHT_BORDER_PANEL,
+        width=s,
+    )
+    draw.rounded_rectangle(
+        [(x_px, y_px), (x_px + scale_px(6, s), y_px + h_px)],
+        radius=scale_px(3, s),
+        fill=header_accent,
+    )
+
+    pill_x = _draw_light_header_pill(
+        draw,
+        spec.right_text,
+        fonts.get("header_kpi", fonts["header_sub"]),
+        (x_px + w_px - scale_px(14, s), y_px, h_px, int(w_px * 0.42)),
+        (header_accent, s),
+    )
+    max_title_w = max(0, pill_x - x_px - scale_px(28, s))
+    _draw_light_header_titles(draw, spec, fonts, (x_px, y_px, max_title_w, s))
+
+
+def draw_light_footer(
+    draw: ImageDraw.ImageDraw,
+    left_text: str,
+    right_text: str,
+    font: FontType,
+    box: CardBox,
+) -> None:
+    """Desenha rodape claro (padrao MPT-09) com borda superior, texto a esquerda e a direita."""
+    s = box.scale
+    y_px = scale_px(box.y0, s)
+    h_px = scale_px(box.height, s)
+    w_px = scale_px(box.width, s)
+    pad_px = scale_px(box.pad, s)
+
+    draw.rectangle([(0, y_px), (w_px, y_px + h_px)], fill=LIGHT_BG_FOOTER)
+    draw.line([(0, y_px), (w_px, y_px)], fill=LIGHT_BORDER_PANEL, width=s)
+
+    right_fit = (
+        truncate_text(draw, right_text, font, (w_px - 2 * pad_px) // 2)
+        if right_text
+        else ""
+    )
+    right_w = text_width(draw, right_fit, font) if right_fit else 0
+    if right_fit:
+        draw.text(
+            (w_px - pad_px - right_w, center_text_y(draw, right_fit, font, y_px, h_px)),
+            right_fit,
+            font=font,
+            fill=LIGHT_TEXT_MUTED,
+        )
+
+    left_max_w = w_px - 2 * pad_px - (right_w + scale_px(COL_GAP, s) if right_w else 0)
+    left_fit = truncate_text(draw, left_text, font, left_max_w)
+    if left_fit:
+        draw.text(
+            (pad_px, center_text_y(draw, left_fit, font, y_px, h_px)),
+            left_fit,
+            font=font,
+            fill=LIGHT_TEXT_SECONDARY,
+        )
+
+
 @dataclass(frozen=True)
 class PillSpec:
     """Parametros de renderizacao de pilula semantica."""
@@ -691,19 +926,22 @@ def draw_summary_banner(
         )
 
 
-def save_card_image_atomic(
+def save_card_image_atomic(  # pylint: disable=too-many-arguments
     out_path: str,
     height: int,
     draw_fn: Callable[[ImageDraw.ImageDraw], None],
     *,
     width: int = CARD_W,
     scale: int = SCALE,
+    bg_color: RGB = BG_CANVAS,
 ) -> None:
     """Renderiza imagem (em 2x + LANCZOS quando ``scale > 1``) e grava atomicamente."""
-    tmp_path = f"{out_path}.tmp"
+    out_dir = os.path.dirname(os.path.abspath(out_path)) or "."
+    fd, tmp_path = tempfile.mkstemp(prefix=".tmp_", suffix=".png", dir=out_dir)
+    os.close(fd)
     try:
         size_2x = (scale_px(width, scale), scale_px(height, scale))
-        with Image.new("RGB", size_2x, BG_CANVAS) as canvas:
+        with Image.new("RGB", size_2x, bg_color) as canvas:
             draw: ImageDraw.ImageDraw = ImageDraw.Draw(canvas)
             draw_fn(draw)
             if scale > 1:

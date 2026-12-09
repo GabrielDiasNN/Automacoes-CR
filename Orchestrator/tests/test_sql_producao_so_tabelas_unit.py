@@ -31,6 +31,7 @@ _COMENTARIO = re.compile(r"/\*.*?\*/|--[^\n]*", re.DOTALL)
 def _arquivos() -> list[Path]:
     arquivos = [p for pasta in _PASTAS for p in (_RAIZ / pasta).glob("SQL-*.sql")]
     arquivos += list((_RAIZ / "OBs Prioridade Carregamento" / "queries").glob("*.sql"))
+    arquivos += list((_RAIZ / "Mix Programacoes Tingimento" / "queries").glob("*.sql"))
     arquivos += list(
         (_RAIZ / "Produção Beneficimento" / "sql" / "templates").glob("*.sql")
     )

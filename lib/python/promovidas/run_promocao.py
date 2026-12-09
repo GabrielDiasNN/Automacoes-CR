@@ -54,14 +54,6 @@ def _resolver_destino_whatsapp(cfg: config.ConfigPromocao) -> tuple[str, str]:
     return destino, client_id
 
 
-def _resultado_card_unico(exit_code: int) -> tuple[int, bool]:
-    if exit_code == 0:
-        return 0, True
-    if exit_code in (EXIT_REAUTENTICACAO, EXIT_ADIADO):
-        return exit_code, False
-    return EXIT_FALHA_ORQUESTRACAO, False
-
-
 def _resultado_lote(entrega: hw.EntregaWhatsApp, exit_code: int) -> tuple[int, bool]:
     if entrega.status == "AllSent":
         return 0, True
@@ -93,6 +85,7 @@ def _enviar_whatsapp(
     destino, client_id = _resolver_destino_whatsapp(cfg)
     batch_in = pasta / "batch_input.json"
     batch_out = pasta / "batch_result.json"
+    hr.remove_quietly(batch_out)
     hw.write_whatsapp_batch_input(resultado.cards, pasta, batch_in)
 
     exit_code = hw.send_whatsapp(
@@ -106,9 +99,6 @@ def _enviar_whatsapp(
         batch_result_file=batch_out,
         step="dispatch",
     )
-
-    if len(resultado.cards) == 1:
-        return _resultado_card_unico(exit_code)
 
     entrega = hw.resolve_whatsapp_batch_delivery(
         resultado.cards,
@@ -148,12 +138,25 @@ def _despachar_excecoes(  # pylint: disable=too-many-arguments
         )
         return 0
 
+    kpis_card = (
+        kpis
+        if kpis is not None
+        else (
+            regras.calcular_kpis(pendentes, cfg.painel.kpis)
+            if cfg.painel.kpis
+            else None
+        )
+    )
     hr.start_step(
         ctx, "transform", mensagem=f"Gerando card(s) para {len(pendentes)} excecao(oes)"
     )
-    _, _, manifest_path = card.gerar_artefatos_whatsapp(
-        cfg, pendentes, pasta, kpis=kpis
-    )
+    try:
+        _, _, manifest_path = card.gerar_artefatos_whatsapp(
+            cfg, pendentes, pasta, kpis=kpis_card
+        )
+    except Exception:
+        hr.complete_step(ctx, ok=False)
+        raise
     hr.complete_step(ctx, ok=True)
 
     if dry_run:
@@ -166,6 +169,10 @@ def _despachar_excecoes(  # pylint: disable=too-many-arguments
     )
     try:
         code, commit = _enviar_whatsapp(ctx, cfg, pasta, manifest_path, state_tmp_path)
+    except Exception:
+        hr.complete_step(ctx, ok=False)
+        raise
+    else:
         hr.complete_step(ctx, ok=code in (0, EXIT_ADIADO))
         if commit and state_tmp_path.exists():
             os.replace(state_tmp_path, state_path)
@@ -227,7 +234,7 @@ def _executar_promocao(
         regras.filtrar_excecoes(rows, cfg.excecao.condicoes) if cfg.excecao else []
     )
     snapshot.gravar_snapshot(ctx.raiz, cfg, rows, kpis, excecoes_count=len(excecoes))
-    return _despachar_excecoes(ctx, cfg, pasta, excecoes, dry_run=dry_run, kpis=kpis)
+    return _despachar_excecoes(ctx, cfg, pasta, excecoes, dry_run=dry_run)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

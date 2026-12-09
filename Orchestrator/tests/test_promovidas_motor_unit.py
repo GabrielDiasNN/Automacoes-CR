@@ -770,6 +770,7 @@ def test_card_promovida_7_colunas_sem_colisao_e_cor_hex_invalida(
             assert bbox[2] <= prox[0]
 
 
+@pytest.mark.unitario
 def test_card_promovida_rejeita_infinity_text_e_decimal_nao_finito() -> None:
     cfg = ConfigPromocao(
         slug="teste-nf",
@@ -838,20 +839,29 @@ def test_formatar_resumo_kpis_e_chrome_pagina(tmp_path: Path) -> None:
     assert fmt_kpis({"sum:HORAS_FILA": 18, "min:DIAS_COBERTURA": 0}) == "18 h · 0 d"
     assert (
         fmt_kpis({"max:DIAS_DESDE_EMISSAO": 7, "sum:PECAS_COM_RESTRICAO": 1500})
-        == "7 d · 1.500"
+        == "7 d · 1.500 pçs"
     )
+    assert (
+        fmt_kpis({"sum:QT_UPS_FILA": 12, "sum:QT_ATRASADAS": 3}) == "12 UPs · 3 atras."
+    )
+    assert fmt_kpis({"sum:QUANTIDADE": 250}) == "250 un"
 
     cfg = _cfg_exemplo(tmp_path, modo="sombra")
-    header_sem, _, _ = montar_chrome(cfg, 11, None, 11)
+    fmt_vis = acessar_privado(card_mod, "_formatar_valor_visual")
+    assert fmt_vis(cfg, {"CD_REDUZIDO": Decimal("11848.00")}, "CD_REDUZIDO") == "11848"
+    assert (
+        fmt_vis(cfg, {"CD_REDUZIDO": Decimal("11848.50")}, "CD_REDUZIDO") == "11848.50"
+    )
+    header_sem, _, _ = montar_chrome(cfg, (11, None, 11))
     assert header_sem.right_sub == "11 itens no alerta"
 
     header_nulo, _, _ = montar_chrome(
-        cfg, 1, None, 1, kpis={"count": 1, "sum:KG_OB": None}
+        cfg, (1, None, 1), kpis={"count": 1, "sum:KG_OB": None}
     )
     assert header_nulo.right_sub == "1 item no alerta"
 
     header_com, _, _ = montar_chrome(
-        cfg, 11, None, 11, kpis={"count": 11, "sum:KG_OB": 107878.0}
+        cfg, (11, None, 11), kpis={"count": 11, "sum:KG_OB": 107878.0}
     )
     assert header_com.right_sub == "11 itens no alerta · 107.878 kg"
 
@@ -984,3 +994,772 @@ def test_despachar_excecoes_repassa_kpis_para_gerar_artefatos(
         == 0
     )
     assert capturado["kpis"] == kpis_esperados
+
+
+@pytest.mark.unitario
+def test_legenda_curta_multilinha_preserva_quebras_no_whatsapp_e_junta_no_card(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cfg = ConfigPromocao(
+        slug="quimicos-ruptura-compra",
+        nome="Controle de Químicos",
+        consulta="consulta.sql",
+        modo="sombra",
+        chave=("CD_REDUZIDO",),
+        destinos=("whatsapp", "dashboard"),
+        painel=ConfigPainel(
+            titulo="Controle de Químicos",
+            kpis=("count",),
+            colunas=("CD_REDUZIDO", "DESCRICAO"),
+        ),
+        excecao=ConfigExcecao(
+            condicoes=(),
+            renotificar_apos_horas=24.0,
+            colunas_card=("CD_REDUZIDO", "DESCRICAO"),
+            titulo_alerta="Controle de Químicos",
+            legenda="Dep.20 c/ contratipos\nDemanda: OBs+receitas\nFalta em: 1ª OB s/ saldo",
+            legenda_curta=True,
+        ),
+    )
+    subbars_desenhadas: list[str] = []
+    orig_draw_subbar = card_render.draw_subbar
+
+    def _spy_draw_subbar(
+        draw: Any,
+        text: str,
+        font: Any,
+        box: Any,
+        *,
+        right_text: str = "",
+    ) -> None:
+        subbars_desenhadas.append(text)
+        orig_draw_subbar(draw, text, font, box, right_text=right_text)
+
+    monkeypatch.setattr(card_mod, "draw_subbar", _spy_draw_subbar)
+
+    rows = [{"CD_REDUZIDO": 11848, "DESCRICAO": "COLORNYLON PRETO"}]
+    _, msg_path, manifest_path = card_mod.gerar_artefatos_whatsapp(cfg, rows, tmp_path)
+    legenda = msg_path.read_text(encoding="utf-8")
+    assert legenda == (
+        "*Controle de Químicos* — 1 item(ns)\n\n"
+        "Dep.20 c/ contratipos\n"
+        "Demanda: OBs+receitas\n"
+        "Falta em: 1ª OB s/ saldo\n"
+    )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest[0]["caption"] == legenda
+    assert (
+        "Dep.20 c/ contratipos · Demanda: OBs+receitas · Falta em: 1ª OB s/ saldo"
+        in subbars_desenhadas
+    )
+
+
+@pytest.mark.unitario
+def test_config_tema_case_insensitive_default_e_rejeicao_invalido(
+    tmp_path: Path,
+) -> None:
+    def _gravar(excecao_extra: dict[str, Any]) -> Path:
+        p = tmp_path / "promocao.json"
+        p.write_text(
+            json.dumps(
+                {
+                    "slug": "teste-tema",
+                    "nome": "Teste Tema",
+                    "consulta": "consulta.sql",
+                    "modo": "sombra",
+                    "chave": ["ID"],
+                    "destinos": ["whatsapp"],
+                    "painel": {"titulo": "T", "kpis": ["count"], "colunas": ["ID"]},
+                    "excecao": {"condicoes": [], **excecao_extra},
+                }
+            ),
+            encoding="utf-8",
+        )
+        return p
+
+    cfg_padrao = carregar_config(_gravar({}))
+    assert cfg_padrao.excecao is not None
+    assert cfg_padrao.excecao.tema == "dark"
+
+    cfg_light = carregar_config(_gravar({"tema": " LIGHT "}))
+    assert cfg_light.excecao is not None
+    assert cfg_light.excecao.tema == "light"
+
+    cfg_dark = carregar_config(_gravar({"tema": "Dark"}))
+    assert cfg_dark.excecao is not None
+    assert cfg_dark.excecao.tema == "dark"
+
+    for invalido in ("solarized", "", 123):
+        with pytest.raises(ValueError, match="excecao.tema"):
+            carregar_config(_gravar({"tema": invalido}))
+
+    repo_root = Path(__file__).resolve().parents[2]
+    cfg_quimicos = carregar_config(
+        repo_root / "Consultas Promovidas" / "quimicos-ruptura-compra" / "promocao.json"
+    )
+    assert cfg_quimicos.excecao is not None
+    assert cfg_quimicos.excecao.tema == "light"
+    assert cfg_quimicos.excecao.cor_header == "#4472C4"
+
+
+def _rgb_pixel(img: Image.Image, x: int, y: int) -> tuple[int, int, int]:
+    px = img.getpixel((x, y))
+    assert isinstance(px, tuple) and len(px) >= 3
+    return int(px[0]), int(px[1]), int(px[2])
+
+
+def _cfg_quimicos_light_teste(cor_header: str) -> ConfigPromocao:
+    return ConfigPromocao(
+        slug="quimicos-ruptura-compra",
+        nome="Controle de Químicos",
+        consulta="consulta.sql",
+        modo="sombra",
+        chave=("CD_REDUZIDO",),
+        destinos=("whatsapp", "dashboard"),
+        painel=ConfigPainel(
+            titulo="Controle de Químicos",
+            kpis=("count", "sum:FALTA_KG"),
+            colunas=("CD_REDUZIDO", "DESCRICAO", "SITUACAO_ALERTA"),
+        ),
+        excecao=ConfigExcecao(
+            condicoes=(),
+            renotificar_apos_horas=24.0,
+            colunas_card=(
+                "CD_REDUZIDO",
+                "DESCRICAO",
+                "SITUACAO_ALERTA",
+                "ESTOQUE_DISPONIVEL_KG",
+                "DEMANDA_OBS_KG",
+                "FALTA_KG",
+                "HORARIO_FALTA",
+                "ENTRADA_FUTURA_KG",
+            ),
+            titulo_alerta="Controle de Químicos",
+            cor_header=cor_header,
+            tema="light",
+            coluna_unidade="UNIDADE_ESTOQUE",
+            colunas_unidade=(
+                "ESTOQUE_DISPONIVEL_KG",
+                "DEMANDA_OBS_KG",
+                "FALTA_KG",
+                "ENTRADA_FUTURA_KG",
+            ),
+            sublinha_coluna="DETALHE_CONTRATIPOS",
+            legenda="Dep.20 c/ contratipos\nFalta em: 1ª OB s/ saldo",
+            legenda_curta=True,
+        ),
+    )
+
+
+def _limites_bandas_light() -> tuple[int, int, int, int, int, int]:
+    light_pad = int(acessar_privado(card_mod, "_LIGHT_PAD"))
+    light_hdr_h = int(acessar_privado(card_mod, "_LIGHT_HEADER_H"))
+    light_gap = int(acessar_privado(card_mod, "_LIGHT_SECTION_GAP"))
+    light_sec_h = int(acessar_privado(card_mod, "_LIGHT_SECTION_TITLE_H"))
+    light_th_h = int(acessar_privado(card_mod, "_LIGHT_TABLE_HEADER_H"))
+    compact_row_h = int(acessar_privado(card_mod, "_COMPACT_ROW_H"))
+    panel_y = light_pad + light_hdr_h + light_gap
+    th_y = panel_y + light_sec_h
+    body_y = th_y + light_th_h
+    return light_pad, light_hdr_h, panel_y, th_y, body_y, compact_row_h
+
+
+def _assert_bandas_sem_sobreposicao(
+    desenhos: list[tuple[float, float, str, Any]],
+    th_y: int,
+    body_y: int,
+    compact_row_h: int,
+) -> None:
+    s = card_render.SCALE
+    with Image.new("RGB", (card_mod.CARD_W * s, 100)) as probe:
+        probe_draw = ImageDraw.Draw(probe)
+        for band_start, band_end in (
+            (th_y * s, body_y * s),
+            (body_y * s, (body_y + compact_row_h) * s),
+        ):
+            band_items = sorted(
+                (d for d in desenhos if band_start <= d[1] < band_end),
+                key=lambda item: item[0],
+            )
+            assert len(band_items) == 8
+            for atual, prox in zip(band_items, band_items[1:], strict=False):
+                bbox = probe_draw.textbbox(
+                    (atual[0], atual[1]), atual[2], font=atual[3]
+                )
+                assert bbox[2] <= prox[0]
+
+
+def _assert_chrome_e_bandas_light(
+    desenhos: list[tuple[float, float, str, Any]],
+) -> None:
+    s = card_render.SCALE
+    light_pad, light_hdr_h, panel_y, th_y, body_y, compact_row_h = (
+        _limites_bandas_light()
+    )
+    header_texts = {
+        t
+        for _, y, t, _ in desenhos
+        if light_pad * s <= y < (light_pad + light_hdr_h) * s
+    }
+    strip_texts = {t for _, y, t, _ in desenhos if panel_y * s <= y < th_y * s}
+    assert "Controle de Químicos" in header_texts
+    assert "Modo sombra" in header_texts
+    assert "Controle de Químicos · Modo sombra" not in header_texts
+    assert "Itens em alerta" in strip_texts
+    assert "Modo sombra" not in strip_texts
+    assert "Controle de Químicos" not in strip_texts
+    _assert_bandas_sem_sobreposicao(desenhos, th_y, body_y, compact_row_h)
+
+
+@pytest.mark.unitario
+def test_card_promovida_tema_light_mpt09_sem_zebra_sublinhas_e_severidades(
+    tmp_path: Path,
+) -> None:
+    cfg = _cfg_quimicos_light_teste("#4472C4")
+    rows = [
+        {
+            "CD_REDUZIDO": 11848,
+            "DESCRICAO": "COLORNYLON PRETO",
+            "SITUACAO_ALERTA": "CRITICO",
+            "ESTOQUE_DISPONIVEL_KG": 150.5,
+            "DEMANDA_OBS_KG": 601.0,
+            "FALTA_KG": 450.5,
+            "HORARIO_FALTA": "2026-12-08T10:30:00",
+            "ENTRADA_FUTURA_KG": 200.0,
+            "UNIDADE_ESTOQUE": "KG",
+            "DETALHE_CONTRATIPOS": (
+                "11848 · COLORNYLON PRETO (120.5 kg); 21900 · PRETO BASE (30.0 kg)"
+            ),
+        },
+        {
+            "CD_REDUZIDO": 12001,
+            "DESCRICAO": "DISPERSOL AZUL",
+            "SITUACAO_ALERTA": "ALERTA",
+            "ESTOQUE_DISPONIVEL_KG": 300.0,
+            "DEMANDA_OBS_KG": 280.0,
+            "FALTA_KG": 0.0,
+            "HORARIO_FALTA": None,
+            "ENTRADA_FUTURA_KG": 0.0,
+            "UNIDADE_ESTOQUE": "KG",
+            "DETALHE_CONTRATIPOS": "",
+        },
+    ]
+
+    parse_sublinhas = acessar_privado(card_mod, "_parse_sublinhas")
+    assert parse_sublinhas(cfg, rows[0]) == [
+        ("11848", "COLORNYLON PRETO", "120,50 kg"),
+        ("21900", "PRETO BASE", "30,00 kg"),
+    ]
+
+    png_path, msg_path, manifest_path = gerar_artefatos_whatsapp(cfg, rows, tmp_path)
+    assert png_path.is_file()
+    assert msg_path.is_file()
+    assert manifest_path.is_file()
+
+    with Image.open(png_path) as img:
+        assert img.format == "PNG"
+        assert img.width == card_mod.CARD_W
+        assert img.width / img.height <= card_render.WHATSAPP_MAX_ASPECT
+        # Canvas externo branco (#FFFFFF)
+        assert img.getpixel((5, 5)) == (255, 255, 255)
+        # Cabecalho arredondado #4472C4 e filete #2F5597
+        assert img.getpixel((23, 50)) == (47, 85, 151)
+        assert img.getpixel((500, 50)) == (68, 114, 196)
+        # Faixa de secao #EFF4FC (y = 20 + 64 + 14 = 98..126)
+        assert img.getpixel((400, 102)) == (239, 244, 252)
+        # Cabecalho de tabela #4472C4 (y = 126..154)
+        assert img.getpixel((300, 129)) == (68, 114, 196)
+        # Linha 0 (CRITICO, y = 154..188): filete #DC2626 e fundo branco #FFFFFF sem zebra
+        px_red = _rgb_pixel(img, 22, 170)
+        assert px_red[0] >= 210 and px_red[1] <= 50 and px_red[2] <= 50
+        assert img.getpixel((450, 158)) == (255, 255, 255)
+        # Sub-linha 3B (y = 188..230): fundo #F8FAFC
+        assert img.getpixel((500, 205)) == (248, 250, 252)
+        # Linha 1 (ALERTA, y = 230..264): filete #D97706 e fundo branco #FFFFFF sem zebra
+        px_amber = _rgb_pixel(img, 22, 245)
+        assert px_amber[0] >= 210 and 110 <= px_amber[1] <= 135 and px_amber[2] <= 20
+        assert img.getpixel((450, 234)) == (255, 255, 255)
+        # Rodape #F4F6FA
+        assert img.getpixel((500, img.height - 10)) == (244, 246, 250)
+
+    # Sem sublinha_coluna, tambem respeita WHATSAPP_MAX_ASPECT com 1 linha
+    cfg_simples = ConfigPromocao(
+        slug="teste-light-simples",
+        nome="Teste Light Simples",
+        consulta="consulta.sql",
+        modo="producao",
+        chave=("CD_REDUZIDO",),
+        destinos=("whatsapp",),
+        painel=ConfigPainel(titulo="Teste", kpis=("count",), colunas=("CD_REDUZIDO",)),
+        excecao=ConfigExcecao(
+            condicoes=(),
+            renotificar_apos_horas=24.0,
+            colunas_card=("CD_REDUZIDO", "SITUACAO_ALERTA", "FALTA_KG"),
+            titulo_alerta="Teste Light",
+            tema="light",
+        ),
+    )
+    dir_simples = tmp_path / "simples"
+    dir_simples.mkdir()
+    png_simples, _, _ = gerar_artefatos_whatsapp(
+        cfg_simples,
+        [{"CD_REDUZIDO": 100, "SITUACAO_ALERTA": "CRITICO", "FALTA_KG": 50.0}],
+        dir_simples,
+    )
+    with Image.open(png_simples) as img_s:
+        assert img_s.width == card_mod.CARD_W
+        assert img_s.width / img_s.height <= card_render.WHATSAPP_MAX_ASPECT
+        assert img_s.getpixel((5, 5)) == (255, 255, 255)
+
+
+@pytest.mark.unitario
+def test_card_promovida_tema_light_chrome_sem_duplicacao_colisao_e_cor_header(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cfg = _cfg_quimicos_light_teste("#0F766E")
+    rows = [
+        {
+            "CD_REDUZIDO": 118480,
+            "DESCRICAO": "CORANTE DISPERSO AZUL MARINHO CONCENTRADO EXTRA",
+            "SITUACAO_ALERTA": "CRITICO",
+            "ESTOQUE_DISPONIVEL_KG": 1250.75,
+            "DEMANDA_OBS_KG": 5214.45,
+            "FALTA_KG": 3963.70,
+            "HORARIO_FALTA": "2026-12-08T14:45:00",
+            "ENTRADA_FUTURA_KG": 1500.00,
+            "UNIDADE_ESTOQUE": "KG",
+            "DETALHE_CONTRATIPOS": (
+                "118480 · CORANTE DISPERSO AZUL (29.88 kg); 219001 · AZUL BASE (10.0 kg)"
+            ),
+        }
+    ]
+
+    montar_chrome = acessar_privado(card_mod, "_montar_chrome_pagina")
+    header_spec, _, _ = montar_chrome(cfg, (1, None, 1), page_rows=rows)
+    assert header_spec.subtitle == "Modo sombra"
+
+    desenhos: list[tuple[float, float, str, Any]] = []
+    orig_text = ImageDraw.ImageDraw.text
+
+    def spy_text(
+        self: Any, xy: tuple[float, float], text: str, *args: Any, **kwargs: Any
+    ) -> Any:
+        desenhos.append((float(xy[0]), float(xy[1]), text, kwargs.get("font")))
+        return orig_text(self, xy, text, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", spy_text)
+    png_path, _, _ = gerar_artefatos_whatsapp(cfg, rows, tmp_path)
+    _assert_chrome_e_bandas_light(desenhos)
+
+    with Image.open(png_path) as img:
+        assert img.getpixel((500, 50)) == (15, 118, 110)
+        assert img.getpixel((23, 50)) == card_render.darken_rgb((15, 118, 110))
+        assert img.getpixel((300, 129)) == (15, 118, 110)
+
+
+@pytest.mark.unitario
+def test_resumo_subbar_alertas_ordena_horario_falta_cronologicamente() -> None:
+    resumo_fn = acessar_privado(card_mod, "_resumo_subbar_alertas")
+    resumo = resumo_fn(
+        [
+            {
+                "SITUACAO_ALERTA": "ALERTA",
+                "FALTA_KG": 10.0,
+                "HORARIO_FALTA": "2026-12-01T08:00:00",
+            },
+            {
+                "SITUACAO_ALERTA": "CRITICO",
+                "FALTA_KG": 20.0,
+                "HORARIO_FALTA": "2026-11-30T22:15:00",
+            },
+        ]
+    )
+    assert resumo == "1 crítico · 1 alerta · Falta: 30 kg · 1ª falta: 30/11 22:15"
+
+
+@pytest.mark.unitario
+def test_kpis_card_sobre_pendentes_e_reconciliacao_card_unico(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("AUTOMACAO_ALERT_WHATSAPP", "grupo-alerta@g.us")
+    cfg = _cfg_exemplo(tmp_path, modo="sombra")
+    (tmp_path / "consulta.sql").write_text("SELECT 1 FROM DUAL", encoding="utf-8")
+    # OB 100 ja notificada dentro do TTL; apenas OB 200 entra em pendentes
+    gravar_estado(
+        tmp_path / "seen_state.json",
+        {"100": datetime.now(UTC).isoformat()},
+        exec_id="PREV",
+    )
+
+    rows_sql = [
+        {"NUMERO_OB": "100", "RISCO": "CRITICO", "AUTONOMIA": 1.0, "KG_OB": 500.0},
+        {"NUMERO_OB": "200", "RISCO": "CRITICO", "AUTONOMIA": 2.0, "KG_OB": 40.0},
+    ]
+    capturado_kpis: list[Any] = []
+    orig_gerar = card_mod.gerar_artefatos_whatsapp
+
+    def _spy_gerar(
+        cfg_arg: ConfigPromocao,
+        pendentes_arg: Any,
+        pasta_arg: Path,
+        kpis: Any = None,
+    ) -> tuple[Path, Path, Path]:
+        capturado_kpis.append(kpis)
+        return orig_gerar(cfg_arg, pendentes_arg, pasta_arg, kpis=kpis)
+
+    monkeypatch.setattr(card_mod, "gerar_artefatos_whatsapp", _spy_gerar)
+    monkeypatch.setattr(hr, "run_preflight", lambda *_a, **_k: True)
+    monkeypatch.setattr(
+        "promovidas.extracao.executar_consulta_promovida",
+        lambda *_a, **_k: rows_sql,
+    )
+
+    spec = hr.AutomationSpec(
+        automacao=cfg.nome,
+        slug=cfg.slug,
+        trace_slug=cfg.slug,
+        lock_key="TEST-PEND-KPI",
+        log_dir=tmp_path / "Logs",
+        non_failure_codes=(0, 2, 22),
+    )
+    ctx = hr.create_run_context(spec, exec_id="TEST-PEND", project_root=tmp_path)
+
+    # Sem batch_result.json (mesmo com exit_code=0), lote de 1 card NAO commita seen_state
+    monkeypatch.setattr(hw, "send_whatsapp", lambda *_a, **_k: 0)
+    code_sem_res = _executar_promocao(ctx, cfg, tmp_path, dry_run=False)
+    assert code_sem_res == 4
+    assert capturado_kpis[-1] == {"count": 1, "sum:KG_OB": 40.0, "min:AUTONOMIA": 2.0}
+    assert set(ler_estado(tmp_path / "seen_state.json").keys()) == {"100"}
+
+    # Com batch_result.json indicando success=False, NAO commita seen_state
+    def _fake_fail_single(*_a: Any, **kwargs: Any) -> int:
+        Path(kwargs["batch_result_file"]).write_text(
+            json.dumps([{"phase_key": f"{cfg.slug}_p01", "success": False}]),
+            encoding="utf-8",
+        )
+        return 0
+
+    monkeypatch.setattr(hw, "send_whatsapp", _fake_fail_single)
+    assert _executar_promocao(ctx, cfg, tmp_path, dry_run=False) == 4
+    assert set(ler_estado(tmp_path / "seen_state.json").keys()) == {"100"}
+
+    # Com batch_result.json indicando success=True e exit_code=0, commita seen_state
+    def _fake_ok_single(*_a: Any, **kwargs: Any) -> int:
+        Path(kwargs["batch_result_file"]).write_text(
+            json.dumps([{"phase_key": f"{cfg.slug}_p01", "success": True}]),
+            encoding="utf-8",
+        )
+        return 0
+
+    monkeypatch.setattr(hw, "send_whatsapp", _fake_ok_single)
+    assert _executar_promocao(ctx, cfg, tmp_path, dry_run=False) == 0
+    assert set(ler_estado(tmp_path / "seen_state.json").keys()) == {"100", "200"}
+
+
+@pytest.mark.unitario
+def test_config_excecao_whatsapp_fallback_e_validacoes_tipos(tmp_path: Path) -> None:
+    def _gravar(dados: dict[str, Any]) -> Path:
+        p = tmp_path / "promocao.json"
+        p.write_text(json.dumps(dados), encoding="utf-8")
+        return p
+
+    base: dict[str, Any] = {
+        "slug": "teste-cfg",
+        "nome": "Teste Config",
+        "consulta": "consulta.sql",
+        "modo": "producao",
+        "chave": ["ID"],
+        "destinos": ["whatsapp"],
+        "painel": {"titulo": "Painel", "kpis": ["count"], "colunas": ["ID"]},
+        "destino_whatsapp_env": "ENV_RAIZ",
+        "client_id_whatsapp": "client-raiz",
+        "excecao": {
+            "condicoes": [{"coluna": "QTD", "op": "gt", "valor": 0}],
+            "destino_whatsapp_env": "ENV_EXC",
+            "client_id_whatsapp": "client-exc",
+        },
+    }
+    cfg_exc = carregar_config(_gravar(base))
+    assert cfg_exc.excecao is not None
+    assert cfg_exc.excecao.destino_whatsapp_env == "ENV_EXC"
+    assert cfg_exc.excecao.client_id_whatsapp == "client-exc"
+
+    del base["excecao"]["destino_whatsapp_env"]
+    del base["excecao"]["client_id_whatsapp"]
+    cfg_raiz = carregar_config(_gravar(base))
+    assert cfg_raiz.excecao is not None
+    assert cfg_raiz.excecao.destino_whatsapp_env == "ENV_RAIZ"
+    assert cfg_raiz.excecao.client_id_whatsapp == "client-raiz"
+
+    invalidos: list[dict[str, Any]] = [
+        {**base, "chave": [123]},
+        {**base, "destinos": [True]},
+        {**base, "excecao": {"legenda_curta": "false"}},
+        {**base, "excecao": {"legenda": 123}},
+        {**base, "excecao": {"sublinha_coluna": 456}},
+        {
+            **base,
+            "excecao": {"condicoes": [{"coluna": "X", "op": "gt", "valor": True}]},
+        },
+        {
+            **base,
+            "excecao": {"condicoes": [{"coluna": "X", "op": "lte", "valor": "10"}]},
+        },
+        {**base, "excecao": {"condicoes": [{"coluna": "X", "op": "in", "valor": []}]}},
+        {
+            **base,
+            "excecao": {"condicoes": [{"coluna": "X", "op": "not_in", "valor": "A"}]},
+        },
+    ]
+    for payload in invalidos:
+        with pytest.raises(ValueError):
+            carregar_config(_gravar(payload))
+
+
+@pytest.mark.unitario
+def test_complete_step_false_em_excecao_transform_e_dispatch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("AUTOMACAO_ALERT_WHATSAPP", "grupo@g.us")
+    cfg = _cfg_exemplo(tmp_path, modo="sombra")
+    spec = hr.AutomationSpec(
+        automacao=cfg.nome,
+        slug=cfg.slug,
+        trace_slug=cfg.slug,
+        lock_key="TEST-EXC-STEP",
+        log_dir=tmp_path / "Logs",
+        non_failure_codes=(0, 2, 22),
+    )
+    ctx = hr.create_run_context(spec, exec_id="TEST-EXC", project_root=tmp_path)
+    steps_ok: list[bool] = []
+    orig_complete = hr.complete_step
+
+    def _spy_complete(ctx_arg: Any, *, ok: bool = True, **_k: Any) -> None:
+        steps_ok.append(ok)
+        orig_complete(ctx_arg, ok=ok)
+
+    monkeypatch.setattr(hr, "complete_step", _spy_complete)
+    excecoes = [{"NUMERO_OB": "1", "RISCO": "CRITICO", "AUTONOMIA": 1.0, "KG_OB": 10.0}]
+
+    monkeypatch.setattr(
+        card_mod,
+        "gerar_artefatos_whatsapp",
+        lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("falha transform")),
+    )
+    with pytest.raises(RuntimeError, match="falha transform"):
+        _despachar_excecoes(ctx, cfg, tmp_path, excecoes, dry_run=False)
+    assert steps_ok == [False]
+
+    steps_ok.clear()
+    monkeypatch.undo()
+    monkeypatch.setenv("AUTOMACAO_ALERT_WHATSAPP", "grupo@g.us")
+    monkeypatch.setattr(hr, "complete_step", _spy_complete)
+    monkeypatch.setattr(
+        hw,
+        "send_whatsapp",
+        lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("falha dispatch")),
+    )
+    with pytest.raises(RuntimeError, match="falha dispatch"):
+        _despachar_excecoes(ctx, cfg, tmp_path, excecoes, dry_run=False)
+    assert steps_ok == [True, False]
+    assert not (tmp_path / "seen_state.json.tmp").exists()
+
+
+def _make_spy_text(desenhos: list[tuple[float, float, str, Any]], orig: Any) -> Any:
+    def _spy_text(
+        self: Any,
+        xy: tuple[float, float],
+        text: str,
+        *args: Any,
+        **kwargs: Any,
+    ) -> Any:
+        desenhos.append((float(xy[0]), float(xy[1]), text, kwargs.get("fill")))
+        return orig(self, xy, text, *args, **kwargs)
+
+    return _spy_text
+
+
+def _executar_render_com_spy_texto(
+    monkeypatch: pytest.MonkeyPatch, hex_cor: str, pasta: Path
+) -> list[tuple[float, float, str, Any]]:
+    desenhos: list[tuple[float, float, str, Any]] = []
+    monkeypatch.setattr(
+        ImageDraw.ImageDraw,
+        "text",
+        _make_spy_text(desenhos, ImageDraw.ImageDraw.text),
+    )
+    rows = [
+        {
+            "CD_REDUZIDO": 101,
+            "DESCRICAO": "ITEM CLARO",
+            "SITUACAO_ALERTA": "CRITICO",
+            "ESTOQUE_DISPONIVEL_KG": 10.0,
+            "DEMANDA_OBS_KG": 50.0,
+            "FALTA_KG": 40.0,
+            "HORARIO_FALTA": "2026-12-08T10:30:00",
+            "ENTRADA_FUTURA_KG": 0.0,
+            "UNIDADE_ESTOQUE": "KG",
+            "DETALHE_CONTRATIPOS": "",
+        }
+    ]
+    gerar_artefatos_whatsapp(_cfg_quimicos_light_teste(hex_cor), rows, pasta)
+    monkeypatch.undo()
+    return desenhos
+
+
+@pytest.mark.unitario
+def test_contraste_luminancia_clara_e_regressao_render_card_render(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Luminancia alta alterna texto de cabecalho, pill e tabela para cores escuras
+    for hex_cor in ("#38BDF8", "#F59E0B", "#A78BFA"):
+        pasta = tmp_path / hex_cor.strip("#")
+        pasta.mkdir()
+        desenhos = _executar_render_com_spy_texto(monkeypatch, hex_cor, pasta)
+        assert {f for _, _, t, f in desenhos if t == "Controle de Químicos"} == {
+            card_render.LIGHT_TEXT_PRIMARY
+        }
+        assert {f for _, _, t, f in desenhos if t == "Modo sombra"} == {
+            card_render.LIGHT_TEXT_SECONDARY
+        }
+        assert {f for _, _, t, f in desenhos if t == "Reduzido"} == {
+            card_render.LIGHT_TEXT_PRIMARY
+        }
+
+    # Pill clara (#FEF08A) tambem aciona texto escuro no _draw_light_header_pill
+    with Image.new("RGB", (800, 160), card_render.LIGHT_BG_CANVAS) as img_pill:
+        draw = ImageDraw.Draw(img_pill)
+        fills_pill: list[Any] = []
+        orig_dt = draw.text
+
+        def _cap_pill(xy: Any, text: str, *args: Any, **kwargs: Any) -> Any:
+            fills_pill.append((text, kwargs.get("fill")))
+            return orig_dt(xy, text, *args, **kwargs)
+
+        monkeypatch.setattr(draw, "text", _cap_pill)
+        card_render.draw_light_rounded_header(
+            draw,
+            card_render.CardHeaderSpec(
+                title="Titulo",
+                subtitle="Sub",
+                right_text="99 itens muito longos para testar padding",
+                accent=(254, 240, 138),
+            ),
+            card_render.load_card_fonts(),
+        )
+        assert any(fill == card_render.LIGHT_TEXT_PRIMARY for _, fill in fills_pill)
+
+    # truncate_text com busca binaria sobre texto > 240 chars e truncate_message vazio
+    with Image.new("RGB", (4000, 100), (0, 0, 0)) as probe:
+        pdraw = ImageDraw.Draw(probe)
+        font_p = card_render.load_font(20)
+        alvo_w = card_render.text_width(pdraw, "i" * 260 + "…", font_p)
+        assert len(card_render.truncate_text(pdraw, "i" * 300, font_p, alvo_w)) == 261
+
+    assert card_render.truncate_message("*Titulo*", []) == "*Titulo*\n"
+    assert (
+        len(card_render.truncate_message("*Titulo muito longo*", [], max_chars=10))
+        <= 10
+    )
+
+
+def _assert_sublinhas_1col_e_colunas(tmp_path: Path) -> None:
+    cfg_1col = ConfigPromocao(
+        slug="teste-1col",
+        nome="Teste 1 Col",
+        consulta="consulta.sql",
+        modo="sombra",
+        chave=("CD_REDUZIDO",),
+        destinos=("whatsapp",),
+        painel=ConfigPainel(titulo="Teste", kpis=("count",), colunas=("CD_REDUZIDO",)),
+        excecao=ConfigExcecao(
+            condicoes=(),
+            renotificar_apos_horas=24.0,
+            colunas_card=("CD_REDUZIDO",),
+            titulo_alerta="Teste 1 Col",
+            sublinha_coluna="DETALHE_CONTRATIPOS",
+            tema="dark",
+        ),
+    )
+    parse_sub = acessar_privado(card_mod, "_parse_sublinhas")
+    assert parse_sub(
+        cfg_1col,
+        {
+            "DETALHE_CONTRATIPOS": "11848 · CORANTE (1.200,5 kg); 21900 · SOLVENTE (50,0 L)"
+        },
+    ) == [
+        ("11848", "CORANTE", "1.200,50 kg"),
+        ("21900", "SOLVENTE", "50,00 L"),
+    ]
+
+    dir_1col = tmp_path / "onecol"
+    dir_1col.mkdir()
+    png_1col, _, _ = gerar_artefatos_whatsapp(
+        cfg_1col,
+        [{"CD_REDUZIDO": 11848, "DETALHE_CONTRATIPOS": "11848 · CORANTE (1.200,5 kg)"}],
+        dir_1col,
+    )
+    with Image.open(png_1col) as img_1c:
+        assert img_1c.width / img_1c.height <= card_render.WHATSAPP_MAX_ASPECT
+
+
+@pytest.mark.unitario
+def test_sublinhas_milhar_unidade_col_unica_e_paginacao_altura_e_subbar(
+    tmp_path: Path,
+) -> None:
+    _assert_sublinhas_1col_e_colunas(tmp_path)
+
+    # _calcular_colunas_tabela com 8 colunas em largura estreita nao extrapola total_w - pad_x
+    calc_cols = acessar_privado(card_mod, "_calcular_colunas_tabela")
+    specs_estreitas = calc_cols(
+        ("C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8"),
+        [],
+        pad_x=20,
+        total_w=360,
+    )
+    assert specs_estreitas[-1].x + specs_estreitas[-1].width <= 340
+
+    # _resumo_subbar_alertas aceita "CRÍTICO" com acento e espacos
+    resumo_fn = acessar_privado(card_mod, "_resumo_subbar_alertas")
+    assert resumo_fn([{"SITUACAO_ALERTA": " crítico ", "FALTA_KG": 12.5}]) == (
+        "1 crítico · Falta: 12,5 kg"
+    )
+
+    # Paginacao por teto de altura quando sublinha_coluna gera muitos itens
+    cfg_sub = ConfigPromocao(
+        slug="teste-sub-alt",
+        nome="Teste Sub Alt",
+        consulta="consulta.sql",
+        modo="sombra",
+        chave=("CD_REDUZIDO",),
+        destinos=("whatsapp",),
+        painel=ConfigPainel(titulo="T", kpis=("count",), colunas=("CD_REDUZIDO",)),
+        excecao=ConfigExcecao(
+            condicoes=(),
+            renotificar_apos_horas=24.0,
+            colunas_card=("CD_REDUZIDO", "SITUACAO_ALERTA", "FALTA_KG"),
+            titulo_alerta="Teste Sub Alt",
+            itens_por_pagina=25,
+            sublinha_coluna="DETALHE_CONTRATIPOS",
+            legenda_curta=True,
+            tema="light",
+        ),
+    )
+    sub_texto = "; ".join(f"{1000+j} · ITEM {j} (10.0 kg)" for j in range(8))
+    rows_altas = [
+        {
+            "CD_REDUZIDO": i,
+            "SITUACAO_ALERTA": "CRÍTICO" if i < 20 else "ALERTA",
+            "FALTA_KG": 10.0,
+            "DETALHE_CONTRATIPOS": sub_texto,
+        }
+        for i in range(25)
+    ]
+    dir_alt = tmp_path / "alt"
+    dir_alt.mkdir()
+    _, _, man_alt = gerar_artefatos_whatsapp(cfg_sub, rows_altas, dir_alt)
+    manifest = json.loads(man_alt.read_text(encoding="utf-8"))
+    assert len(manifest) >= 2
+    for entry in manifest:
+        with Image.open(dir_alt / entry["image_path"]) as img_p:
+            assert img_p.height <= 2200

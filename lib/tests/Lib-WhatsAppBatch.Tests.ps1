@@ -332,6 +332,68 @@ Describe "Invoke-WhatsAppDaemonSend" {
         }
         Invoke-EnvioDaemonTeste | Should -Be 24
     }
+
+    It "envia quoted_message_id no corpo quando QuotedMessageId e informado e grava SendResultFile em UTF-8 sem BOM no HTTP 200" {
+        $dir = Join-Path $TestDrive ("wa_send_res_" + [guid]::NewGuid().ToString("N"))
+        $resultFile = Join-Path $dir "sub\send_result.json"
+        $payloadResp = '{"ok":true,"message_id":"true_5511999999999@c.us_M1","quoted_message_id":"true_5511999999999@c.us_Q1","fallback_without_quote":false}'
+        Mock Invoke-WebRequest -ModuleName Lib-WhatsAppBatch {
+            [pscustomobject]@{ StatusCode = 200; Content = $payloadResp }
+        }.GetNewClosure()
+
+        $codigo = Invoke-WhatsAppDaemonSend `
+            -Port "8765" -Token ("t" * 40) -ExecId "exec-quote" -ClientId "hub-global" `
+            -ChatTarget "5511999999999" -Caption "Resposta" `
+            -QuotedMessageId "  true_5511999999999@c.us_Q1  " -SendResultFile $resultFile
+
+        $codigo | Should -Be 0
+        Should -Invoke Invoke-WebRequest -ModuleName Lib-WhatsAppBatch -Times 1 -Exactly -ParameterFilter {
+            $bodyJson = ([System.Text.Encoding]::UTF8.GetString($Body)) | ConvertFrom-Json
+            $bodyJson.quoted_message_id -eq "true_5511999999999@c.us_Q1"
+        }
+        Test-Path -LiteralPath $resultFile | Should -BeTrue
+        $bytes = [System.IO.File]::ReadAllBytes($resultFile)
+        (($bytes[0] -eq 239) -and ($bytes[1] -eq 187) -and ($bytes[2] -eq 191)) | Should -BeFalse
+        $parsed = [System.IO.File]::ReadAllText($resultFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $parsed.ok | Should -BeTrue
+        $parsed.message_id | Should -Be "true_5511999999999@c.us_M1"
+        $parsed.quoted_message_id | Should -Be "true_5511999999999@c.us_Q1"
+        $parsed.fallback_without_quote | Should -BeFalse
+    }
+
+    It "nao inclui quoted_message_id quando vazio e nao grava SendResultFile em erro HTTP" {
+        $dir = Join-Path $TestDrive ("wa_send_err_" + [guid]::NewGuid().ToString("N"))
+        $resultFile = Join-Path $dir "send_result.json"
+        Mock Invoke-WebRequest -ModuleName Lib-WhatsAppBatch {
+            throw ([FakeHttpErrorException]::new("HTTP 503", [FakeHttpResponse]::new(503, '{"error":"not_connected"}')))
+        }
+
+        $codigo = Invoke-WhatsAppDaemonSend `
+            -Port "8765" -Token ("t" * 40) -ExecId "exec-err" -ClientId "hub-global" `
+            -ChatTarget "5511999999999" -Caption "Sem quote" `
+            -QuotedMessageId "   " -SendResultFile $resultFile
+
+        $codigo | Should -Be 22
+        Should -Invoke Invoke-WebRequest -ModuleName Lib-WhatsAppBatch -Times 1 -Exactly -ParameterFilter {
+            $bodyJson = ([System.Text.Encoding]::UTF8.GetString($Body)) | ConvertFrom-Json
+            $null -eq $bodyJson.PSObject.Properties["quoted_message_id"]
+        }
+        Test-Path -LiteralPath $resultFile | Should -BeFalse
+    }
+
+    It "mantem return 0 quando HTTP 200 ja confirmou envio mas falha ao gravar SendResultFile" {
+        $dirExistente = Join-Path $TestDrive ("wa_send_dir_err_" + [guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Path $dirExistente -Force | Out-Null
+        Mock Invoke-WebRequest -ModuleName Lib-WhatsAppBatch {
+            [pscustomobject]@{ StatusCode = 200; Content = '{"ok":true,"message_id":"m1"}' }
+        }
+
+        # Passar um diretorio existente como arquivo causa falha de I/O no WriteAllText, mas HTTP 200 deve retornar 0
+        $codigo = Invoke-WhatsAppDaemonSend `
+            -Port "8765" -Token ("t" * 40) -ExecId "exec-io-err" -ClientId "hub-global" `
+            -ChatTarget "5511999999999" -Caption "Texto" -SendResultFile $dirExistente
+        $codigo | Should -Be 0
+    }
 }
 
 Describe "Select-WhatsAppStaleProcessIds" {
@@ -384,6 +446,37 @@ Describe "Select-WhatsAppStaleProcessIds" {
         $ids = @(Select-WhatsAppStaleProcessIds -Processes @() -DaemonPids @() -Now $agora)
         $ids.Count | Should -Be 0
     }
+
+    It "com -ClientId filtra chrome.exe por --user-data-dir/session-<ClientId> e node.exe por WhatsApp-Core.js protegendo outros perfis, open-whatsapp-session.js e Dashboard" {
+        $agora = [datetime]"2026-11-18 12:00:00"
+        $antigo = $agora.AddMinutes(-5)
+        $procs = @(
+            New-ProcessoFake -Id 10 -Pai 1 -Nome "chrome.exe" -Cmd 'chrome --user-data-dir=auth\session-hub-global --type=browser' -Caminho 'Chrome\chrome.exe' -Criacao $antigo
+            New-ProcessoFake -Id 11 -Pai 1 -Nome "chrome.exe" -Cmd 'chrome --user-data-dir=auth\session-outro --type=browser' -Caminho 'Chrome\chrome.exe' -Criacao $antigo
+            New-ProcessoFake -Id 12 -Pai 1 -Nome "chrome.exe" -Cmd 'chrome --type=renderer' -Caminho 'Chrome\chrome.exe' -Criacao $antigo
+            New-ProcessoFake -Id 13 -Pai 1 -Nome "node.exe" -Cmd 'node Automacoes\lib\WhatsApp-Core.js exec AUTO hub-global' -Caminho 'node.exe' -Criacao $antigo
+            New-ProcessoFake -Id 14 -Pai 1 -Nome "node.exe" -Cmd 'node Automacoes\lib\open-whatsapp-session.js' -Caminho 'node.exe' -Criacao $antigo
+            New-ProcessoFake -Id 15 -Pai 1 -Nome "node.exe" -Cmd 'node Automacoes\Dashboard\node_modules\vite\bin\vite.js' -Caminho 'node.exe' -Criacao $antigo
+        )
+        $ids = @(Select-WhatsAppStaleProcessIds -Processes $procs -DaemonPids @() -Now $agora -ClientId "hub-global")
+        (($ids | Sort-Object) -join ",") | Should -Be "10,13"
+    }
+
+    It "com -ClientId em node.exe exige argumento delimitado (mesmo ClientId vs outro vs prefixo similar hub vs hub-global)" {
+        $agora = [datetime]"2026-11-18 12:00:00"
+        $antigo = $agora.AddMinutes(-5)
+        $procs = @(
+            New-ProcessoFake -Id 20 -Pai 1 -Nome "node.exe" -Cmd 'node "Automacoes\lib\WhatsApp-Core.js" "exec-1" "AUTO" "hub" "5511999999999"' -Caminho 'node.exe' -Criacao $antigo
+            New-ProcessoFake -Id 21 -Pai 1 -Nome "node.exe" -Cmd 'node Automacoes\lib\WhatsApp-Core.js exec-2 AUTO hub' -Caminho 'node.exe' -Criacao $antigo
+            New-ProcessoFake -Id 22 -Pai 1 -Nome "node.exe" -Cmd 'node "Automacoes\lib\WhatsApp-Core.js" "exec-3" "AUTO" "hub-global" "5511999999999"' -Caminho 'node.exe' -Criacao $antigo
+            New-ProcessoFake -Id 23 -Pai 1 -Nome "node.exe" -Cmd 'node Automacoes\lib\WhatsApp-Core.js exec-4 AUTO outro-perfil 5511999999999' -Caminho 'node.exe' -Criacao $antigo
+        )
+        $idsHub = @(Select-WhatsAppStaleProcessIds -Processes $procs -DaemonPids @() -Now $agora -ClientId "hub")
+        (($idsHub | Sort-Object) -join ",") | Should -Be "20,21"
+
+        $idsHubGlobal = @(Select-WhatsAppStaleProcessIds -Processes $procs -DaemonPids @() -Now $agora -ClientId "hub-global")
+        (($idsHubGlobal | Sort-Object) -join ",") | Should -Be "22"
+    }
 }
 
 Describe "Get-WhatsAppDaemonEnvironment" {
@@ -398,6 +491,7 @@ Describe "Get-WhatsAppDaemonEnvironment" {
             PATH                     = $fakePath
             SystemRoot               = $fakeSysRoot
             WHATSAPP_AUTH_PATH       = $fakeAuth
+            WHATSAPP_DAEMON_LOG      = (Join-Path $TestDrive "daemon.log")
             ORCHESTRATOR_API_KEY     = $valorFalso
             ORACLE_READONLY_PASSWORD = $valorFalso
             MT_EMAIL_TO              = "lista@empresa.local"
@@ -419,6 +513,7 @@ Describe "Get-WhatsAppDaemonEnvironment" {
         $filtrado["PATH"] | Should -Be $fakePath
         $filtrado["SystemRoot"] | Should -Be $fakeSysRoot
         $filtrado["WHATSAPP_AUTH_PATH"] | Should -Be $fakeAuth
+        $filtrado["WHATSAPP_DAEMON_LOG"] | Should -Be (Join-Path $TestDrive "daemon.log")
         $filtrado["WHATSAPP_DAEMON_TOKEN"] | Should -Be ("t" * 40)
         $filtrado["WHATSAPP_DAEMON_PORT"] | Should -Be "8765"
         $filtrado["WHATSAPP_DAEMON_CLIENT_ID"] | Should -Be "hub-global"
@@ -458,6 +553,27 @@ Describe "Read-WhatsAppHttpErrorBody e compatibilidade PS 5.1 / PS 7" {
         $parsed = [System.IO.File]::ReadAllText($fx2.Saida, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
         @($parsed).Count | Should -Be 1
         $parsed[0].phase_key | Should -Be "page_01"
+    }
+
+    It "resolve image_path relativo contra a pasta de BatchInputFile e cria diretorio pai de BatchResultFile" {
+        $dir = Join-Path $TestDrive ("wa_daemon_rel_" + [guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $entrada = Join-Path $dir "batch_input.json"
+        $saida = Join-Path $dir "sub\nested\batch_result.json"
+        [System.IO.File]::WriteAllText($entrada, '[{"phase_key":"page_01","image_path":"cards\\card_01.png","caption":"Rel"}]', (New-Object System.Text.UTF8Encoding $false))
+
+        Mock Invoke-WebRequest -ModuleName Lib-WhatsAppBatch {
+            [pscustomobject]@{ StatusCode = 200; Content = '{"results":[{"phase_key":"page_01","success":true,"error":null}]}' }
+        }
+
+        $codigo = Invoke-LoteDaemonTeste -Entrada $entrada -Saida $saida
+        $codigo | Should -Be 0
+        Test-Path -LiteralPath $saida | Should -BeTrue
+        $esperadoImg = [System.IO.Path]::GetFullPath((Join-Path $dir "cards\card_01.png"))
+        Should -Invoke Invoke-WebRequest -ModuleName Lib-WhatsAppBatch -Times 1 -Exactly -ParameterFilter {
+            $payload = ConvertFrom-Json ([System.Text.Encoding]::UTF8.GetString($Body))
+            $payload.items[0].image_path -eq $esperadoImg
+        }
     }
 }
 

@@ -30,27 +30,33 @@ import math
 import os
 import re
 import sys
+import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
 
 def _join_responsavel(numeros: list[Any]) -> str:
-    return " @".join(str(x).strip() for x in numeros if str(x).strip())
+    return " @".join(
+        str(x).strip() for x in numeros if x is not None and str(x).strip()
+    )
 
 
 def _resolve_contato(contato: Any) -> str:
     """Resolve uma entrada de 'contatos': objeto {nome, numero}, lista desses, ou string legada."""
+    if contato is None:
+        return ""
     if isinstance(contato, list):
         return _join_responsavel(
             [c.get("numero", "") if isinstance(c, dict) else c for c in contato]
         )
     if isinstance(contato, dict):
-        return str(contato.get("numero", "")).strip()
+        numero = contato.get("numero")
+        return "" if numero is None else str(numero).strip()
     return str(contato).strip()
 
 
-@dataclass
+@dataclass(frozen=True)
 class FaseConfig:
     descricao: str
     threshold_dias: float
@@ -58,40 +64,63 @@ class FaseConfig:
     ativo: bool = True
 
 
+def _load_contatos_from_env() -> dict[str, str]:
+    """Mesmas chaves de referencia de 'responsavel' em fases_monitoradas, valor lido do .env.
+
+    Le os.environ diretamente porque `obp_config` e importado uma unica vez por processo:
+    uma vez em `sys.modules`, seu corpo nao roda de novo, entao os testes que fazem
+    `monkeypatch.setenv(...)` antes de chamar `_load_config` ou recarregar os scripts
+    so veem o valor atualizado se a leitura for feita aqui, em tempo de chamada.
+    """
+    return {
+        "lider_1_turno": os.environ.get("OBP_CONTATO_LIDER_1_TURNO", ""),
+        "lider_reserva_1_turno": os.environ.get(
+            "OBP_CONTATO_LIDER_RESERVA_1_TURNO", ""
+        ),
+        "lider_2_turno": os.environ.get("OBP_CONTATO_LIDER_2_TURNO", ""),
+        "lider_reserva_2_turno": os.environ.get(
+            "OBP_CONTATO_LIDER_RESERVA_2_TURNO", ""
+        ),
+        "lider_3_turno": os.environ.get("OBP_CONTATO_LIDER_3_TURNO", ""),
+        "lider_reserva_3_turno": os.environ.get(
+            "OBP_CONTATO_LIDER_RESERVA_3_TURNO", ""
+        ),
+        "lider_cq": os.environ.get("OBP_CONTATO_LIDER_CQ", ""),
+        "equipe_cq": _join_responsavel(
+            os.environ.get("OBP_CONTATO_EQUIPE_CQ", "").split(",")
+        ),
+    }
+
+
+def _default_fases_monitoradas() -> dict[str, FaseConfig]:
+    """Constroi o mapa padrao de fases lendo contatos do ambiente em tempo de chamada."""
+    c = _load_contatos_from_env()
+    return {
+        "20": FaseConfig("RMC-REVISÃO MALHA CRUA", 1, c["lider_3_turno"]),
+        "25": FaseConfig("CDP-CONFERENCIA DE PESO", 0.5, c["equipe_cq"], ativo=False),
+        "26": FaseConfig("IVF-INVERSÃO P/FELPAGEM", 1, c["lider_3_turno"]),
+        "45": FaseConfig("CDC-CONFERENCIA DE COR", 0.1, c["lider_reserva_3_turno"]),
+        "46": FaseConfig("PPA-PREPARAÇÃO AMACIANTE", 1, c["lider_1_turno"]),
+        "47": FaseConfig("UMM-UMEDECIMENTO DE MALHA", 0.5, c["lider_reserva_3_turno"]),
+        "50": FaseConfig("HID-HIDRO UMIDO", 1, c["lider_1_turno"]),
+        "55": FaseConfig("HIS-HIDRO SECO", 1, c["lider_1_turno"]),
+        "60": FaseConfig("SEC-SECADOR", 1, c["lider_1_turno"]),
+        "65": FaseConfig("FEL-FELPAGEM", 1, c["lider_reserva_1_turno"]),
+        "70": FaseConfig("CLB-CALANDRA DE BRILHO", 1, c["lider_reserva_1_turno"]),
+        "80": FaseConfig("CLC-CALANDRA DE COMPACTACAO", 1, c["lider_reserva_1_turno"]),
+        "90": FaseConfig("ABR-ABRIDOR", 1, c["lider_2_turno"]),
+        "100": FaseConfig("RAU-RAMAR UMIDO", 1, c["lider_2_turno"]),
+        "110": FaseConfig("RAS-RAMAR SECO", 1, c["lider_2_turno"]),
+        "150": FaseConfig("EXP-EXPEDICAO ACABADO", 1, c["lider_reserva_2_turno"]),
+        "160": FaseConfig("CDQ-CONTROLE DE QUALIDADE", 1, c["lider_cq"]),
+        "165": FaseConfig("CDF-CONFERÊNCIA DE FELPA", 0.1, c["equipe_cq"]),
+    }
+
+
 # Contatos reais (nome/numero) nunca ficam no codigo-fonte nem no config.json —
 # vivem só no .env local (nao versionado), lido via os.environ pelo run.ps1/Lib-Config.psm1.
 # Sem .env configurado, o fallback abaixo fica vazio e a mensagem sai sem mencao.
-_LIDER_1_TURNO = os.environ.get("OBP_CONTATO_LIDER_1_TURNO", "")
-_LIDER_RESERVA_1_TURNO = os.environ.get("OBP_CONTATO_LIDER_RESERVA_1_TURNO", "")
-_LIDER_2_TURNO = os.environ.get("OBP_CONTATO_LIDER_2_TURNO", "")
-_LIDER_RESERVA_2_TURNO = os.environ.get("OBP_CONTATO_LIDER_RESERVA_2_TURNO", "")
-_LIDER_3_TURNO = os.environ.get("OBP_CONTATO_LIDER_3_TURNO", "")
-_LIDER_RESERVA_3_TURNO = os.environ.get("OBP_CONTATO_LIDER_RESERVA_3_TURNO", "")
-_LIDER_CQ = os.environ.get("OBP_CONTATO_LIDER_CQ", "")
-_EQUIPE_QUALIDADE = _join_responsavel(
-    os.environ.get("OBP_CONTATO_EQUIPE_CQ", "").split(",")
-)
-
-DEFAULT_FASES_MONITORADAS: dict[str, FaseConfig] = {
-    "20": FaseConfig("RMC-REVISÃO MALHA CRUA", 1, _LIDER_3_TURNO),
-    "25": FaseConfig("CDP-CONFERENCIA DE PESO", 0.5, _EQUIPE_QUALIDADE, ativo=False),
-    "26": FaseConfig("IVF-INVERSÃO P/FELPAGEM", 1, _LIDER_3_TURNO),
-    "45": FaseConfig("CDC-CONFERENCIA DE COR", 0.1, _LIDER_RESERVA_3_TURNO),
-    "46": FaseConfig("PPA-PREPARAÇÃO AMACIANTE", 1, _LIDER_1_TURNO),
-    "47": FaseConfig("UMM-UMEDECIMENTO DE MALHA", 0.5, _LIDER_RESERVA_3_TURNO),
-    "50": FaseConfig("HID-HIDRO UMIDO", 1, _LIDER_1_TURNO),
-    "55": FaseConfig("HIS-HIDRO SECO", 1, _LIDER_1_TURNO),
-    "60": FaseConfig("SEC-SECADOR", 1, _LIDER_1_TURNO),
-    "65": FaseConfig("FEL-FELPAGEM", 1, _LIDER_RESERVA_1_TURNO),
-    "70": FaseConfig("CLB-CALANDRA DE BRILHO", 1, _LIDER_RESERVA_1_TURNO),
-    "80": FaseConfig("CLC-CALANDRA DE COMPACTACAO", 1, _LIDER_RESERVA_1_TURNO),
-    "90": FaseConfig("ABR-ABRIDOR", 1, _LIDER_2_TURNO),
-    "100": FaseConfig("RAU-RAMAR UMIDO", 1, _LIDER_2_TURNO),
-    "110": FaseConfig("RAS-RAMAR SECO", 1, _LIDER_2_TURNO),
-    "150": FaseConfig("EXP-EXPEDICAO ACABADO", 1, _LIDER_RESERVA_2_TURNO),
-    "160": FaseConfig("CDQ-CONTROLE DE QUALIDADE", 1, _LIDER_CQ),
-    "165": FaseConfig("CDF-CONFERÊNCIA DE FELPA", 0.1, _EQUIPE_QUALIDADE),
-}
+DEFAULT_FASES_MONITORADAS: dict[str, FaseConfig] = _default_fases_monitoradas()
 DEFAULT_PHASE_ORDER: list[int] = [
     20,
     46,
@@ -115,26 +144,52 @@ DEFAULT_PHASE_ORDER: list[int] = [
 DEFAULT_MAX_OBS = 10
 
 _PREFIX_RE = re.compile(r"^[A-Z0-9]{2,5}-")
+_PREPOSICOES_LOWER = frozenset({"de", "da", "do", "das", "dos", "e", "p/"})
+_MAPEAMENTO_FASES: dict[str, str] = {
+    "REVISAO MALHA CRUA": "Revisão Malha Crua",
+    "REVISAO": "Revisão",
+    "CONFERENCIA DE PESO": "Conferência de Peso",
+    "INVERSAO P/FELPAGEM": "Inversão p/ Felpagem",
+    "INVERSAO P/ FELPAGEM": "Inversão p/ Felpagem",
+    "CONFERENCIA DE COR": "Conferência de Cor",
+    "PREPARACAO AMACIANTE": "Preparação Amaciante",
+    "UMEDECIMENTO DE MALHA": "Umedecimento de Malha",
+    "HIDRO UMIDO": "Hidro Úmido",
+    "HIDRO SECO": "Hidro Seco",
+    "SECADOR": "Secador",
+    "FELPAGEM": "Felpagem",
+    "CALANDRA DE BRILHO": "Calandra de Brilho",
+    "CALANDRA DE COMPACTACAO": "Calandra de Compactação",
+    "ABRIDOR": "Abridor",
+    "RAMAR UMIDO": "Ramar Úmido",
+    "RAMAR SECO": "Ramar Seco",
+    "EXPEDICAO ACABADO": "Expedição Acabado",
+    "CONTROLE DE QUALIDADE": "Controle de Qualidade",
+    "CONFERENCIA DE FELPA": "Conferência de Felpa",
+    "CONFERENCIA": "Conferência",
+    "PRODUCAO": "Produção",
+    "COMPACTACAO": "Compactação",
+}
+
+
+def _chave_fase_sem_acento(texto: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", texto)
+    sem_acentos = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+    return " ".join(sem_acentos.upper().split())
 
 
 def normalize_fase(fase: str) -> str:
-    clean = _PREFIX_RE.sub("", fase.strip()).upper().strip()
+    """Normaliza nome da fase removendo sigla inicial e aplicando acentuação PT-BR."""
+    clean = _PREFIX_RE.sub("", fase.strip()).strip()
+    chave = _chave_fase_sem_acento(clean)
+    if chave in _MAPEAMENTO_FASES:
+        return _MAPEAMENTO_FASES[chave]
 
-    mapeamentos = {
-        "EXPEDICAO ACABADO": "Expedição Acabado",
-        "RAMAR UMIDO": "Ramar Úmido",
-        "CALANDRA DE COMPACTACAO": "Calandra de Compactação",
-        "CONFERENCIA": "Conferência",
-        "REVISAO MALHA CRUA": "Revisão Malha Crua",
-        "REVISAO": "Revisão",
-        "PRODUCAO": "Produção",
-        "COMPACTACAO": "Compactação",
-    }
-
-    if clean in mapeamentos:
-        return mapeamentos[clean]
-
-    return clean.title()
+    palavras = clean.title().split()
+    return " ".join(
+        p.lower() if idx > 0 and p.lower() in _PREPOSICOES_LOWER else p
+        for idx, p in enumerate(palavras)
+    )
 
 
 def _codigo_fase_key(ob: dict[str, Any]) -> str | None:
@@ -232,10 +287,23 @@ def _apply_phase_filter(
         return False
     for campo, valor_esperado in regras.items():
         raw = ob.get(campo)
-        try:
-            val: Any = int(raw) if raw is not None else raw
-        except (TypeError, ValueError, OverflowError):
+        if isinstance(raw, bool):
+            val: Any = raw
+        elif isinstance(raw, int):
             val = raw
+        elif isinstance(raw, (float, str)):
+            try:
+                num = float(raw.strip()) if isinstance(raw, str) else float(raw)
+                val = int(num) if math.isfinite(num) and num.is_integer() else raw
+            except (TypeError, ValueError, OverflowError):
+                val = raw
+        else:
+            try:
+                val = int(raw) if raw is not None else raw
+            except (TypeError, ValueError, OverflowError):
+                val = raw
+        if isinstance(val, bool) != isinstance(valor_esperado, bool):
+            return True
         if val != valor_esperado:
             return True
     return False
@@ -252,8 +320,11 @@ def _filter_obs(
         cfg = get_fase_config(codigo_key, fases_monitoradas)
         if cfg is None or not cfg.ativo:
             continue
+        dias_raw = ob.get("DIAS_PARADO")
+        if isinstance(dias_raw, bool):
+            continue
         try:
-            dias = float(ob.get("DIAS_PARADO") or 0)
+            dias = float(dias_raw or 0)
         except (TypeError, ValueError, OverflowError):
             continue
         if not math.isfinite(dias) or dias < cfg.threshold_dias:
@@ -262,36 +333,6 @@ def _filter_obs(
             continue
         filtradas.append({**ob, "_threshold": cfg.threshold_dias, "_dias_float": dias})
     return filtradas
-
-
-def _load_contatos_from_env() -> dict[str, str]:
-    """Mesmas chaves de referencia de 'responsavel' em fases_monitoradas, valor lido do .env.
-
-    Le os.environ diretamente (em vez dos modulos `_LIDER_*` capturados na importacao
-    deste modulo) porque `obp_config` e importado uma unica vez por processo: uma vez
-    em `sys.modules`, seu corpo nao roda de novo, entao os testes que fazem
-    `monkeypatch.setenv(...)` antes de recarregar dinamicamente format_message.py/
-    generate_phase_cards.py so veem o valor atualizado se a leitura for feita aqui,
-    em tempo de chamada.
-    """
-    return {
-        "lider_1_turno": os.environ.get("OBP_CONTATO_LIDER_1_TURNO", ""),
-        "lider_reserva_1_turno": os.environ.get(
-            "OBP_CONTATO_LIDER_RESERVA_1_TURNO", ""
-        ),
-        "lider_2_turno": os.environ.get("OBP_CONTATO_LIDER_2_TURNO", ""),
-        "lider_reserva_2_turno": os.environ.get(
-            "OBP_CONTATO_LIDER_RESERVA_2_TURNO", ""
-        ),
-        "lider_3_turno": os.environ.get("OBP_CONTATO_LIDER_3_TURNO", ""),
-        "lider_reserva_3_turno": os.environ.get(
-            "OBP_CONTATO_LIDER_RESERVA_3_TURNO", ""
-        ),
-        "lider_cq": os.environ.get("OBP_CONTATO_LIDER_CQ", ""),
-        "equipe_cq": _join_responsavel(
-            os.environ.get("OBP_CONTATO_EQUIPE_CQ", "").split(",")
-        ),
-    }
 
 
 def _parse_threshold_dias(dados: dict[str, Any], codigo: Any) -> float:
@@ -337,7 +378,7 @@ def _parse_fases_monitoradas(
     cfg: dict[str, Any], contatos: dict[str, str]
 ) -> dict[str, FaseConfig]:
     if "fases_monitoradas" not in cfg:
-        return dict(DEFAULT_FASES_MONITORADAS)
+        return _default_fases_monitoradas()
     fases_cfg = cfg["fases_monitoradas"]
     if not isinstance(fases_cfg, dict) or not fases_cfg:
         raise ValueError("fases_monitoradas deve ser um objeto JSON nao vazio")
@@ -364,19 +405,18 @@ def _parse_fases_monitoradas(
 
 
 def _load_config(
-    config_file: str,
+    config_file: str | os.PathLike[str],
 ) -> tuple[dict[str, FaseConfig], int, dict[str, Any], list[int]]:
     """Le config.json; falha explicita (sys.exit(1)) se o arquivo existir mas nao puder
     ser interpretado — configuracao invalida e erro real, nao caso a tolerar
     silenciosamente (achado de revisao OBP-04 Q3: os dois scripts chamadores tinham
     tratamento divergente para essa falha; ambos agora se comportam igual via este
     helper compartilhado)."""
-    fases_monitoradas = dict(DEFAULT_FASES_MONITORADAS)
     max_obs = DEFAULT_MAX_OBS
     phase_filters: dict[str, Any] = {}
     phase_order = list(DEFAULT_PHASE_ORDER)
     if not os.path.exists(config_file):
-        return fases_monitoradas, max_obs, phase_filters, phase_order
+        return _default_fases_monitoradas(), max_obs, phase_filters, phase_order
     try:
         with open(config_file, encoding="utf-8-sig") as f:
             cfg = json.load(f)

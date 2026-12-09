@@ -39,7 +39,7 @@ def _formatar_filiais_janela(
     """Lista ate 2 destinos no formato 'NOME (XX%)' agregando todas as datas da janela."""
     totais_por_destino: dict[tuple[str, str], list[int]] = {}
     for p in placar:
-        destino_p = sanitize_text(p.get("filial") or p.get("cliente"))
+        destino_p = sanitize_text(p.get("filial") or p.get("cliente"), default="")
         chave = (str(p.get("janela") or ""), destino_p)
         acc = totais_por_destino.setdefault(chave, [0, 0])
         acc[0] += _safe_int_nonneg(p.get("prontas"))
@@ -51,7 +51,7 @@ def _formatar_filiais_janela(
     }
     destinos_ordem: list[str] = []
     for row in janela_rows:
-        destino = sanitize_text(row.get("FILIAL") or row.get("CLIENTE"))
+        destino = sanitize_text(row.get("FILIAL") or row.get("CLIENTE"), default="")
         if destino and destino not in destinos_ordem:
             destinos_ordem.append(destino)
 
@@ -168,8 +168,13 @@ def _cabecalho_e_placar(
 ) -> tuple[str, list[dict[str, Any]]]:
     sufixo_pag = f" ({page_info[0]}/{page_info[1]})" if page_info else ""
     if tipo_norm == "CLIENTE":
-        placar: list[dict[str, Any]] = payload.get("placar") or payload.get(
-            "placar_clientes", []
+        raw_placar = (
+            payload.get("placar")
+            if "placar" in payload
+            else payload.get("placar_clientes", [])
+        )
+        placar: list[dict[str, Any]] = (
+            raw_placar if isinstance(raw_placar, list) else []
         )
         data_op = str(
             payload.get("data_operacional_clientes")
@@ -180,7 +185,12 @@ def _cabecalho_e_placar(
             f"*CLIENTES · VENDA / TERCEIROS{sufixo_pag}* · {_fmt_data_curta(data_op)}"
         )
         return cabecalho, placar
-    placar = payload.get("placar") or payload.get("placar_filiais", [])
+    raw_placar = (
+        payload.get("placar")
+        if "placar" in payload
+        else payload.get("placar_filiais", [])
+    )
+    placar = raw_placar if isinstance(raw_placar, list) else []
     data_op = str(payload.get("data_operacional") or "")
     cabecalho = (
         f"*VENDAS PROGRAMADAS · FILIAIS{sufixo_pag}* · {_fmt_data_curta(data_op)}"
@@ -224,7 +234,7 @@ def build_message(
 ) -> str:
     """Gera legenda executiva para o WhatsApp (Filiais ou Clientes)."""
     _ = total_batch_obs
-    rows: list[dict[str, Any]] = payload.get("rows", [])
+    rows: list[dict[str, Any]] = payload.get("rows") or []
     source_rows: list[dict[str, Any]] = all_rows if all_rows is not None else rows
     cabecalho, placar = _cabecalho_e_placar(
         payload, normalizar_tipo_card(tipo_card), page_info

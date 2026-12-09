@@ -457,7 +457,34 @@ def test_gerador_sem_ob_qualificada_sai_com_2(pasta: Path, duplos: _Duplos) -> N
 
     assert codigo == 2
     assert not duplos.envio.chamadas
+    caminhos = ro.Caminhos.da_pasta(pasta)
+    assert caminhos.obs_state.exists()
+    assert caminhos.obs_seen_state.exists()
+    assert not caminhos.obs_state_tmp.exists()
+    assert not caminhos.obs_seen_state_tmp.exists()
     assert _fim(ctx)["outcome_reason"] == "Nenhuma OB qualificada — nenhum card gerado."
+
+
+def test_dry_run_com_gerador_sem_ob_qualificada_nao_promove_e_limpa_tmp(
+    pasta: Path, duplos: _Duplos
+) -> None:
+    caminhos = ro.Caminhos.da_pasta(pasta)
+    caminhos.obs_seen_state.write_text(
+        json.dumps({"numero_obs": ["100"]}), encoding="utf-8"
+    )
+    duplos.passos.respostas["transform"] = _idempotente()
+
+    codigo, ctx = _rodar(pasta, dry_run=True)
+
+    assert codigo == 2
+    assert not duplos.envio.chamadas
+    assert not caminhos.obs_state.exists()
+    assert json.loads(caminhos.obs_seen_state.read_text(encoding="utf-8")) == {
+        "numero_obs": ["100"]
+    }
+    assert not caminhos.obs_state_tmp.exists()
+    assert not caminhos.obs_seen_state_tmp.exists()
+    assert any("os arquivos .tmp seriam promovidos" in m for m in _mensagens(ctx))
 
 
 def test_gerador_com_erro_sai_com_4_sem_retry(pasta: Path, duplos: _Duplos) -> None:

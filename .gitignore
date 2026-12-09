@@ -214,7 +214,6 @@ OBs Paradas Fase/obs_state.json.tmp
 OBs Paradas Fase/obs_seen_state.json
 OBs Paradas Fase/obs_seen_state.json.tmp
 OBs Paradas Fase/delivery_state.json
-OBs Paradas Fase/.wwebjs_cache/
 OBs Paradas Fase/images/
 OBs Paradas Fase/phase_cards.json
 OBs Paradas Fase/batch_input.json
@@ -246,6 +245,16 @@ OBs Prioridade Carregamento/card_*.png
 OBs Prioridade Carregamento/cards_manifest.json
 OBs Prioridade Carregamento/batch_input.json
 OBs Prioridade Carregamento/batch_result.json
+Mix Programacoes Tingimento/mpt_result.json
+Mix Programacoes Tingimento/mpt_state.json
+Mix Programacoes Tingimento/mpt_state.json.tmp
+Mix Programacoes Tingimento/mpt_state.json.backup-*
+Mix Programacoes Tingimento/.tmp_*.json
+Mix Programacoes Tingimento/send_result.json
+Mix Programacoes Tingimento/card.png
+Mix Programacoes Tingimento/message.txt
+Mix Programacoes Tingimento/card_preview_*.png
+Mix Programacoes Tingimento/Logs/
 
 # Caches locais adicionais
 .npm-cache-codex/

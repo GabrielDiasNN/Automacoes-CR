@@ -2,6 +2,45 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.137] - 09/12/2026
+
+Migração visual dos cards PNG para tema claro nas automações de PCP e na `CP-04`, evolução do SQL da `CP-04` (contratipos, depósito reserva 29, fila cronológica e `HORARIO_FALTA`), e correções integradas da revisão stateless em `MPT-09`, camada WhatsApp, `OBP-04`, banners PT-BR e testes contratuais do hub.
+
+### Alterado
+
+- **Cards PNG em tema claro (`lib/python/card_render.py`, `lib/python/promovidas/card.py`, `lib/python/obp_config.py`, `OBs Paradas Fase/`, `OBs Prioridade Carregamento/`, `OBs Fluxo Sem Tingimento/`, `OBs Restricao Branco/`, `Consultas Promovidas/quimicos-ruptura-compra/`):**
+  - Padronização visual dos cards PNG 2x de `OBP-04`, `OPC-08`, `OFST-06`, `ORB-07` e `CP-04` no tema claro (`tema = "light"`), com constantes e helpers compartilhados em `card_render.py` (`WHATSAPP_MAX_ASPECT = 2.94`, `whatsapp_safe_layout`, cabeçalhos e rodapés claros), `promovidas/card.py` e `obp_config.py`.
+- **Evolução do SQL e painel da `CP-04` (`Consultas Promovidas/quimicos-ruptura-compra/`):**
+  - `consulta.sql`: consolidação por grupo de contratipo (`CHAVE_GRUPO` via `ITENS_ESTOQUE.NOME_DETALHADO2`), soma do depósito reserva (`DEPOSITO_RESERVA = 29`) ao depósito principal (`DEPOSITO = 20`), incorporação da fila cronológica da fase 40 (`PROXIMO_TINGIMENTO`, `QTD_OBS_FILA`, `KG_OB_SEM_REC`) e carteira sem OB (`KG_CARTEIRA_SEM_OB`), cálculo de `DEMANDA_OBS_KG`, `FALTA_KG`, `HORARIO_FALTA` e `DETALHE_CONTRATIPOS`, e chave de idempotência `CHAVE_GRUPO` com `renotificar_apos_horas: 20`.
+
+### Corrigido
+
+- **OBP-04 (`OBs Paradas Fase/generate_phase_cards.py`, `run_obs_paradas.py`):**
+  - Aplicado piso de altura segura para WhatsApp (`min_h = math.ceil(CARD_W / WHATSAPP_MAX_ASPECT)`) em `build_phase_image` mantendo `row_h = OB_ROW_H` e rodapé ancorado em `y0 = img_h - FOOTER_H`.
+  - No ramo `not filtradas` (exit 2), `generate_phase_cards.py` passa a gravar schema canônico vazio em `obs_seen_state.json.tmp` via `_save_seen_obs(SEEN_STATE_TMP_FILE, set())` sem sobrescrever `obs_seen_state.json` diretamente, e `run_obs_paradas.py` chama `_promover_estado_tmp(sessao)` antes de `_sair(2, ...)` preservando `--dry-run`.
+- **MPT-09 e camada WhatsApp (`Mix Programacoes Tingimento/`, `lib/`):**
+  - Bloqueio de commit/gravação de `mpt_state.json` em falhas `No LID` ou `ok: false`, coerções seguras em `mpt/rules.py` e `mpt/state.py`, filtro por `ClientId` ao encerrar processos `node.exe` do motor WhatsApp, ajuste em `Mix Programacoes Tingimento/RunWhatsApp.bat` e adequação de `RETENCAO_LOG_DIAS`/`hr.finish` em `run_mix_programacoes_tingimento.py`.
+- **Banners PT-BR, testes contratuais e documentação (`OBs Fluxo Sem Tingimento/`, `OBs Restricao Branco/`, `Orchestrator/tests/`, `README.md`, `docs/`):**
+  - Corrigida acentuação (`"não exibidas"`) nos banners de `OBs Fluxo Sem Tingimento/format_message.py` e `OBs Restricao Branco/format_message.py`.
+  - Incluída `Mix Programacoes Tingimento` em `test_sql_producao_so_tabelas_unit.py` e `test_run_ps1_bootstrap_unit.py` (8 automações), ampliada cobertura da `OBP-04` em `test_obs_paradas_fase.py` e `test_run_obs_paradas_unit.py`, e atualizados `README.md` e `docs/ai-native-context-monitor.md`.
+
+## [1.3.136] - 07/12/2026
+
+Entrega da nova automação semanal **Mix Programações Tingimento (`MPT-09`)** (`Mix Programacoes Tingimento/`, Orchestrator `id=18`), suporte transversal a citação encadeada (`quotedMessageId`) e retorno de `message_id` na camada compartilhada de WhatsApp (`lib/`), integração de CI/governança e validação piloto no grupo de alertas.
+
+### Adicionado
+
+- **Nova automação `Mix Programacoes Tingimento/` (`MPT-09`):**
+  - Consulta Oracle somente leitura (`queries/mix_programacoes.sql`, CTEs materializadas `REC_BASE`/`REC`/`PD`, binds `:dt_inicio` e `:dt_fim`, sem views), extrator `extract_mpt.py` com retry resiliente, regras puras em `mpt/rules.py` (semana ISO `seg–sex`, agregação por `Fluxo`, `Processo de Tingimento` e programações `Matriz` vs `Clientes` em kg, deduplicação por `(NRPEDIDO, ITEMPEDIDO)` e ordenação natural crescente por programação), card PNG 2x em tema claro sem listras (`mpt/card.py`, `config.json` `"theme": "light"`), estado atômico por `chat_id` (`mpt/state.py` → `mpt_state.json`, com anti-duplicação por `sent_items` de até 12 semanas e `last_content_hash` SHA-256) e runner `run_mix_programacoes_tingimento.py` / `run.ps1`.
+  - Suíte unitária em `Orchestrator/tests/test_mix_programacoes_tingimento.py`, runbook em `docs/runbooks/mix-programacoes-tingimento-runbook.md` e registro em `docs/governanca/automation-criticality-map.md`.
+- **Suporte a `quotedMessageId` e retorno de `message_id` no WhatsApp (`lib/`):**
+  - `lib/WhatsApp-Core.js`, `lib/whatsapp-daemon.js`, `lib/Send-WhatsApp.ps1`, `lib/Lib-WhatsAppBatch.psm1` e `lib/python/hub_whatsapp.py`: suporte opcional a `quotedMessageId` (`-QuotedMessageId` / `HUB_WA_QUOTED_MESSAGE_ID`) com gravação estruturada de resultado (`ok`, `message_id`, `quoted_message_id`, `fallback_without_quote`) em arquivo JSON (`-SendResultFile` / `HUB_WA_SEND_RESULT_FILE` / `read_whatsapp_send_result`), coberto por testes em `lib/tests/` e `Orchestrator/tests/test_hub_whatsapp.py`.
+
+### Alterado
+
+- **Governança, CI e registro (`MPT-09`):**
+  - Atualizados `.env.example` (`MPT_WHATSAPP_TARGET`), `.github/workflows/governanca.yml` (`"Mix Programacoes Tingimento"` incluído em `ruff` e `bandit`), `.gitignore` (artefatos runtime da `MPT-09`), `CONTEXT.md` e cadastro no Orchestrator (`id=18`, cron `0 16 * * 4`, `America/Sao_Paulo`, `queue_group="oracle"`, `sla_minutes=180`).
+
 ## [1.3.135] - 03/12/2026
 
 Revisão sistemática end-to-end das 10 **Consultas Promovidas (`CP-01`..`CP-10`)** em `Consultas Promovidas/`, evolução do motor de renderização/execução (`lib/python/promovidas/`), remoção da última view `VW_ESTO_SALDO` no SQL executável, calibração de configs/crons APScheduler, validação em `-DryRun` contra o Oracle de produção e cadastro/ativação completa no **Orchestrator** em modo `sombra`.

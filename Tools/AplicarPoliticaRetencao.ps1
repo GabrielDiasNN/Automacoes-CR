@@ -74,7 +74,7 @@ $script:CategoryRules = @(
     @{
         Name                = "Operational Logs"
         Type                = "Pattern"
-        RelativeDirectories = @("Logs", "Orchestrator\Logs", "Montagem de Terceirizados\Logs", "Receitas Bloqueadas\Logs", "Receitas Emitidas\Logs", "OBs Restricao Branco\Logs", "OBs Fluxo Sem Tingimento\Logs", "OBs Prioridade Carregamento\Logs")
+        RelativeDirectories = @("Logs", "Orchestrator\Logs", "Montagem de Terceirizados\Logs", "Receitas Bloqueadas\Logs", "Receitas Emitidas\Logs", "OBs Restricao Branco\Logs", "OBs Fluxo Sem Tingimento\Logs", "OBs Prioridade Carregamento\Logs", "Mix Programacoes Tingimento\Logs")
         IncludeFiles        = @("*.log", "*.jsonl", "*.txt")
         MinAgeDays          = $LogRetentionDays
     },
@@ -114,7 +114,7 @@ $script:CategoryRules = @(
     @{
         Name                = "OBs Cards Runtime Artifacts"
         Type                = "Pattern"
-        RelativeDirectories = @("OBs Restricao Branco", "OBs Fluxo Sem Tingimento", "OBs Prioridade Carregamento", "Consultas Promovidas")
+        RelativeDirectories = @("OBs Restricao Branco", "OBs Fluxo Sem Tingimento", "OBs Prioridade Carregamento", "Consultas Promovidas", "Mix Programacoes Tingimento")
         IncludeFiles        = @(
             "card.png",
             "card_*.png",
@@ -124,7 +124,9 @@ $script:CategoryRules = @(
             "batch_result.json",
             "orb_result.json",
             "ofst_result.json",
-            "opc_result.json"
+            "opc_result.json",
+            "mpt_result.json",
+            "send_result.json"
         )
         MinAgeDays          = $TransientStateRetentionDays
     }

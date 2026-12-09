@@ -195,7 +195,7 @@ function Get-WhatsAppDaemonEnvironment {
             "OS", "PROCESSOR_ARCHITECTURE",
             "NODE_PATH", "NODE_OPTIONS", "NODE_ENV",
             "CHROME_PATH", "PUPPETEER_EXECUTABLE_PATH", "WHATSAPP_CHROME_PATH",
-            "WHATSAPP_AUTH_PATH"
+            "WHATSAPP_AUTH_PATH", "WHATSAPP_DAEMON_LOG"
         )) {
         $null = $allowlist.Add($nomePermitido)
     }
@@ -300,8 +300,20 @@ function Invoke-WhatsAppDaemonBatch {
     )
 
     try {
-        $lidos = Get-Content -LiteralPath $BatchInputFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        $batchInputAbs = (Resolve-Path -LiteralPath $BatchInputFile).ProviderPath
+        $batchBaseDir = Split-Path -Parent $batchInputAbs
+        $lidos = Get-Content -LiteralPath $batchInputAbs -Raw -Encoding UTF8 | ConvertFrom-Json
         $itens = if ($null -ne $lidos) { @($lidos) } else { @() }
+        foreach ($item in $itens) {
+            if ($null -eq $item) { continue }
+            $imgProp = $item.PSObject.Properties["image_path"]
+            if ($null -ne $imgProp -and $null -ne $imgProp.Value) {
+                $imgStr = [string]$imgProp.Value
+                if (-not [string]::IsNullOrWhiteSpace($imgStr) -and -not [System.IO.Path]::IsPathRooted($imgStr)) {
+                    $imgProp.Value = [System.IO.Path]::GetFullPath((Join-Path $batchBaseDir $imgStr))
+                }
+            }
+        }
         $chatId = if ($ChatTarget.Contains("@")) { $ChatTarget } else { (($ChatTarget -replace '\D', '') + "@c.us") }
         # No PowerShell 5.1, ConvertTo-Json em propriedade de objeto achata array de 1 elemento para objeto.
         $itensJson = if (@($itens).Count -gt 0) { ConvertTo-Json -InputObject @($itens) -Depth 6 -Compress } else { "[]" }
@@ -337,8 +349,18 @@ function Invoke-WhatsAppDaemonBatch {
             }
         }
         if ($null -ne $resultados) {
+            $batchResultAbs = if ([System.IO.Path]::IsPathRooted($BatchResultFile)) {
+                [System.IO.Path]::GetFullPath($BatchResultFile)
+            }
+            else {
+                [System.IO.Path]::GetFullPath((Join-Path $PWD.ProviderPath $BatchResultFile))
+            }
+            $batchResultDir = Split-Path -Parent $batchResultAbs
+            if (-not [string]::IsNullOrWhiteSpace($batchResultDir) -and -not (Test-Path -LiteralPath $batchResultDir)) {
+                $null = New-Item -ItemType Directory -Path $batchResultDir -Force
+            }
             $jsonResultados = ConvertTo-Json -InputObject $resultados -Depth 5
-            [System.IO.File]::WriteAllText($BatchResultFile, $jsonResultados, (New-Object System.Text.UTF8Encoding $false))
+            [System.IO.File]::WriteAllText($batchResultAbs, $jsonResultados, (New-Object System.Text.UTF8Encoding $false))
         }
 
         if ($status -eq 200) {
@@ -374,27 +396,38 @@ function Invoke-WhatsAppDaemonSend {
         [string]$ClientId,
         [string]$ChatTarget,
         [string]$Caption,
-        [string]$AttachmentPath = ""
+        [string]$AttachmentPath = "",
+        [string]$QuotedMessageId = "",
+        [string]$SendResultFile = ""
     )
 
     try {
         $chatId = if ($ChatTarget.Contains("@")) { $ChatTarget } else { (($ChatTarget -replace '\D', '') + "@c.us") }
         $anexo = $null
         if (-not [string]::IsNullOrWhiteSpace($AttachmentPath)) { $anexo = $AttachmentPath }
-        $corpo = [pscustomobject]@{
+        $payload = [ordered]@{
             exec_id         = $ExecId
             client_id       = $ClientId
             chat_id         = $chatId
             caption         = $Caption
             attachment_path = $anexo
-        } | ConvertTo-Json -Depth 4
+        }
+        if (-not [string]::IsNullOrWhiteSpace($QuotedMessageId)) {
+            $payload["quoted_message_id"] = $QuotedMessageId.Trim()
+        }
+        $corpo = ([pscustomobject]$payload) | ConvertTo-Json -Depth 4
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($corpo)
 
         $status = 0
         $texto = ""
+        $conteudoResposta = ""
         try {
             $resposta = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/send" -Method Post -Headers @{ "X-Hub-Daemon-Token" = $Token } -Body $bytes -ContentType "application/json; charset=utf-8" -TimeoutSec 1800 -UseBasicParsing
             $status = [int]$resposta.StatusCode
+            $conteudoProp = $resposta.PSObject.Properties["Content"]
+            if ($null -ne $conteudoProp -and $null -ne $conteudoProp.Value) {
+                $conteudoResposta = [string]$conteudoProp.Value
+            }
         }
         catch [System.Exception] {
             $erro = Get-WhatsAppHttpErrorInfo -ErrorRecord $_
@@ -406,7 +439,27 @@ function Invoke-WhatsAppDaemonSend {
             $texto = Read-WhatsAppHttpErrorBody -ErrorRecord $_ -Resposta $erro.Resposta
         }
 
-        if ($status -eq 200) { return 0 }
+        if ($status -eq 200) {
+            if (-not [string]::IsNullOrWhiteSpace($SendResultFile)) {
+                try {
+                    $sendResultAbs = if ([System.IO.Path]::IsPathRooted($SendResultFile)) {
+                        [System.IO.Path]::GetFullPath($SendResultFile)
+                    }
+                    else {
+                        [System.IO.Path]::GetFullPath((Join-Path $PWD.ProviderPath $SendResultFile))
+                    }
+                    $parentDir = Split-Path -Parent $sendResultAbs
+                    if (-not [string]::IsNullOrWhiteSpace($parentDir) -and -not (Test-Path -LiteralPath $parentDir)) {
+                        $null = New-Item -ItemType Directory -Path $parentDir -Force
+                    }
+                    [System.IO.File]::WriteAllText($sendResultAbs, $conteudoResposta, (New-Object System.Text.UTF8Encoding $false))
+                }
+                catch [System.Exception] {
+                    Write-Host "[WARN] Falha ao gravar SendResultFile '$SendResultFile': $($_.Exception.Message)" -ForegroundColor Yellow
+                }
+            }
+            return 0
+        }
         if ($status -eq 503) { return 22 }
         if ($status -eq 409) {
             Write-Host "Daemon WhatsApp recusou o envio: client_id '$ClientId' nao confere com o perfil do daemon (HTTP 409). Falha de envio (exit 24)." -ForegroundColor Red
@@ -454,7 +507,9 @@ function Select-WhatsAppStaleProcessIds {
         [AllowEmptyCollection()]
         [int[]]$DaemonPids = @(),
 
-        [datetime]$Now = [DateTime]::Now
+        [datetime]$Now = [DateTime]::Now,
+
+        [string]$ClientId = ""
     )
 
     $filhosPorPai = @{}
@@ -481,6 +536,13 @@ function Select-WhatsAppStaleProcessIds {
     }
 
     $selecionados = New-Object 'System.Collections.Generic.List[int]'
+    $filtrarPorPerfil = -not [string]::IsNullOrWhiteSpace($ClientId)
+    $padraoClientIdCmd = if ($filtrarPorPerfil) {
+        '(?i)(?:^|[\s"''`])' + [regex]::Escape($ClientId) + '(?:$|[\s"''`])'
+    }
+    else {
+        $null
+    }
     foreach ($proc in @($Processes)) {
         if ($null -eq $proc) { continue }
         $id = [int](Get-JsonPropValue $proc "ProcessId")
@@ -490,7 +552,17 @@ function Select-WhatsAppStaleProcessIds {
         $cmd = [string](Get-JsonPropValue $proc "CommandLine")
         $caminho = [string](Get-JsonPropValue $proc "ExecutablePath")
         if ($cmd -like "*whatsapp-daemon.js*") { continue }
-        if (-not (($cmd -like "*Automacoes*") -or ($caminho -like "*Automacoes*"))) { continue }
+        if ($filtrarPorPerfil) {
+            if ($nome -eq "chrome.exe") {
+                if (-not (($cmd -like "*--user-data-dir*") -and ($cmd -like "*session-$ClientId*"))) { continue }
+            }
+            elseif ($nome -eq "node.exe") {
+                if (-not (($cmd -like "*WhatsApp-Core.js*") -and ($cmd -match $padraoClientIdCmd))) { continue }
+            }
+        }
+        else {
+            if (-not (($cmd -like "*Automacoes*") -or ($caminho -like "*Automacoes*"))) { continue }
+        }
         $criacao = Get-JsonPropValue $proc "CreationDate"
         if ($null -ne $criacao -and (($Now - [datetime]$criacao).TotalSeconds -lt 10)) { continue }
         $selecionados.Add($id)

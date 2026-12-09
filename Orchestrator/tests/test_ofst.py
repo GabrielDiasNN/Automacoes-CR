@@ -921,7 +921,7 @@ def test_build_card_image_gera_png_com_dimensoes_esperadas(tmp_path: Path) -> No
     assert out_path.exists()
     _, expected_h = module.cr.whatsapp_safe_layout(
         module.CARD_W,
-        module.HEADER_H + module.SUBBAR_H + module.FOOTER_H,
+        module.CHROME_H,
         len(rows),
         module.OB_ROW_H,
     )
@@ -1060,7 +1060,11 @@ def test_format_message_teto_altura_legenda_e_sanitizacao(tmp_path: Path) -> Non
     out_path = tmp_path / "card_teto.png"
     module.build_card_image({"rows": rows}, str(out_path))
     with Image.open(out_path) as img:
-        assert img.height < 4800
+        assert img.height <= (
+            module.CHROME_H
+            + module.SUMMARY_ROW_H
+            + module.MAX_CARD_ROWS * module.OB_ROW_H
+        )
 
 
 def test_format_message_main_exit_codes_e_escrita_atomica(
@@ -1197,7 +1201,7 @@ def test_format_message_pagina_em_lote_sem_truncamento(
         assert img_path.exists() and img_path.stat().st_size > 0
         with Image.open(img_path) as img:
             assert img.width == module.CARD_W
-            assert img.height <= 932
+            assert img.height <= module.CHROME_H + 15 * module.OB_ROW_H
         assert "… e mais " not in entry["caption"]
         assert len(entry["caption"]) <= module.MAX_MESSAGE_CHARS
         for ob_id in entry["ob_ids"]:

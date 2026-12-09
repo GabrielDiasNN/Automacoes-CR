@@ -1,0 +1,57 @@
+"""Pacote de domínio da automação Mix Programações Tingimento (MPT-09)."""
+
+from mpt.config import MptConfig
+from mpt.rules import (
+    FluxoRow,
+    MixSummary,
+    OrigemProgramacao,
+    ProcessoRow,
+    ProgramacaoItem,
+    WeekWindow,
+    build_mix_summary,
+    compute_summary_hash,
+    deduplicate_rows,
+    format_date_br,
+    format_kg,
+    format_pct,
+    item_key,
+    resolve_iso_week_window,
+    resolve_origem,
+    resolve_programacao,
+)
+from mpt.state import (
+    filter_unsent_items,
+    get_quoted_message_id,
+    is_duplicate_content,
+    load_state,
+    record_sent,
+    save_state_atomic,
+    should_skip_week,
+)
+
+__all__ = [
+    "FluxoRow",
+    "MixSummary",
+    "MptConfig",
+    "OrigemProgramacao",
+    "ProcessoRow",
+    "ProgramacaoItem",
+    "WeekWindow",
+    "build_mix_summary",
+    "compute_summary_hash",
+    "deduplicate_rows",
+    "filter_unsent_items",
+    "format_date_br",
+    "format_kg",
+    "format_pct",
+    "get_quoted_message_id",
+    "is_duplicate_content",
+    "item_key",
+    "load_state",
+    "record_sent",
+    "resolve_iso_week_window",
+    "resolve_origem",
+    "resolve_programacao",
+    "save_state_atomic",
+    "should_skip_week",
+]

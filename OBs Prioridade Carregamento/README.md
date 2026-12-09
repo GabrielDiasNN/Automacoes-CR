@@ -37,7 +37,7 @@ O arquivo `config.json` organiza os parâmetros em três blocos: `geral`, `filia
 
 ## Apresentação WhatsApp
 
-Os cards são enviados no mesmo disparo via `cards_manifest.json`, separados por classificação (Filiais primeiro; Clientes depois apenas quando houver alerta de cliente) e paginados a cada 20 OBs:
+Os cards PNG 2x (`1140px`, LANCZOS) adotam o padrão visual claro sem zebra da `MPT-09` (fundo `#FFFFFF`, cabeçalho e tabela `#4472C4` com filete/pill `#2F5597`, bordas `#B4C6E7`, divisores `#E2E8F0`, faixas `#EFF4FC` / `#F6F9FE` com indicadores `ATRASADO` vermelho / `D0` laranja / `D-1` azul, total geral `#F1F5F9`, barras `#63BE7B` sobre `#E6ECF5`, pílulas claras de alto contraste e rodapé `#F4F6FA`). São enviados no mesmo disparo via `cards_manifest.json`, separados por classificação (Filiais primeiro; Clientes depois apenas quando houver alerta de cliente) e paginados a cada 20 OBs:
 
 - **Card Filiais:** título `OBs Vendas Programadas · Filiais`, coluna `Filial`, legenda `*VENDAS PROGRAMADAS · FILIAIS*`.
 - **Card Clientes:** título `OBs Clientes · Venda e Terceiros`, coluna `Cliente` (razão social abreviada), tag discreta `TERC` para `TIPOPEDIDO = 3`, legenda `*CLIENTES · VENDA / TERCEIROS*`.

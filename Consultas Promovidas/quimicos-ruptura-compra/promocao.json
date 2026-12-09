@@ -1,20 +1,20 @@
 {
   "slug": "quimicos-ruptura-compra",
-  "nome": "Sentinela Ruptura Quimicos",
+  "nome": "Controle de Químicos",
   "consulta": "consulta.sql",
   "modo": "sombra",
   "chave": [
-    "CD_REDUZIDO"
+    "CHAVE_GRUPO"
   ],
   "destinos": [
     "whatsapp",
     "dashboard"
   ],
   "painel": {
-    "titulo": "Sentinela de Ruptura de Químicos",
+    "titulo": "Controle de Químicos",
     "kpis": [
       "count",
-      "sum:PREVISTO_CONFIRMADO_KG",
+      "sum:FALTA_KG",
       "min:DIAS_COBERTURA"
     ],
     "colunas": [
@@ -22,17 +22,25 @@
       "DESCRICAO",
       "SITUACAO_ALERTA",
       "ESTOQUE_DISPONIVEL_KG",
+      "DEMANDA_OBS_KG",
+      "FALTA_KG",
+      "HORARIO_FALTA",
       "PREVISTO_CONFIRMADO_KG",
       "CONSUMO_MEDIO_DIA_KG",
       "DIAS_COBERTURA",
       "DATA_RUPTURA_PROJETADA",
       "ENTRADA_FUTURA_KG",
-      "OBSERVACAO_DADOS"
+      "KG_OB_SEM_REC",
+      "KG_CARTEIRA_SEM_OB",
+      "PROXIMO_TINGIMENTO",
+      "OBSERVACAO_DADOS",
+      "DETALHE_CONTRATIPOS"
     ]
   },
   "excecao": {
-    "titulo_alerta": "Sentinela de Ruptura de Químicos",
-    "cor_header": "#14B8AD",
+    "titulo_alerta": "Controle de Químicos",
+    "tema": "light",
+    "cor_header": "#4472C4",
     "condicoes": [
       {
         "coluna": "SITUACAO_ALERTA",
@@ -43,14 +51,26 @@
         ]
       }
     ],
-    "renotificar_apos_horas": 24,
+    "renotificar_apos_horas": 20,
+    "itens_por_pagina": 25,
+    "legenda_curta": true,
+    "coluna_unidade": "UNIDADE_ESTOQUE",
+    "colunas_unidade": [
+      "ESTOQUE_DISPONIVEL_KG",
+      "DEMANDA_OBS_KG",
+      "FALTA_KG",
+      "ENTRADA_FUTURA_KG"
+    ],
+    "sublinha_coluna": "DETALHE_CONTRATIPOS",
     "colunas_card": [
       "CD_REDUZIDO",
       "DESCRICAO",
       "SITUACAO_ALERTA",
       "ESTOQUE_DISPONIVEL_KG",
-      "PREVISTO_CONFIRMADO_KG",
-      "DIAS_COBERTURA"
+      "DEMANDA_OBS_KG",
+      "FALTA_KG",
+      "HORARIO_FALTA",
+      "ENTRADA_FUTURA_KG"
     ]
   }
 }

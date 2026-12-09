@@ -656,10 +656,14 @@ def test_tags_extremas_e_terc_cabem_na_coluna_status_sem_corte(
         "rows": [base_row],
     }
 
+    for specs in (fmt.COLUMN_SPECS_FILIAL, fmt.COLUMN_SPECS_CLIENTE):
+        assert specs[10].x - (specs[9].x + specs[9].width) >= 20
+
     fmt.build_card_image(
         base_payload, str(tmp_path / "opc_kanban_hifen.png"), tipo_card="CLIENTE"
     )
-    assert any(t == "—" and fill == fmt.TEXT_DIM for t, _, _, fill in desenhos)
+    assert fmt.LIGHT_TEXT_MUTED == (107, 114, 128)
+    assert any(t == "—" and fill == fmt.LIGHT_TEXT_MUTED for t, _, _, fill in desenhos)
 
     for idx, tags in enumerate(
         (
@@ -678,6 +682,137 @@ def test_tags_extremas_e_terc_cabem_na_coluna_status_sem_corte(
         for tag in tags:
             assert tag in por_texto, f"tag '{tag}' foi cortada no card {idx}"
             assert limites_x[0] <= por_texto[tag] < limites_x[1]
+
+
+def test_card_padrao_claro_mpt_sem_zebra_e_total_geral(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fmt = _load_opc_format()
+    card_mod = sys.modules["opc.card"]
+    desenhos = _spy_draw_texts(fmt, monkeypatch)
+
+    payload_claro: dict[str, Any] = {
+        "data_operacional": "2026-12-01",
+        "contagem_janelas": {"ATRASADO": 1, "D0": 2, "D-1": 1},
+        "placar_filiais": [
+            {
+                "janela": "ATRASADO",
+                "filial": "CARUARU1/PE",
+                "expedirem": "20261130",
+                "prontas": 2,
+                "pendentes": 1,
+                "total": 3,
+                "pct_prontas": 67,
+            },
+            {
+                "janela": "D0",
+                "filial": "BLUMENAU/SC",
+                "expedirem": "20261201",
+                "prontas": 4,
+                "pendentes": 1,
+                "total": 5,
+                "pct_prontas": 80,
+            },
+        ],
+        "rows": [
+            _make_card_row(
+                ob="195045",
+                janela="ATRASADO",
+                destino="FILIAL",
+                filial="CARUARU1/PE",
+                expedirem="20261130",
+                fase=160,
+                descr_fase="CDQ-CQ",
+                tags=["TRAVADA", "NC CQ"],
+                cq_detalhe="NC: MANCHA (TINTURARIA)",
+            ),
+            _make_card_row(
+                ob="195100",
+                janela="D0",
+                destino="FILIAL",
+                filial="BLUMENAU/SC",
+                expedirem="20261201",
+                fase=40,
+                descr_fase="TIN-TINGIMENTO",
+                tags=["NOVA"],
+            ),
+            _make_card_row(
+                ob="195101",
+                janela="D0",
+                destino="FILIAL",
+                filial="BLUMENAU/SC",
+                expedirem="20261201",
+                fase=40,
+                descr_fase="TIN-TINGIMENTO",
+                tags=["AVANÇOU", "COMPL"],
+            ),
+            _make_card_row(
+                ob="195102",
+                janela="D-1",
+                destino="FILIAL",
+                filial="APUCARANA1/PR",
+                expedirem="20261202",
+                fase=10,
+                descr_fase="MTG-MONTAGEM",
+                tags=["PRÉ-TIN"],
+            ),
+        ],
+    }
+
+    out_png = tmp_path / "opc_light_mpt.png"
+    fmt.build_card_image(payload_claro, str(out_png), tipo_card="FILIAL")
+    assert out_png.is_file()
+    with Image.open(out_png) as img:
+        assert img.width == fmt.CARD_W
+        assert img.width / img.height <= 3.0
+        assert img.getpixel((0, 0)) == (255, 255, 255)
+        assert img.getpixel((card_mod.PAD + 500, card_mod.PAD + 15)) == (68, 114, 196)
+        assert img.getpixel((0, img.height - 1)) == (244, 246, 250)
+        # Duas linhas seguidas de D0 devem compartilhar fundo branco #FFFFFF (sem zebra)
+        y_primeira_d0 = (
+            card_mod.PAD
+            + card_mod.HEADER_H
+            + card_mod.SECTION_GAP
+            + card_mod.PLACAR_CARD_H
+            + card_mod.SECTION_GAP
+            + card_mod.COL_HEADER_H
+            + 2 * card_mod.SECTION_H
+            + 2 * card_mod.PHASE_H
+            + card_mod.ROW_H
+            + card_mod.SUBROW_CQ_H
+            + 10
+        )
+        y_segunda_d0 = y_primeira_d0 + card_mod.ROW_H
+        assert img.getpixel((card_mod.CARD_W - card_mod.PAD - 10, y_primeira_d0)) == (
+            255,
+            255,
+            255,
+        )
+        assert img.getpixel((card_mod.CARD_W - card_mod.PAD - 10, y_segunda_d0)) == (
+            255,
+            255,
+            255,
+        )
+
+    textos = {t for t, _, _, _ in desenhos}
+    assert "Total Geral (4 OBs)" in textos
+    assert "CQ: NC: MANCHA (TINTURARIA)" in textos
+    assert "4 OBs em alerta" in textos
+    assert not any(t.startswith("Exibindo ") and t.endswith("OB(s)") for t in textos)
+    chrome_fn = acessar_privado(card_mod, "_build_opc_chrome")
+    chrome_obj = chrome_fn(payload_claro, payload_claro["rows"], None, 4, "FILIAL")
+    assert not hasattr(chrome_obj, "right_sub")
+
+    # Borda com rows vazia não quebra renderização e preserva aspecto WhatsApp
+    out_vazio = tmp_path / "opc_light_vazio.png"
+    fmt.build_card_image(
+        {"data_operacional": "2026-12-01", "contagem_janelas": {}, "rows": []},
+        str(out_vazio),
+        tipo_card="FILIAL",
+    )
+    with Image.open(out_vazio) as img_vazio:
+        assert img_vazio.width == fmt.CARD_W
+        assert img_vazio.width / img_vazio.height <= 3.0
 
 
 def test_opc_foco_datas_e_valores_nao_finitos(tmp_path: Path) -> None:
@@ -834,3 +969,127 @@ def test_extract_opc_estado_legado_e_contratos_exit5(
     assert acessar_privado(ext, "_extrair_linhas_oracle")(
         "OPC-CRED", "20261201", "20261202"
     ) == ([], 5)
+
+
+def test_opc_sanitize_default_vazio_tags_plus_n_e_limpeza_exit2(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fmt, paths = _setup_format_sandbox(monkeypatch, tmp_path, "TESTE-OPC-EDGE")
+    card_mod = sys.modules["opc.card"]
+    caption_mod = sys.modules["opc.caption"]
+
+    # Item 5: sanitize_text(..., default="") evita 40-— e ativa fallbacks
+    assert (
+        acessar_privado(card_mod, "_resumo_fases_pagina")(
+            [{"CODIGO_FASE": 40, "DESCRICAO_FASE": None}]
+        )
+        == "`40` (1)"
+    )
+    assert (
+        acessar_privado(card_mod, "_fmt_fase_label")(
+            {"CODIGO_FASE": 40, "DESCRICAO_FASE": None}
+        )
+        == "40 · Sem fase"
+    )
+    assert (
+        acessar_privado(card_mod, "_resolve_cell_text")({"FILIAL": None}, "FILIAL")
+        == "-"
+    )
+    assert (
+        acessar_privado(caption_mod, "_formatar_filiais_janela")(
+            "D0", [{"FILIAL": None, "CLIENTE": None}], []
+        )
+        == "-"
+    )
+
+    # Item 12: paginate_by_phase_blocks normaliza JANELA None -> D0
+    paginas = fmt.paginate_by_phase_blocks(
+        [
+            {"NUMERO_OB": "1", "JANELA": None, "CODIGO_FASE": 40},
+            {"NUMERO_OB": "2", "JANELA": "D0", "CODIGO_FASE": 40},
+        ],
+        max_per_page=10,
+    )
+    assert len(paginas) == 1 and len(paginas[0]) == 2
+
+    # Item 12: payloads nulos/invalidos, TAGS nao-lista e indicador +N quando tags excedem largura
+    desenhos = _spy_draw_texts(fmt, monkeypatch)
+    payload_borda: dict[str, Any] = {
+        "data_operacional": "2026-12-01",
+        "contagem_janelas": None,
+        "placar": [],
+        "placar_filiais": [
+            {
+                "janela": "D0",
+                "filial": "NAO DEVE APARECER",
+                "expedirem": "20261201",
+                "prontas": 1,
+                "total": 2,
+                "pct_prontas": 50,
+            }
+        ],
+        "rows": [
+            {
+                **_make_card_row(
+                    ob="195900",
+                    janela="D0",
+                    destino="FILIAL",
+                    filial="BLUMENAU/SC",
+                    expedirem="20261201",
+                    fase=40,
+                    descr_fase="TIN-TINGIMENTO",
+                    tags=[],
+                ),
+                "QT_PECAS": 0,
+                "QT_KILOS": 0.0,
+                "TAGS": [
+                    "FALTA EMBALAR",
+                    "TRAVADA",
+                    ">12h PÓS-TIN",
+                    "NC CQ",
+                    "TERC",
+                    "COMPL",
+                    "EXTRA1",
+                    "EXTRA2",
+                ],
+            },
+            {
+                **_make_card_row(
+                    ob="195901",
+                    janela="D0",
+                    destino="FILIAL",
+                    filial="BLUMENAU/SC",
+                    expedirem="20261201",
+                    fase=40,
+                    descr_fase="TIN-TINGIMENTO",
+                    tags=[],
+                ),
+                "QT_PECAS": 0,
+                "QT_KILOS": 0.0,
+                "TAGS": "nao-lista",
+            },
+        ],
+    }
+    fmt.build_card_image(payload_borda, str(tmp_path / "opc_borda.png"))
+    textos_borda = [t for t, _, _, _ in desenhos]
+    assert any(t.startswith("+") and t[1:].isdigit() for t in textos_borda)
+    assert "NAO DEVE APARECER" not in textos_borda
+    assert textos_borda.count("0,0") >= 2
+
+    # rows=None nao quebra build_card_image
+    fmt.build_card_image(
+        {"rows": None, "contagem_janelas": None}, str(tmp_path / "vazio.png")
+    )
+
+    # format_message.main() com exit 2 limpa artefatos obsoletos
+    stale_page = tmp_path / "card_01.png"
+    stale_page.write_bytes(b"stale")
+    paths["card"].write_bytes(b"stale")
+    paths["message"].write_text("stale", encoding="utf-8")
+    paths["manifest"].write_text("[]", encoding="utf-8")
+    paths["result"].write_text(json.dumps({"rows": []}), encoding="utf-8")
+    assert fmt.main() == 2
+    assert not stale_page.exists()
+    assert not paths["card"].exists()
+    assert not paths["message"].exists()
+    assert not paths["manifest"].exists()
