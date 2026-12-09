@@ -2,6 +2,16 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.138] - 09/12/2026
+
+Destaque visual de severidade em dois níveis nos cards PNG e mensagens da automação **OBs Paradas Fase (`OBP-04`)**.
+
+### Adicionado
+
+- **OBP-04 — Destaque em dois níveis (`OBs Paradas Fase/generate_phase_cards.py`, `OBs Paradas Fase/format_message.py`):**
+  - Faixa intermediária **âmbar** (`#FFFBEB` / `#D97706` / `#B45309`, contador `X atenção` na subbar e `⏳` no texto) quando `dias >= 1,5 × threshold_dias` e `< 2,0 × threshold_dias`, mantendo o destaque **vermelho** (`#FEF2F2` / `#DC2626` / `#B91C1C`, contador `X urgente(s)` e `⚠️` no texto) a partir de `2,0 × threshold_dias`.
+  - Cobertura unitária adicionada em `Orchestrator/tests/test_obs_paradas_fase.py` (`test_build_phase_image_dois_niveis_ambar_e_vermelho`) e contexto atualizado em `OBs Paradas Fase/CONTEXT.md`.
+
 ## [1.3.137] - 09/12/2026
 
 Migração visual dos cards PNG para tema claro nas automações de PCP e na `CP-04`, evolução do SQL da `CP-04` (contratipos, depósito reserva 29, fila cronológica e `HORARIO_FALTA`), e correções integradas da revisão stateless em `MPT-09`, camada WhatsApp, `OBP-04`, banners PT-BR e testes contratuais do hub.
