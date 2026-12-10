@@ -44,11 +44,6 @@ OUTPUT = ROOT / "docs" / "oracle-schema" / "core-graph.json"
 SCHEMA_PREFIX_RE = re.compile(
     r"\bSGTPRD\.([A-Za-z_][A-Za-z0-9_]*)\b(?!\.[A-Za-z_])", re.IGNORECASE
 )
-# Comentários SQL (`/* ... */` e `-- ...`): removidos antes da extração de
-# referências para que views/funções comentadas ou cabeçalhos históricos não
-# gerem falsos positivos em `unknown_references`.
-BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
-LINE_COMMENT_RE = re.compile(r"--[^\n]*")
 # DDL de índice (`CREATE/DROP/ALTER [UNIQUE|BITMAP] INDEX SGTPRD.<nome>`): o nome do
 # índice não é tabela/view/função em `ALL_OBJECTS` e não deve gerar falso positivo em `unknown_references`.
 INDEX_DDL_RE = re.compile(
@@ -850,14 +845,53 @@ def repo_sql_files(include_untracked: bool = False) -> list[str]:
     return sorted(p for p in out.split("\0") if p and (ROOT / p).is_file())
 
 
+def _strip_sql_comments(text: str) -> str:
+    """Remove `-- ...` e `/* ... */` fora de literais '...' (escape '' do Oracle).
+
+    Percorre o texto uma única vez: literais são preservados na saída, cada
+    comentário vira um espaço e as quebras de linha são mantidas.
+
+    Limitação conhecida: o quoting alternativo do Oracle (`q'[...]'`) não é
+    reconhecido; um `--` ou `'` dentro dele pode mascarar referências da mesma
+    linha. Nenhum .sql versionado usa `q'`.
+    """
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] == "'":
+            j = i + 1
+            while j < n:
+                if text[j] == "'":
+                    if j + 1 < n and text[j + 1] == "'":
+                        j += 2
+                        continue
+                    break
+                j += 1
+            out.append(text[i : j + 1])
+            i = j + 1
+        elif text.startswith("--", i):
+            j = text.find("\n", i)
+            i = n if j == -1 else j
+            out.append(" ")
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            end = n if j == -1 else j + 2
+            out.append(" " + "\n" * text.count("\n", i, end))
+            i = end
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
 def references(files: list[str]) -> dict[str, set[str]]:
     refs: dict[str, set[str]] = {}
     for rel in files:
         text = (ROOT / rel).read_text(encoding="utf-8", errors="replace")
-        # Remove comentários (`/* ... */`, `-- ...`) e DDL de índices para evitar
-        # falsos positivos de objetos comentados/desativados em `unknown_references`.
-        cleaned = BLOCK_COMMENT_RE.sub(" ", text)
-        cleaned = LINE_COMMENT_RE.sub(" ", cleaned)
+        # Remove comentários e DDL de índices para evitar falsos positivos de
+        # objetos comentados/desativados em `unknown_references`.
+        cleaned = _strip_sql_comments(text)
         cleaned = INDEX_DDL_RE.sub("", cleaned)
         found = {m.upper() for m in SCHEMA_PREFIX_RE.findall(cleaned)}
         if found:
@@ -913,6 +947,12 @@ def _logical_edges(conn: sqlite3.Connection, core: set[str]) -> list[dict[str, A
 
     valid: list[dict[str, Any]] = []
     for src, scols, dst, dcols, name, note in CANONICAL_LOGICAL_EDGES:
+        if len(scols) != len(dcols):
+            print(
+                f"AVISO: aresta canonica '{name}' ignorada: colunas de origem e destino com tamanhos diferentes.",
+                file=sys.stderr,
+            )
+            continue
         if src not in core or dst not in core:
             continue
         if not all(c in _table_cols(src) for c in scols):

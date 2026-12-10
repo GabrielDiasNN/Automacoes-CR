@@ -21,6 +21,8 @@ _volume_tier = _priv(gcg, "_volume_tier")
 _logical_edges = _priv(gcg, "_logical_edges")
 _build_adjacency = _priv(oc, "_build_adjacency")
 _bfs_path = _priv(oc, "_bfs_path")
+_format_logical_on = _priv(oc, "_format_logical_on")
+_strip_sql_comments = _priv(gcg, "_strip_sql_comments")
 
 pytestmark = pytest.mark.unitario
 
@@ -142,6 +144,96 @@ SELECT 1 FROM SGTPRD.OB_FASES;
     )
     refs = gcg.references(["proposta.sql"])
     assert refs == {"proposta.sql": {"OB", "OB_FASES"}}
+
+
+def test_strip_comentario_nao_corta_literal_com_traco_duplo() -> None:
+    sql = "SELECT '--' AS x, SGTPRD.OB.NUMERO_OB FROM SGTPRD.OB\n"
+    assert "SGTPRD.OB" in _strip_sql_comments(sql)
+
+
+def test_strip_linha_comentada_com_abre_bloco_nao_engole_sql() -> None:
+    sql = "-- ver /* antigo\nSELECT * FROM SGTPRD.X;\n/* fim */ SELECT 1 FROM DUAL;"
+    limpo = _strip_sql_comments(sql)
+    assert "SGTPRD.X" in limpo
+    assert "antigo" not in limpo
+
+
+def test_strip_bloco_remove_referencia_interna() -> None:
+    sql = "/* SGTPRD.Y */\nSELECT 1 FROM SGTPRD.Z;"
+    limpo = _strip_sql_comments(sql)
+    assert "SGTPRD.Y" not in limpo
+    assert "SGTPRD.Z" in limpo
+    assert limpo.count("\n") == sql.count("\n")
+
+
+def test_strip_literal_com_aspas_escapadas() -> None:
+    sql = "SELECT 'it''s -- SGTPRD.A' FROM SGTPRD.B -- SGTPRD.C"
+    limpo = _strip_sql_comments(sql)
+    assert "'it''s -- SGTPRD.A'" in limpo
+    assert "SGTPRD.B" in limpo
+    assert "SGTPRD.C" not in limpo
+
+
+def test_strip_hint_removido_sem_efeito_colateral() -> None:
+    sql = "SELECT /*+ INDEX(SGTPRD.OB IDX) */ NUMERO_OB FROM SGTPRD.OB_FASES"
+    limpo = _strip_sql_comments(sql)
+    assert "/*+" not in limpo
+    assert "SELECT" in limpo and "NUMERO_OB FROM SGTPRD.OB_FASES" in limpo
+
+
+def test_canonical_logical_edges_tem_listas_do_mesmo_tamanho() -> None:
+    for src, scols, dst, dcols, name, _note in gcg.CANONICAL_LOGICAL_EDGES:
+        assert len(scols) == len(dcols), f"{name}: {src}{scols} x {dst}{dcols}"
+
+
+def test_format_logical_on_colunas_desiguais_nao_trunca() -> None:
+    meta = {
+        "from": "OFPEDIDO",
+        "from_columns": ["NUMEROOF", "NIVEL", "REDUZIDO"],
+        "to": "OFORDENS",
+        "to_columns": ["NUMEROOF", "NIVEL"],
+    }
+    for src, dst in (("OFPEDIDO", "OFORDENS"), ("OFORDENS", "OFPEDIDO")):
+        assert _format_logical_on(meta, src, dst) == (
+            "? (logical_edge com listas de colunas de tamanhos diferentes)"
+        )
+
+
+def test_format_logical_on_dois_sentidos() -> None:
+    meta = {
+        "from": "OB_FASES",
+        "from_columns": ["NUMERO_OB", "CODIGO_FASE"],
+        "to": "OB",
+        "to_columns": ["NUMERO_OB", "CODIGO_REDUZIDO"],
+    }
+    assert _format_logical_on(meta, "OB_FASES", "OB") == (
+        "OB_FASES.NUMERO_OB = OB.NUMERO_OB AND OB_FASES.CODIGO_FASE = OB.CODIGO_REDUZIDO"
+    )
+    assert _format_logical_on(meta, "OB", "OB_FASES") == (
+        "OB.NUMERO_OB = OB_FASES.NUMERO_OB AND OB.CODIGO_REDUZIDO = OB_FASES.CODIGO_FASE"
+    )
+
+
+def test_logical_edges_descarta_listas_desiguais(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "schema.db"
+    conn = _mini_schema_db(db_path)
+    desigual = (
+        (
+            "OB_FASES",
+            ("NUMERO_OB", "CODIGO_FASE"),
+            "OB",
+            ("NUMERO_OB",),
+            "desigual",
+            "x",
+        ),
+    )
+    monkeypatch.setattr(gcg, "CANONICAL_LOGICAL_EDGES", desigual)
+    try:
+        assert _logical_edges(conn, {"OB", "OB_FASES"}) == []
+    finally:
+        conn.close()
 
 
 def test_logical_edges_valida_colunas_no_schema(tmp_path: Path) -> None:
