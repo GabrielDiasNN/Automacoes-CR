@@ -269,6 +269,14 @@ try {
         }
 
         if ($daemonRoute -eq "spawn") {
+        # Daemon habilitado mas ausente: a queda para o modo por processo (~1:30 por envio) era silenciosa
+        # e passou dias sem alerta (07/12/2026). O marcador [WARN] vira evento WARN no hub_runner.
+        $daemonHabilitado = $env:WHATSAPP_DAEMON_ENABLED
+        if ([string]::IsNullOrWhiteSpace($daemonHabilitado)) { $daemonHabilitado = Get-EnvFileValue -Key "WHATSAPP_DAEMON_ENABLED" }
+        $modoEnvio = ($Mode -ne "VISUAL" -and $Mode -ne "LIST_GROUPS")
+        if ($modoEnvio -and ([string]$daemonHabilitado).Trim() -eq "1" -and -not $daemonVivo) {
+            Write-Host "[WARN] Daemon WhatsApp habilitado (WHATSAPP_DAEMON_ENABLED=1) mas ausente: envio pelo modo por processo, mais lento. O Watchdog tenta religar o daemon." -ForegroundColor Yellow
+        }
         # Executar a limpeza antes do inicio da inicializacao do canal (somente apos adquirir o mutex da sessao)
         Clear-StaleWhatsAppLocksAndProcesses
 

@@ -4,7 +4,9 @@
 #            oculto, somente quando WHATSAPP_DAEMON_ENABLED=1 no .env (opt-in).
 #            Chamado pelo Start-Orchestrator.ps1 de forma NAO fatal: falha aqui vira
 #            aviso e nunca impede o Orchestrator de subir.
-# Saidas : 0 = desligado, ja em execucao ou iniciado; 1 = token ausente ou curto (< 32).
+#            Tambem chamado pelo Watchdog (MonitorAutomacoes.ps1) para religar o daemon que saiu.
+# Saidas : 0 = desligado, ja em execucao ou iniciado; 1 = token ausente ou curto (< 32);
+#          3 = adiado: envio por processo ou sessao visivel (WhatsApp-Core.js) em curso no perfil.
 # ==============================================================================
 
 $ErrorActionPreference = "Stop"
@@ -65,7 +67,39 @@ foreach ($par in $envDaemon.GetEnumerator()) {
     $psi.EnvironmentVariables[[string]$par.Key] = [string]$par.Value
 }
 
-$processo = [System.Diagnostics.Process]::Start($psi)
+# Mesmo mutex de sessao do Send-WhatsApp.ps1: um envio por processo em curso no mesmo perfil teria o
+# Chromium disputando o perfil com o daemon. Segurado so' durante a subida: o envio seguinte ja ve o
+# processo do daemon e segue a rota dele (ou adia com 22 enquanto nao fica pronto).
+$safeClientId = $clientId -replace '[^A-Za-z0-9_.-]', '_'
+$sessionMutex = New-Object System.Threading.Mutex($false, "Global\AutomationHub_WA_$safeClientId")
+$mutexObtido = $false
+try {
+    $mutexObtido = $sessionMutex.WaitOne(0)
+}
+catch [System.Threading.AbandonedMutexException] {
+    $mutexObtido = $true
+}
+if (-not $mutexObtido) {
+    $sessionMutex.Dispose()
+    Write-Host "[WhatsApp Daemon] Envio por processo em curso no perfil '$clientId'. Subida adiada." -ForegroundColor Yellow
+    exit 3
+}
+
+try {
+    # Authenticate-WhatsApp.bat e Keep-WhatsApp-Open.ps1 rodam WhatsApp-Core.js direto, sem o mutex:
+    # node do core vivo = sessao visivel ou envio no perfil. Nao sobe por cima.
+    $coreVivo = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction Stop |
+        Where-Object { $_.CommandLine -and $_.CommandLine -like "*WhatsApp-Core.js*" })
+    if ($coreVivo.Count -gt 0) {
+        Write-Host "[WhatsApp Daemon] WhatsApp-Core.js em execucao (PID $($coreVivo[0].ProcessId)). Subida adiada." -ForegroundColor Yellow
+        exit 3
+    }
+    $processo = [System.Diagnostics.Process]::Start($psi)
+}
+finally {
+    $sessionMutex.ReleaseMutex()
+    $sessionMutex.Dispose()
+}
 if ($null -eq $processo) {
     Write-Host "[WhatsApp Daemon] Nao foi possivel iniciar o processo node." -ForegroundColor Red
     exit 1
