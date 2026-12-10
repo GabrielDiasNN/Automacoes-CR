@@ -73,8 +73,8 @@ DECODE(O3.TOTAL_PECAS_CONFIRM, 0,
 -- CASE WHEN (mais legivel para lógica nova)
 CASE WHEN SGTPRD.FNC_ESP_REC_PES(BASE.NUMERO_OB) = 0 THEN 'NAO' ELSE 'SIM' END AS PESADA
 
--- Agregacao de strings (padrão do projeto)
-(SELECT SGTPRD.optstraggrsemvirgula(TRIM(UPPER(C.TEXTO)))
+-- Agregação de strings (padrão Oracle 12.2+ do projeto; evitar SGTPRD.OPTSTRAGGR* em SQL novo)
+(SELECT LISTAGG(TRIM(UPPER(C.TEXTO)), ' ' ON OVERFLOW TRUNCATE) WITHIN GROUP (ORDER BY C.TEXTO)
  FROM SGTPRD.OBSERVACAO C
  WHERE C.CODIGO = OBE.CODIGO_OBSERVACAO) AS OBS_OB
 ```
@@ -139,7 +139,6 @@ Em análises de operadores agrupadas por grupo operacional ou máquina onde o op
      MAX(TURNO) KEEP (DENSE_RANK LAST ORDER BY KG_TURNO, TURNO) AS TURNO_PRINCIPAL
      ```
 - Isso elimina subqueries correlacionadas lentas e assegura estabilidade total no Oracle 12c.
-```
 
 ## Template: OBs com Status de Fase
 

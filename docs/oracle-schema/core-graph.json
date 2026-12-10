@@ -1,21 +1,22 @@
 {
   "schema": "SGTPRD",
   "generated_from": "docs/oracle-schema/schema.db (Tools/oracle/build_oracle_catalog.py) + .sql versionaveis do repo",
-  "catalog_extracted_at": "2026-09-13T21:22:25",
-  "version": "2.1.0",
-  "note": "Subgrafo dos objetos referenciados via SGTPRD.<nome> pelos .sql do repo -- TOPOLOGIA apenas (colunas so por 'nome:tipo', sem nullable/comentario/tamanho). Para ficha completa de uma tabela, rode 'Tools/oracle/oracle_catalog.py table <NOME>' contra o catalogo completo (schema.db, gitignored, gerado por Tools/oracle/build_oracle_catalog.py). Nao expande vizinhanca de FK alem dos objetos core: um salto a partir de tabelas centrais (ex.: OB) alcanca centenas de objetos no schema real (3.6 mil tabelas) e inviabilizaria um grafo pequeno o bastante para ler inteiro. Para isso, use 'Tools/oracle/oracle_catalog.py neighbors <TABELA>' ou 'path <DE> <PARA>'. Regenerar: Tools/oracle/gerar_core_graph.py.",
+  "catalog_extracted_at": "2026-12-10T09:34:00",
+  "version": "2.2.0",
+  "note": "Subgrafo dos objetos referenciados via SGTPRD.<nome> pelos .sql do repo -- TOPOLOGIA enriquecida (colunas 'nome:tipo', domain, domain_card, usage_count, volume_tier, edges FK e logical_edges). Para ficha completa de uma tabela, rode 'Tools/oracle/oracle_catalog.py table <NOME>' contra o catalogo completo (schema.db, gitignored, gerado por Tools/oracle/build_oracle_catalog.py). Nao expande vizinhanca de FK alem dos objetos core: um salto a partir de tabelas centrais (ex.: OB) alcanca centenas de objetos no schema real (3.6 mil tabelas). Use 'Tools/oracle/oracle_catalog.py neighbors <TABELA>' ou 'path <DE> <PARA>'. Regenerar: Tools/oracle/gerar_core_graph.py.",
   "real_schema_totals": {
-    "total_objects": 5392,
-    "total_tables": 3608,
-    "total_columns": 74095,
-    "total_constraints": 9873,
-    "total_indexes": 10873
+    "total_objects": 5376,
+    "total_tables": 3598,
+    "total_columns": 74967,
+    "total_constraints": 9937,
+    "total_indexes": 11001
   },
   "stats": {
-    "sql_files_with_refs": 246,
-    "core_objects": 223,
-    "fk_edges_among_core_objects": 281,
-    "unknown_references": 8
+    "sql_files_with_refs": 248,
+    "core_objects": 218,
+    "fk_edges_among_core_objects": 291,
+    "logical_edges_among_core_objects": 17,
+    "unknown_references": 2
   },
   "referenced_by_file": {
     "Consultas Promovidas/fila-maquina-tingimento/consulta.sql": [
@@ -50,7 +51,6 @@
       "OPERADOR"
     ],
     "Consultas Promovidas/qualidade-separacao-montagem/consulta.sql": [
-      "DESTINO",
       "ENGEITEMESTOARTCRU",
       "ENGEITEMESTOCOR",
       "FASES_FLUXO",
@@ -77,12 +77,32 @@
     ],
     "Consultas Promovidas/quimicos-ruptura-compra/consulta.sql": [
       "AR_ESTOQUE_QUIMICO",
+      "CADASTRO_RECEITAS",
+      "ENGEITEMESTOCOR",
       "ENTREGAS_PEDIDO_COMP",
+      "ESTOQUE_FILIAIS",
+      "GERAMOVIMENTOESTOQUE",
+      "GERAPARAMSISTFILIAL",
+      "ITENSPEDIDOCOMERCIAL",
+      "ITENSPEDIDOGRADE",
+      "ITENSPEDIDOQTDES",
+      "ITENS_CADASTRO_RECEI",
       "ITENS_ESTOQUE",
       "ITENS_PEDIDO_COMPRA",
+      "LIGA_CADREC_ITEMREC",
+      "MAQUINA",
       "MOVTO_RECEITA",
+      "OB",
+      "OB_FASES",
+      "OB_PRODUTO",
+      "OFORDENS",
+      "OFPEDIDO",
+      "PEDIDOCOMERCIAL",
+      "PEDPRODUCAO",
+      "PEDPRODUCAOOB",
       "UNIDADE_MEDIDA",
-      "VW_ESTO_SALDO"
+      "UNIDADE_PROGRAMACAO",
+      "UP_ORDEM_MVTO"
     ],
     "Consultas Promovidas/rama-pulmao-autonomia/consulta.sql": [
       "BD_BNF_PRODUCAO_FASE",
@@ -123,7 +143,6 @@
       "ITENSPEDIDOGRADE",
       "ITENSPEDIDOQTDES",
       "ITENS_ESTOQUE",
-      "LOTES_PRODUTO",
       "OB",
       "OBSERVACAO",
       "OB_FASES",
@@ -134,7 +153,21 @@
       "PEDIDOCOMERCIAL",
       "PEDPRODUCAOOB",
       "PESSOASFJ",
-      "VW_BNF_FASEATUALOB"
+      "ROMANEIO"
+    ],
+    "Mix Programacoes Tingimento/queries/mix_programacoes.sql": [
+      "CADASTRO_RECEITAS",
+      "CLASSE_INSUMO",
+      "COML_TIPOSCOR",
+      "COR",
+      "ENGEITEMESTOCLASSE",
+      "ENGEITEMESTOCOR",
+      "ENGEITEMESTONIVELGE9",
+      "ITENSPEDIDOCOMERCIAL",
+      "ITENS_CADASTRO_RECEI",
+      "ITENS_ESTOQUE",
+      "LIGA_CADREC_ITEMREC",
+      "PEDIDOCOMERCIAL"
     ],
     "Montagem de Terceirizados/SQL-MontagemTerceirizados.sql": [
       "ENGEITEMESTOARTCRU",
@@ -209,6 +242,28 @@
       "XX2_ENUMERATES",
       "XX2_ENUMITEM"
     ],
+    "OBs Prioridade Carregamento/queries/obs_prioridade_carregamento.sql": [
+      "FASES_FLUXO",
+      "GERAPECAORIGEMOB",
+      "GERAPECASPRODUTO",
+      "GRUPO_DEFEITO_QUALID",
+      "ITENSPEDIDOCOMERCIAL",
+      "ITENSPEDIDOGRADE",
+      "ITENSPEDIDOQTDES",
+      "ITENS_ESTOQUE",
+      "OB",
+      "OBSERVACAO",
+      "OB_FASES",
+      "OB_PRODUTO",
+      "OB_QUALIDADE",
+      "OFORDENS",
+      "OFPEDIDO",
+      "PEDIDOCOMERCIAL",
+      "PEDPRODUCAO",
+      "PEDPRODUCAOOB",
+      "PESSOASFJ",
+      "TIPO_DEFEITO_QUALIDA"
+    ],
     "OBs Restricao Branco/SQL-DiagnosticoClassificacoes.sql": [
       "CADASTRO_RECEITAS",
       "CLASSIFICACAO_COR",
@@ -227,7 +282,6 @@
       "XX2_ENUMITEM"
     ],
     "OBs Restricao Branco/SQL-EstoqueFinalidadesBranco.sql": [
-      "COR_FINALIDADE",
       "GERAPECACOMPLPECA",
       "GERAPECACRU",
       "GERAPECASPRODUTO",
@@ -306,7 +360,6 @@
     "Receitas Emitidas/SQL-ReceitasEmitidas.sql": [
       "ENGEITEMESTOARTCRU",
       "FASES_FLUXO",
-      "FNC_ESP_REC_PES",
       "ITENS_ESTOQUE",
       "MOVTO_RECEITA",
       "OB",
@@ -421,10 +474,6 @@
       "UP_ORDEM_MVTO"
     ],
     "docs/oracle-schema/consultas/01_beneficiamento_tingimento/bnf_monitora_montagem_de_lote.sql": [
-      "COML_TIPOSCOR",
-      "COR",
-      "ENGEITEMESTOCOR",
-      "GERAPECACRU",
       "GERAPECAORIGEMOB",
       "GERAPECASPRODUTO",
       "ITENSPEDIDOGRADE",
@@ -478,8 +527,7 @@
     "docs/oracle-schema/consultas/01_beneficiamento_tingimento/bnf_monitoramento_maquinas_tingimento.sql": [
       "MAQUINA",
       "MOVIMENTO_MAQUINA",
-      "OB_FASES",
-      "PKGUTIL0001"
+      "OB_FASES"
     ],
     "docs/oracle-schema/consultas/01_beneficiamento_tingimento/bnf_monitoramento_previsao_vs_realizado_tingimento.sql": [
       "DESTINO",
@@ -521,15 +569,10 @@
       "OFORDENS",
       "OFPEDIDO",
       "PEDIDOCOMERCIAL",
-      "PEDPRODUCAOOB",
-      "PKGUTIL0001"
+      "PEDPRODUCAOOB"
     ],
     "docs/oracle-schema/consultas/01_beneficiamento_tingimento/bnf_obs_abertas_por_processo_corante.sql": [
-      "CADASTRO_RECEITAS",
       "FASES_FLUXO",
-      "ITENS_CADASTRO_RECEI",
-      "ITENS_ESTOQUE",
-      "LIGA_CADREC_ITEMREC",
       "OB",
       "OB_FASES",
       "OB_PRODUTO"
@@ -651,7 +694,6 @@
       "ITENS_ESTOQUE",
       "LABRECEITA_BLOQUEADA",
       "LIGA_CADREC_ITEMREC",
-      "MOVTO_RECEITA",
       "OB_FASES",
       "OB_PRODUTO",
       "PEDPRODUCAOOB",
@@ -691,8 +733,7 @@
       "ITENS_ESTOQUE",
       "MOVTO_RECEITA",
       "OB_FASES",
-      "OB_PRODUTO",
-      "PKGUTIL0001"
+      "OB_PRODUTO"
     ],
     "docs/oracle-schema/consultas/01_beneficiamento_tingimento/bnf_tingimento_confirmado_por_processo_corante.sql": [
       "COML_TIPOSCOR",
@@ -701,8 +742,7 @@
       "ITENS_ESTOQUE",
       "MOVTO_RECEITA",
       "OB_FASES",
-      "OB_PRODUTO",
-      "PKGUTIL0001"
+      "OB_PRODUTO"
     ],
     "docs/oracle-schema/consultas/01_beneficiamento_tingimento/bnf_tipos_maquinas_setor_lista.sql": [
       "TIPOSMAQUINAS"
@@ -771,7 +811,6 @@
       "FICHA_MALHA",
       "FICHA_RETILINEA",
       "FIOS_FICHA_MALHARIA_",
-      "ITENS_COMPLEMENTO",
       "ITENS_COMPLEMENTO_FI",
       "ITENS_ESTOQUE",
       "MAQUINA",
@@ -1044,7 +1083,6 @@
       "PESO_PADRAO_PECA"
     ],
     "docs/oracle-schema/consultas/03_malharia_teares/mal_obs_lotes_teares_misturados.sql": [
-      "DESTINO",
       "ENGEITEMESTOARTCRU",
       "ENGEITEMESTOCOR",
       "FASES_FLUXO",
@@ -1079,7 +1117,6 @@
     "docs/oracle-schema/consultas/03_malharia_teares/mal_paradas_categoria_mes.sql": [
       "GRUPO_MAQUINAS",
       "MAQUINA",
-      "MOTIVOS_PARADAS",
       "PARADAS_MAQUINA",
       "UNIDADE_FABRIL"
     ],
@@ -1135,7 +1172,6 @@
       "GERAPECASPRODUTO",
       "GRUPO_MAQUINAS",
       "MAQUINA",
-      "MOTIVOS_PARADAS",
       "ORDEM_PRODUCAO_MALHA",
       "PARADAS_MAQUINA",
       "QUEBRA_AGULHA_MALHAR",
@@ -1350,7 +1386,6 @@
       "ITENS_ESTOQUE"
     ],
     "docs/oracle-schema/consultas/05_estoque_armazenagem/est_transferencias_deposito_total_geral.sql": [
-      "DEPOSITO",
       "GERAMOVIMENTOESTOQUE",
       "ITENS_ESTOQUE"
     ],
@@ -1360,17 +1395,13 @@
       "FASES_FLUXO",
       "GERAPECASPRODUTO",
       "GRUPO_FASES",
-      "ITENS_ESTOQUE",
       "OB",
       "OB_FASES",
       "OB_PRODUTO"
     ],
     "docs/oracle-schema/consultas/05_estoque_armazenagem/estoques_totais.sql": [
-      "GERAPECACOMPLPECA",
-      "GERAPECACRU",
       "GERAPECASPRODUTO",
-      "ITENS_ESTOQUE",
-      "TIPO_FINALIDADE_FIO"
+      "ITENS_ESTOQUE"
     ],
     "docs/oracle-schema/consultas/06_qualidade_auditoria_obs/qld_auditoria_cadastros_maquinas_familias.sql": [
       "FAMILIA_MAQUINA",
@@ -1502,7 +1533,6 @@
       "UNIDADE_FABRIL"
     ],
     "docs/oracle-schema/consultas/06_qualidade_auditoria_obs/qld_conferencia_reduzidos_que_faltam_sku.sql": [
-      "CLASSIFICACAO_COR",
       "COLECOES",
       "COML_TIPOSCOR",
       "COR",
@@ -1544,7 +1574,6 @@
       "LABOPADROESQUALIDADE"
     ],
     "docs/oracle-schema/consultas/06_qualidade_auditoria_obs/qld_conferencia_testes_qualidade_ob.sql": [
-      "ITENS_ESTOQUE",
       "LABOGRUPOPADROESQUAL",
       "LABOPADROESPRODUTO",
       "LABOPADROESQUALIDADE"
@@ -1577,7 +1606,6 @@
       "OB_FASES"
     ],
     "docs/oracle-schema/consultas/06_qualidade_auditoria_obs/qld_monitoramento_nf_entrada_ciclo_completo.sql": [
-      "BD_BNF_PRODUCAO_FASE",
       "BOX",
       "DEPOSITO",
       "FASES_FLUXO",
@@ -1774,7 +1802,6 @@
     "docs/oracle-schema/consultas/07_expedicao_pedidos_comercial/com_monitoramento_programacoes_clientes_sintetico.sql": [
       "COMPOSICAO_FIBRAS",
       "COMPOSICAO_ITEM",
-      "FASES_FLUXO",
       "GERAPECADESTINOOB",
       "GERAPECAORIGEMOB",
       "GERAPECAROMSAIDA",
@@ -1798,7 +1825,6 @@
       "CADASTRO_RECEITAS",
       "COR",
       "COR_FAMILIA",
-      "DESTINO",
       "ENGEITEMESTOARTCRU",
       "ENGEITEMESTONIVELGE9",
       "FASES_FLUXO",
@@ -1828,13 +1854,11 @@
       "GERAPECADESTINOOB",
       "GERAPECAROMSAIDA",
       "GERAPECASPRODUTO",
-      "ITENSPEDIDOCOMERCIAL",
       "ITENSPEDIDOGRADE",
       "ITENSPEDIDOQTDES",
       "ITENS_ESTOQUE",
       "OB",
       "OB_FASES",
-      "OB_PRODUTO",
       "OFORDENS",
       "OFPEDIDO",
       "PEDIDOCOMERCIAL",
@@ -1842,7 +1866,6 @@
       "PEDPRODUCAOOB",
       "ROMANEIO",
       "TIPO_ACONDICIONAMENT",
-      "UNIDADE_MEDIDA",
       "XX2_ENUMERATES",
       "XX2_ENUMITEM"
     ],
@@ -1852,13 +1875,11 @@
       "GERAPECADESTINOOB",
       "GERAPECAROMSAIDA",
       "GERAPECASPRODUTO",
-      "ITENSPEDIDOCOMERCIAL",
       "ITENSPEDIDOGRADE",
       "ITENSPEDIDOQTDES",
       "ITENS_ESTOQUE",
       "OB",
       "OB_FASES",
-      "OB_PRODUTO",
       "OFORDENS",
       "OFPEDIDO",
       "PEDIDOCOMERCIAL",
@@ -1866,7 +1887,6 @@
       "PEDPRODUCAOOB",
       "ROMANEIO",
       "TIPO_ACONDICIONAMENT",
-      "UNIDADE_MEDIDA",
       "XX2_ENUMERATES",
       "XX2_ENUMITEM"
     ],
@@ -1904,14 +1924,11 @@
       "ROMANEIO"
     ],
     "docs/oracle-schema/consultas/07_expedicao_pedidos_comercial/com_saldo_kgs_acabados_pendentes_faturamento.sql": [
-      "GERAPECACOMPLPECA",
-      "GERAPECACRU",
       "GERAPECASPRODUTO",
       "ITENSPEDIDOCOMERCIAL",
       "ITENS_ESTOQUE",
       "PRODUTO_ROMANEIO",
-      "ROMANEIO",
-      "TIPO_FINALIDADE_FIO"
+      "ROMANEIO"
     ],
     "docs/oracle-schema/consultas/07_expedicao_pedidos_comercial/com_tabela_precos_comunicacao_comercial.sql": [
       "BD_BAS_MASCPRODACAB",
@@ -1986,7 +2003,6 @@
     ],
     "docs/oracle-schema/consultas/08_faccao_terceirizacao/fac_faltas_e_sobras_faccao.sql": [
       "DEPOSITO",
-      "ENGEITEMARTIGOCRU",
       "ENGEITEMESTOARTCRU",
       "ENG_PRODG_ACABADO",
       "GERAPECACOMPLPECA",
@@ -2048,9 +2064,11 @@
       "CUSTO_PRODUCAO_VALOR"
     ],
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/kpi_manutencao_backlog_om_aberta.sql": [
+      "MANUTENCAO",
       "ORDEMMANUTENCAO"
     ],
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/kpi_manutencao_mttr_mensal.sql": [
+      "MANUTENCAO",
       "ORDEMMANUTENCAO"
     ],
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/kpi_otif_compras_mensal.sql": [
@@ -2088,9 +2106,7 @@
       "OB",
       "OB_FASES",
       "OB_PRODUTO",
-      "PESSOASFJ",
-      "VW_BNF_FASEATUALOB",
-      "VW_PI_CBPAP01_PROCBENEF"
+      "PESSOASFJ"
     ],
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/pcp_calendario_planejamento_horas_trabalhadas.sql": [
       "CALENDARIO_UNIFABRIL"
@@ -2099,7 +2115,6 @@
       "PARADAS_MAQUINA"
     ],
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/pcp_consulta_status_peca.sql": [
-      "VW_ENU_PECAS_STPECAPRODUTO",
       "XX2_ENUMERATES",
       "XX2_ENUMITEM"
     ],
@@ -2216,8 +2231,7 @@
       "OFPEDIDO",
       "PEDIDOCOMERCIAL",
       "PEDPRODUCAOOB",
-      "PESSOASFJ",
-      "VW_PI_CBPAP02_PRODBENEF"
+      "PESSOASFJ"
     ],
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/pcp_producao_mensal_por_operador.sql": [
       "BD_BNF_PRODUCAO_FASE",
@@ -2238,8 +2252,7 @@
       "UP_ORDEM_MVTO"
     ],
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/pcp_producao_por_fases_e_turnos_diario.sql": [
-      "BD_BNF_PRODUCAO_FASE",
-      "VW_PI_CBPAP02_PRODBENEF"
+      "BD_BNF_PRODUCAO_FASE"
     ],
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/pcp_quantidade_de_kgs_em_cada_fase.sql": [
       "BD_BAS_MASCPRODACAB",
@@ -2264,13 +2277,10 @@
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/pcp_quantidade_de_kgs_em_cada_fase_antigo.sql": [
       "BD_BAS_MASCPRODACAB",
       "ENGEITEMESTONIVELGE9",
-      "FASES_FLUXO",
       "FLUXO",
       "FLUXOGRUPO",
       "GERAPECADESTINOOB",
       "GERAPECAORIGEMOB",
-      "GERAPECASPRODUTO",
-      "GRUPO_FASES",
       "ITENSPEDIDOGRADE",
       "ITENSPEDIDOQTDES",
       "ITENS_ESTOQUE",
@@ -2282,16 +2292,14 @@
       "OFPEDIDO",
       "PEDIDOCOMERCIAL",
       "PEDPRODUCAOOB",
-      "UNIDADE_MEDIDA",
-      "VW_PI_CBPAP01_PROCBENEF"
+      "UNIDADE_MEDIDA"
     ],
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/pcp_top5_faturamento_matriz_mensal.sql": [
       "BD_FAT_FATURAMENTO",
       "ITENS_ESTOQUE",
       "NOTAFISCALCAPA",
       "NOTAFISCALITENS",
-      "PRODUTO_ROMANEIO",
-      "VW_PI_CFATC01_FAT"
+      "PRODUTO_ROMANEIO"
     ],
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/pcp_top5_producao_diaria_por_data.sql": [
       "BD_BNF_PRODUCAO_FASE"
@@ -2305,8 +2313,7 @@
       "OB"
     ],
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/pcp_top5_producao_mensal_media_kg_dia.sql": [
-      "BD_BNF_PRODUCAO_FASE",
-      "VW_PI_CBPAP02_PRODBENEF"
+      "BD_BNF_PRODUCAO_FASE"
     ],
     "docs/oracle-schema/consultas/09_pcp_kpis_gestao/pcp_top5_producao_mensal_volume_bruto.sql": [
       "BD_PRD_MOVPROD"
@@ -2327,7 +2334,6 @@
     ],
     "docs/oracle-schema/consultas/10_engenharia_custos/eng_custo_real_materia_prima_fechamento_mensal.sql": [
       "CLASSE_INSUMO",
-      "COML_GRUPOSPRECOSITE",
       "COML_ITEMPORGRUPODEP",
       "COML_PRECOSARTIGOS",
       "CUSTO_PRODUCAO_QUANT",
@@ -2447,8 +2453,6 @@
       "PEDPRODUCAO",
       "PEDPRODUCAOOB",
       "PESSOASFJ",
-      "PKGBENF0001",
-      "PKGUTIL0001",
       "PRODUTO_ROMANEIO",
       "ROMANEIO",
       "SETOR_INDUSTRIAL",
@@ -2514,8 +2518,6 @@
       "PEDPRODUCAO",
       "PEDPRODUCAOOB",
       "PESSOASFJ",
-      "PKGBENF0001",
-      "PKGUTIL0001",
       "PRODUTO_ROMANEIO",
       "ROMANEIO",
       "SETOR_INDUSTRIAL",
@@ -2532,16 +2534,9 @@
       "VW_SIS_SENHA_USUARIO"
     ],
     "docs/oracle-schema/consultas/11_views_referencia_sgt/vw_pi_cfatc01_fat.sql": [
-      "BD_FAT_FATURAMENTO",
-      "ITENS_ESTOQUE",
-      "NOTAFISCALCAPA",
-      "NOTAFISCALITENS",
-      "PEDIDOCOMERCIAL",
-      "PESSOASFJ",
       "VW_PI_CFATC01_FAT"
     ],
     "docs/oracle-schema/consultas/11_views_referencia_sgt/vw_sql_px015.sql": [
-      "BD_FAT_FATURAMENTO",
       "BD_PRD_MOVPROD",
       "CADASTRO_RECEITAS",
       "COML_SITUACOESITEM",
@@ -2589,7 +2584,6 @@
       "OB_QUALIDADE",
       "OFORDENS",
       "OFPEDIDO",
-      "OPTSTRAGGRSEMVIRGULA",
       "ORDEM_PRODUCAO_MALHA",
       "PECAS_ROMANEIO_SAIDA",
       "PEDIDOCOMERCIAL",
@@ -2602,9 +2596,7 @@
       "SETOR_INDUSTRIAL",
       "TIPO_DEFEITO_QUALIDA",
       "UNIDADE_FABRIL",
-      "VW_BNF_FASEATUALOB",
       "VW_BNF_OBMONTADA",
-      "VW_ESP_OB_PED_ROM",
       "XX2_ENUMERATES",
       "XX2_ENUMITEM"
     ],
@@ -2685,31 +2677,21 @@
     ]
   },
   "unknown_references": {
-    "docs/oracle-schema/consultas/01_beneficiamento_tingimento/bnf_posicao_producao_fase_nativa_m019.sql": [
-      "AR_M019_POSICAO_PRD_FASE"
-    ],
-    "docs/oracle-schema/consultas/07_expedicao_pedidos_comercial/com_liga_ob_no_pedido_comercial.sql": [
-      "VW_GAB_LIGA_OBPEDIDO"
-    ],
-    "docs/oracle-schema/consultas/09_pcp_kpis_gestao/pcp_quantidade_de_kgs_em_cada_fase.sql": [
-      "AR_M019_POSICAO_PRD_FASE"
-    ],
     "docs/oracle-schema/consultas/11_views_referencia_sgt/vw_esp_ob_ped_rom_com_prefixo.sql": [
       "MOTIVO_BLOQ_OB"
     ],
     "docs/oracle-schema/consultas/11_views_referencia_sgt/vw_esp_ob_ped_rom_sgtprd.sql": [
-      "FNC_ESP_DT_ENT_PED",
-      "MOTIVO_BLOQ_OB",
-      "VW_ESP_DT_ENTR_PEDCOM"
-    ],
-    "docs/oracle-schema/propostas/indice_bd_prd_movprod_cobertura_kpi.sql": [
-      "BDMOVPR_IND_KPI_COBERTURA"
+      "MOTIVO_BLOQ_OB"
     ]
   },
   "nodes": [
     {
       "id": "AR_ESTOQUE_QUIMICO",
       "type": "VIEW",
+      "domain": "estoque_quimicos",
+      "usage_count": 2,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
       "columns": [
         "SETOR_FABRIL:CHAR",
         "CD_REDUZIDO:NUMBER",
@@ -2725,7 +2707,11 @@
     {
       "id": "BD_BAS_MASCPRODACAB",
       "type": "TABLE",
-      "num_rows": 4953,
+      "domain": "dw_fatos",
+      "usage_count": 8,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 5027,
       "description": "BD_BAS_MASCPRODACAB",
       "columns": [
         "ID:NUMBER",
@@ -2791,7 +2777,11 @@
     {
       "id": "BD_BNF_PRODUCAO_FASE",
       "type": "TABLE",
-      "num_rows": 1310903,
+      "domain": "dw_fatos",
+      "usage_count": 20,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 1367433,
       "description": "BD_BNF_PRODUCAO_FASE",
       "columns": [
         "NUMEROUP:NUMBER",
@@ -2848,7 +2838,11 @@
     {
       "id": "BD_BNF_REPROC_UNICO",
       "type": "TABLE",
-      "num_rows": 12210,
+      "domain": "dw_fatos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 12818,
       "description": "BD_BNF_REPROC_UNICO",
       "columns": [
         "NUMERO_OB:NUMBER",
@@ -2858,7 +2852,11 @@
     {
       "id": "BD_FAT_FATURAMENTO",
       "type": "TABLE",
-      "num_rows": 229647,
+      "domain": "dw_fatos",
+      "usage_count": 9,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 239563,
       "description": "BD_FAT_FATURAMENTO",
       "columns": [
         "IDPNS:NUMBER",
@@ -2913,6 +2911,10 @@
     {
       "id": "BD_PAR_ATUALIZACAO",
       "type": "TABLE",
+      "domain": "dw_fatos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "num_rows": 23,
       "description": "BD_PAR_ATUALIZACAO",
       "columns": [
@@ -2927,7 +2929,11 @@
     {
       "id": "BD_PRD_MOVPROD",
       "type": "TABLE",
-      "num_rows": 56628483,
+      "domain": "dw_fatos",
+      "usage_count": 19,
+      "volume_tier": "massiva",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 61543515,
       "description": "BD_PRD_MOVPROD",
       "columns": [
         "NUMERO_MOVIMENTO:NUMBER",
@@ -2956,7 +2962,11 @@
     {
       "id": "BD_PRD_PARADAS_MAQ",
       "type": "TABLE",
-      "num_rows": 190477,
+      "domain": "dw_fatos",
+      "usage_count": 1,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 196381,
       "description": "BD_PRD_PARADAS_MAQ",
       "columns": [
         "ID:NUMBER",
@@ -2977,7 +2987,11 @@
     {
       "id": "BENEPTSCONTGRUFLUMAQ",
       "type": "TABLE",
-      "num_rows": 23524,
+      "domain": "beneficiamento_ob",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 24732,
       "description": "Pontos contr máquina grupo fluxo máquina",
       "columns": [
         "IDPTSCONTGRUPFLUXMAQ:NUMBER",
@@ -2986,13 +3000,18 @@
         "VLPONTOCONTROLE:VARCHAR2",
         "DESCRICAO_RESULTADO:VARCHAR2",
         "VALOR_PADRAOMINIMO:FLOAT",
-        "VALOR_PADRAOMAXIMO:FLOAT"
+        "VALOR_PADRAOMAXIMO:FLOAT",
+        "STATUSCAMPO:NUMBER"
       ]
     },
     {
       "id": "BENEPTSCONTROLEMAQ",
       "type": "TABLE",
-      "num_rows": 48,
+      "domain": "beneficiamento_ob",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 52,
       "description": "Pontos de controle por máquina",
       "columns": [
         "IDPONTOSCONTROLEMAQ:NUMBER",
@@ -3009,7 +3028,11 @@
     {
       "id": "BOX",
       "type": "TABLE",
-      "num_rows": 4179,
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 4228,
       "description": "Box",
       "columns": [
         "ID:NUMBER",
@@ -3027,7 +3050,11 @@
     {
       "id": "CADASTRO_RECEITAS",
       "type": "TABLE",
-      "num_rows": 6698,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 21,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 6754,
       "description": "Cadastro Receitas",
       "columns": [
         "CODIGO_REDUZIDO_RECE:NUMBER",
@@ -3084,8 +3111,6 @@
         "CODCOR_ORIGEM:VARCHAR2",
         "EP_ORIGEM:NUMBER",
         "PE_ORIGEM:NUMBER",
-        "DATA_CRIACAO:NUMBER",
-        "USUARIO_CRIACAO:VARCHAR2",
         "DATA_ALTERACAO:NUMBER",
         "USUARIO_ALTERACAO:VARCHAR2",
         "HORA_ALTERACAO:NUMBER",
@@ -3098,13 +3123,22 @@
         "SEQUENCIA3:VARCHAR2",
         "PROPORCAO3:NUMBER",
         "SEQUENCIA4:VARCHAR2",
-        "PROPORCAO4:NUMBER"
+        "PROPORCAO4:NUMBER",
+        "DT_ALTERACAO:DATE",
+        "USUARIOALTERACAO:NUMBER",
+        "PERCCUSTO:FLOAT",
+        "VERIFICA_SALDO_COMPO:VARCHAR2",
+        "PERMITE_AJUSTE_REC:VARCHAR2",
+        "NUMERO_MAQUINA_SUGES:VARCHAR2"
       ]
     },
     {
       "id": "CALENDARIO_UNIFABRIL",
       "type": "TABLE",
-      "num_rows": 295493,
+      "domain": "outros",
+      "usage_count": 1,
+      "volume_tier": "media",
+      "num_rows": 295503,
       "description": "Calendário Unidade Fabril",
       "columns": [
         "CDUNIDADEFABRIL:VARCHAR2",
@@ -3121,6 +3155,10 @@
     {
       "id": "CLASSE_INSUMO",
       "type": "TABLE",
+      "domain": "estoque_quimicos",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "num_rows": 118,
       "description": "Classe Insumo",
       "columns": [
@@ -3142,6 +3180,10 @@
     {
       "id": "CLASSIFICACAO_COR",
       "type": "TABLE",
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 9,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
       "num_rows": 18,
       "description": "Classificação Cor",
       "columns": [
@@ -3158,6 +3200,10 @@
     {
       "id": "COLECOES",
       "type": "TABLE",
+      "domain": "comercial_pedidos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "num_rows": 0,
       "description": "Coleções de Vendas|Colecciones de Ventas",
       "columns": [
@@ -3189,7 +3235,11 @@
     {
       "id": "COML_GRUPOSPRECOSITE",
       "type": "TABLE",
-      "num_rows": 9927,
+      "domain": "comercial_pedidos",
+      "usage_count": 4,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 10051,
       "description": "Tabela do Comercial/Grupos Preco Item",
       "columns": [
         "GRUPOPRECOSITEM:NUMBER",
@@ -3205,7 +3255,11 @@
     {
       "id": "COML_ITEMPORGRUPODEP",
       "type": "TABLE",
-      "num_rows": 18333,
+      "domain": "comercial_pedidos",
+      "usage_count": 4,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 18576,
       "description": "Tabela do Comercial/Item Grupo Preco",
       "columns": [
         "ID:NUMBER",
@@ -3217,7 +3271,11 @@
     {
       "id": "COML_PRECOSARTIGOS",
       "type": "TABLE",
-      "num_rows": 24407,
+      "domain": "comercial_pedidos",
+      "usage_count": 5,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 24507,
       "description": "Tabela do Comercial/Preços Artigos",
       "columns": [
         "ID:NUMBER",
@@ -3244,7 +3302,11 @@
     {
       "id": "COML_PRECOSINSUMOS",
       "type": "TABLE",
-      "num_rows": 815,
+      "domain": "comercial_pedidos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 895,
       "description": "Tab. de Preços Insumos",
       "columns": [
         "ID:NUMBER",
@@ -3257,6 +3319,10 @@
     {
       "id": "COML_SITUACOESITEM",
       "type": "TABLE",
+      "domain": "comercial_pedidos",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "num_rows": 21,
       "description": "Tabela Comercial/Situacoes Item",
       "columns": [
@@ -3270,6 +3336,10 @@
     {
       "id": "COML_SUBTIPOPED",
       "type": "TABLE",
+      "domain": "comercial_pedidos",
+      "usage_count": 4,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "num_rows": 14,
       "description": "Sub Tipo Pedido",
       "columns": [
@@ -3317,7 +3387,7 @@
         "FLINFOMOTEDIDATA:VARCHAR2",
         "FLEXIGEMOTEDIDATA:VARCHAR2",
         "FLVALPEDCONJUGA:VARCHAR2",
-        "FLGERAPEDIDOPRODCRU:VARCHAR2",
+        "FLGERAPEDIDOPRODUCAO:VARCHAR2",
         "FLPERMINTEGRACAOPED:VARCHAR2",
         "FLCONSESTOLOTEITEM:VARCHAR2",
         "FLSERVICOTERCEIROS:VARCHAR2"
@@ -3326,6 +3396,10 @@
     {
       "id": "COML_TABELAPRECOS",
       "type": "TABLE",
+      "domain": "comercial_pedidos",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "num_rows": 30,
       "description": "Tabela do Comercial/Tabela Preço",
       "columns": [
@@ -3360,12 +3434,17 @@
         "IDAREAVENDASBASE:NUMBER",
         "VLMINIMOPEDIDO:FLOAT",
         "IDOBSERVACAO:NUMBER",
-        "TABELAORIGEM:NUMBER"
+        "TABELAORIGEM:NUMBER",
+        "FL_GERABLOQ:VARCHAR2"
       ]
     },
     {
       "id": "COML_TIPOSCOR",
       "type": "TABLE",
+      "domain": "comercial_pedidos",
+      "usage_count": 9,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "num_rows": 17,
       "description": "Tabelas de Comercial/Tipos de Cor",
       "columns": [
@@ -3378,6 +3457,10 @@
     {
       "id": "COML_TIPOSPEDIDOS",
       "type": "TABLE",
+      "domain": "comercial_pedidos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "num_rows": 34,
       "description": "Tipos de Pedidos",
       "columns": [
@@ -3422,7 +3505,7 @@
         "FLINFOMOTEDIDATA:VARCHAR2",
         "FLEXIGEMOTEDIDATA:VARCHAR2",
         "FLVALPEDCONJUGA:VARCHAR2",
-        "FLGERAPEDIDOPRODCRU:VARCHAR2",
+        "FLGERAPEDIDOPRODUCAO:VARCHAR2",
         "FLPERMINTEGRACAOPED:VARCHAR2",
         "FLCONSESTOLOTEITEM:VARCHAR2"
       ]
@@ -3430,6 +3513,10 @@
     {
       "id": "COMPOSICAO_FIBRAS",
       "type": "TABLE",
+      "domain": "engenharia_manutencao",
+      "usage_count": 4,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "num_rows": 25,
       "description": "Composição Fibras|Composición Fibras",
       "columns": [
@@ -3444,7 +3531,11 @@
     {
       "id": "COMPOSICAO_ITEM",
       "type": "TABLE",
-      "num_rows": 9130,
+      "domain": "engenharia_manutencao",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 9291,
       "description": "Composição Item",
       "columns": [
         "CODIGO_REDUZIDO:NUMBER",
@@ -3458,7 +3549,11 @@
     {
       "id": "COR",
       "type": "TABLE",
-      "num_rows": 601,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 14,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 632,
       "description": "Controle do Desenv. de cores com RGB",
       "columns": [
         "IDCOR:NUMBER",
@@ -3484,12 +3579,18 @@
         "IDESPECIFICACAO_PROD:NUMBER",
         "IDFAMILIA:NUMBER",
         "CORWEB:NUMBER",
-        "CODIGO_HEXA:VARCHAR2"
+        "CODIGO_HEXA:VARCHAR2",
+        "FAIXA_COR:NUMBER",
+        "QUADRANTE_COR:NUMBER"
       ]
     },
     {
       "id": "COR_FAMILIA",
       "type": "TABLE",
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
       "num_rows": 29,
       "description": "COR_FAMILIA",
       "columns": [
@@ -3500,7 +3601,11 @@
     {
       "id": "COR_FINALIDADE",
       "type": "TABLE",
-      "num_rows": 78,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 82,
       "description": "Cor Finalidade",
       "columns": [
         "CODCLASSIFICACAO_COR:NUMBER",
@@ -3510,7 +3615,11 @@
     {
       "id": "CRISTAL",
       "type": "TABLE",
-      "num_rows": 570,
+      "domain": "engenharia_manutencao",
+      "usage_count": 7,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 579,
       "description": "Cristal",
       "columns": [
         "CODREDUSUARIO:NUMBER",
@@ -3640,7 +3749,11 @@
     {
       "id": "CUSTMOVICONSUMOQUIM",
       "type": "TABLE",
-      "num_rows": 35288,
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 39941,
       "description": "Custo movimento consumo quimicos",
       "columns": [
         "ID:NUMBER",
@@ -3652,7 +3765,11 @@
     {
       "id": "CUSTO_PRODUCAO_QUANT",
       "type": "TABLE",
-      "num_rows": 40448,
+      "domain": "engenharia_manutencao",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 41887,
       "description": "Custo de Produção - Quantidades",
       "columns": [
         "ID_CUSTO_PRODUCAO_QT:NUMBER",
@@ -3676,7 +3793,11 @@
     {
       "id": "CUSTO_PRODUCAO_VALOR",
       "type": "TABLE",
-      "num_rows": 40447,
+      "domain": "engenharia_manutencao",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 41886,
       "description": "Custo de Produção - Valores",
       "columns": [
         "ID_CUSTO_PRODUCAO_QT:NUMBER",
@@ -3714,7 +3835,11 @@
     {
       "id": "CUSTO_PROD_MPGGF_QT",
       "type": "TABLE",
-      "num_rows": 783064,
+      "domain": "engenharia_manutencao",
+      "usage_count": 1,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 817860,
       "description": "Custo de Produção - Qunatidade de MP GGF",
       "columns": [
         "IDCUSTO_PROD_MPGGF_Q:NUMBER",
@@ -3734,7 +3859,11 @@
     {
       "id": "CUSTO_PROD_MPGGF_VL",
       "type": "TABLE",
-      "num_rows": 780949,
+      "domain": "engenharia_manutencao",
+      "usage_count": 1,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 815706,
       "description": "Custo de Produção - Valor de MP GGF",
       "columns": [
         "IDCUSTO_PROD_MPGGF_Q:NUMBER",
@@ -3747,7 +3876,11 @@
     {
       "id": "DEPOSITO",
       "type": "TABLE",
-      "num_rows": 137,
+      "domain": "estoque_quimicos",
+      "usage_count": 7,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 138,
       "description": "Depósito",
       "columns": [
         "CODIGO_DEPOSITO:NUMBER",
@@ -3790,7 +3923,11 @@
     {
       "id": "DEPOTIPOITEM",
       "type": "TABLE",
-      "num_rows": 6030,
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 6210,
       "description": "Tipo de itens do depósito",
       "columns": [
         "ID:NUMBER",
@@ -3802,6 +3939,10 @@
     {
       "id": "DESTINO",
       "type": "TABLE",
+      "domain": "beneficiamento_ob",
+      "usage_count": 14,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "num_rows": 8,
       "description": "Destino",
       "columns": [
@@ -3813,6 +3954,10 @@
     {
       "id": "EMBALAGENS",
       "type": "TABLE",
+      "domain": "expedicao_faturamento",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "num_rows": 79,
       "description": "Embalagens|Embalajes",
       "columns": [
@@ -3826,13 +3971,19 @@
         "INDICADOREMBALAGEM:VARCHAR2",
         "IDUNIDADEMEDIDA:NUMBER",
         "QTPROGRAMACAO:NUMBER",
-        "IDGRUPOEMB:NUMBER"
+        "IDGRUPOEMB:NUMBER",
+        "TIPOMATERIALEMBALAGE:NUMBER",
+        "FORMATOEMBALAGEM:NUMBER"
       ]
     },
     {
       "id": "ENGEITEMARTIGOCRU",
       "type": "TABLE",
-      "num_rows": 462,
+      "domain": "engenharia_manutencao",
+      "usage_count": 4,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 485,
       "description": "Item Artigo cru",
       "columns": [
         "CDITEMARTIGOCRU:VARCHAR2",
@@ -3848,7 +3999,11 @@
     {
       "id": "ENGEITEMESTOARTCRU",
       "type": "TABLE",
-      "num_rows": 9928,
+      "domain": "engenharia_manutencao",
+      "usage_count": 30,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 11267,
       "description": "Item Estoque Artigo cru",
       "columns": [
         "CDREDUZIDO:NUMBER",
@@ -3858,7 +4013,11 @@
     {
       "id": "ENGEITEMESTOCLASSE",
       "type": "TABLE",
-      "num_rows": 24090,
+      "domain": "engenharia_manutencao",
+      "usage_count": 5,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 25424,
       "description": "Item Estoque Classe Insumo",
       "columns": [
         "CDREDUZIDO:NUMBER",
@@ -3870,7 +4029,11 @@
     {
       "id": "ENGEITEMESTOCOR",
       "type": "TABLE",
-      "num_rows": 4352,
+      "domain": "engenharia_manutencao",
+      "usage_count": 20,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 4491,
       "description": "Engenharia Item Estoque Cor",
       "columns": [
         "CDREDUZIDO:NUMBER",
@@ -3880,7 +4043,11 @@
     {
       "id": "ENGEITEMESTODESENHO",
       "type": "TABLE",
-      "num_rows": 4352,
+      "domain": "engenharia_manutencao",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 4491,
       "description": "Item Estoque Desenho",
       "columns": [
         "CDREDUZIDO:NUMBER",
@@ -3890,7 +4057,11 @@
     {
       "id": "ENGEITEMESTONIVELGE",
       "type": "TABLE",
-      "num_rows": 474,
+      "domain": "engenharia_manutencao",
+      "usage_count": 6,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 488,
       "description": "Item estoque nível genérico",
       "columns": [
         "CDREDUZIDO:NUMBER",
@@ -3901,7 +4072,11 @@
     {
       "id": "ENGEITEMESTONIVELGE9",
       "type": "TABLE",
-      "num_rows": 4352,
+      "domain": "engenharia_manutencao",
+      "usage_count": 22,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 4491,
       "description": "Item estoque nível genérico 9",
       "columns": [
         "CDREDUZIDO:NUMBER",
@@ -3911,6 +4086,10 @@
     {
       "id": "ENG_AGRUPAITENSESTOQ",
       "type": "TABLE",
+      "domain": "engenharia_manutencao",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "num_rows": 3975,
       "description": "Agrupa itens de estoque",
       "columns": [
@@ -3921,7 +4100,11 @@
     {
       "id": "ENG_PRODG_ACABADO",
       "type": "TABLE",
-      "num_rows": 3461,
+      "domain": "engenharia_manutencao",
+      "usage_count": 15,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 3485,
       "description": "ENG_PRODG_ACABADO",
       "columns": [
         "REDUZIDO_AGRUPADOR:NUMBER",
@@ -3975,13 +4158,18 @@
         "VAR_MIN_ENCER_ORDEM:FLOAT",
         "VAR_MAX_ENCER_ORDEM:FLOAT",
         "PERCENTUAL_PERDAPROC:FLOAT",
-        "ESPESSURA:FLOAT"
+        "ESPESSURA:FLOAT",
+        "COD_TERCEIRA_QUALIDA:NUMBER"
       ]
     },
     {
       "id": "ENG_PRODG_COMPOSICAO",
       "type": "TABLE",
-      "num_rows": 7293,
+      "domain": "engenharia_manutencao",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 7393,
       "description": "Composições engenharia item agrupador",
       "columns": [
         "REDUZIDO_AGRUPADOR:NUMBER",
@@ -3993,7 +4181,11 @@
     {
       "id": "ENG_PRODG_CRU",
       "type": "TABLE",
-      "num_rows": 468,
+      "domain": "engenharia_manutencao",
+      "usage_count": 8,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 488,
       "description": "Engenharia agrupador de produto cru",
       "columns": [
         "REDUZIDO_AGRUPADOR:NUMBER",
@@ -4073,13 +4265,20 @@
         "LARG_CONFEC:FLOAT",
         "COMPRIM_TECELAGEM:FLOAT",
         "COMPRIM_CONFEC:FLOAT",
-        "PADRAO:VARCHAR2"
+        "PADRAO:VARCHAR2",
+        "PESO_GOMA:FLOAT",
+        "TENSAO_FIO:NUMBER",
+        "ESTIRAGEM_FIO:NUMBER"
       ]
     },
     {
       "id": "ENTREGAS_PEDIDO_COMP",
       "type": "TABLE",
-      "num_rows": 81747,
+      "domain": "estoque_quimicos",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 88744,
       "description": "Entregas Pedido Compra",
       "columns": [
         "ID:NUMBER",
@@ -4101,6 +4300,10 @@
     {
       "id": "ESPECIFICACAO_PRODUT",
       "type": "TABLE",
+      "domain": "engenharia_manutencao",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "num_rows": 60,
       "description": "Especificação Produto",
       "columns": [
@@ -4115,13 +4318,46 @@
         "TIPO_ITEM:NUMBER",
         "POS_MERCERIZADO:VARCHAR2",
         "IDTIPOEP:NUMBER",
-        "COD_ALTERNATIVO:VARCHAR2"
+        "COD_ALTERNATIVO:VARCHAR2",
+        "OBSERVACAO:BLOB",
+        "TINGE_MAIS_QUE_UM_PI:VARCHAR2"
+      ]
+    },
+    {
+      "id": "ESTOQUE_FILIAIS",
+      "type": "TABLE",
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 26162,
+      "description": "Estoque Filiais",
+      "columns": [
+        "CODINSREDUZIDO:NUMBER",
+        "CODIGO_FILIAL:NUMBER",
+        "ESTOQUE_NAS_FILIAIS:FLOAT",
+        "ULTIMA_ENTRADAFILIAL:NUMBER",
+        "ULTIMA_SAIDAFILIAL:NUMBER",
+        "ESTOQUE_MINIMO:FLOAT",
+        "ESTOQUE_MAXIMO:FLOAT",
+        "ESTOQUE_SEGURANCA:FLOAT",
+        "CODIGO_DEPOSITO:NUMBER",
+        "CONTA_CONTABIL:VARCHAR2",
+        "PRAZOMEDIOENTREGA:NUMBER",
+        "DEPOSITO_PADRAO:VARCHAR2",
+        "CONMED:FLOAT",
+        "IDUNMEDIDA:NUMBER",
+        "IDLINHAPRODCOMERCIA:NUMBER"
       ]
     },
     {
       "id": "FAMILIA_MAQUINA",
       "type": "TABLE",
-      "num_rows": 109,
+      "domain": "programacao_up",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 110,
       "description": "Familias de Maquinas",
       "columns": [
         "ID_FAMILIA:NUMBER",
@@ -4132,6 +4368,10 @@
     {
       "id": "FASES_FLUXO",
       "type": "TABLE",
+      "domain": "beneficiamento_ob",
+      "usage_count": 35,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "num_rows": 38,
       "description": "Fases Fluxo",
       "columns": [
@@ -4187,13 +4427,19 @@
         "RGB_LEGENDA:NUMBER",
         "RATEIA_DIF_PECA_ORIG:VARCHAR2",
         "TROCA_COR_EMISS_RECE:VARCHAR2",
-        "OBRIGAMONTAGEMCARROL:VARCHAR2"
+        "OBRIGAMONTAGEMCARROL:VARCHAR2",
+        "CONSIDERAQNDINICIADA:VARCHAR2",
+        "CONTROLA_LARGURA:VARCHAR2"
       ]
     },
     {
       "id": "FECHAMENTO_ESTOQUE_A",
       "type": "TABLE",
-      "num_rows": 781349,
+      "domain": "estoque_quimicos",
+      "usage_count": 2,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 815138,
       "description": "Fechamento Estoque Analitico",
       "columns": [
         "IDFECHAMENTO:NUMBER",
@@ -4219,7 +4465,11 @@
     {
       "id": "FECHAMENTO_VALOR",
       "type": "TABLE",
-      "num_rows": 332134,
+      "domain": "estoque_quimicos",
+      "usage_count": 2,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 346441,
       "description": "Valores do Fechamento de Estoque",
       "columns": [
         "CDFILIAL:NUMBER",
@@ -4238,7 +4488,11 @@
     {
       "id": "FICHA_MALHA",
       "type": "TABLE",
-      "num_rows": 301,
+      "domain": "malharia",
+      "usage_count": 8,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 303,
       "description": "Ficha Malha",
       "columns": [
         "CODPROREDUZIDO:NUMBER",
@@ -4287,12 +4541,17 @@
         "QUANT_SISTEMAS_LISTR:NUMBER",
         "PRIORIDADE:NUMBER",
         "ATIVA_CUSTOS:VARCHAR2",
-        "REDUZIDOFIGURA:NUMBER"
+        "REDUZIDOFIGURA:NUMBER",
+        "PESO_METROS_PECA:FLOAT"
       ]
     },
     {
       "id": "FICHA_RETILINEA",
       "type": "TABLE",
+      "domain": "malharia",
+      "usage_count": 7,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
       "num_rows": 14,
       "description": "Ficha Retilinea",
       "columns": [
@@ -4329,7 +4588,11 @@
     {
       "id": "FILIAIS",
       "type": "TABLE",
-      "num_rows": 2,
+      "domain": "estoque_quimicos",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 3,
       "description": "Filiais",
       "columns": [
         "FILIAL:NUMBER",
@@ -4356,13 +4619,22 @@
         "COR:NUMBER",
         "IMGLOGO:BLOB",
         "ATIVA:VARCHAR2",
-        "DEPOSITOPADRAO:NUMBER"
+        "CDDEPOSITOLOJAQTD:NUMBER",
+        "CDDEPOSITOLOJAVOL:NUMBER",
+        "FLESTOQUEFILIAIS:VARCHAR2",
+        "ID_POVN_GRUPO_FILIAL:NUMBER",
+        "STCONTNFE:VARCHAR2",
+        "INTEGRASGTREV:VARCHAR2"
       ]
     },
     {
       "id": "FIOS_FICHA_MALHARIA_",
       "type": "TABLE",
-      "num_rows": 570,
+      "domain": "malharia",
+      "usage_count": 10,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 575,
       "description": "Fios Ficha Malharia Circular",
       "columns": [
         "UN_TEMP:NUMBER",
@@ -4385,6 +4657,10 @@
     {
       "id": "FLUXO",
       "type": "TABLE",
+      "domain": "beneficiamento_ob",
+      "usage_count": 4,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "num_rows": 40,
       "description": "Fluxo",
       "columns": [
@@ -4404,6 +4680,10 @@
     {
       "id": "FLUXOGRUPO",
       "type": "TABLE",
+      "domain": "beneficiamento_ob",
+      "usage_count": 4,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "num_rows": 12,
       "description": "FLUXOGRUPO",
       "columns": [
@@ -4417,6 +4697,10 @@
     {
       "id": "FLUXO_FASES",
       "type": "TABLE",
+      "domain": "beneficiamento_ob",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "num_rows": 331,
       "description": "Fluxo Fases",
       "columns": [
@@ -4430,13 +4714,18 @@
         "TEMPO_MINIMO_ESPERA:NUMBER",
         "TEMPO_MAXIMO_REFEREN:NUMBER",
         "PERCENTUAL_ENCOLHIME:FLOAT",
-        "CBCORTELONGITUDINAL:VARCHAR2"
+        "CBCORTELONGITUDINAL:VARCHAR2",
+        "STDESATIVADO:VARCHAR2"
       ]
     },
     {
       "id": "FLUXO_FASE_MAQUINAS",
       "type": "TABLE",
-      "num_rows": 1051,
+      "domain": "beneficiamento_ob",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 1080,
       "description": "Fluxo Fase Máquinas",
       "columns": [
         "CODIGO_FLUXO:NUMBER",
@@ -4465,12 +4754,20 @@
     {
       "id": "FNC_ESP_REC_PES",
       "type": "FUNCTION",
+      "domain": "outros",
+      "usage_count": 2,
+      "volume_tier": "func",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/datas-enums-views-armadilhas.md",
       "columns": []
     },
     {
       "id": "GERAATRIBUTOESTOQUE",
       "type": "TABLE",
-      "num_rows": 230092,
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 258367,
       "description": "Gera Atributo Estoque",
       "columns": [
         "ID:NUMBER",
@@ -4491,7 +4788,11 @@
     {
       "id": "GERAMOVIESTOCOMP",
       "type": "TABLE",
-      "num_rows": 109568859,
+      "domain": "estoque_quimicos",
+      "usage_count": 4,
+      "volume_tier": "massiva",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 119533765,
       "description": "Gera Movimento Estoque Complementar",
       "columns": [
         "ID:NUMBER",
@@ -4503,7 +4804,11 @@
     {
       "id": "GERAMOVIMENTOESTOQUE",
       "type": "TABLE",
-      "num_rows": 110308436,
+      "domain": "estoque_quimicos",
+      "usage_count": 15,
+      "volume_tier": "massiva",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 120340160,
       "description": "Gera Movimento Estoque",
       "columns": [
         "ID:NUMBER",
@@ -4524,7 +4829,10 @@
     {
       "id": "GERAPARAMSISTFILIAL",
       "type": "TABLE",
-      "num_rows": 2,
+      "domain": "outros",
+      "usage_count": 4,
+      "volume_tier": "pequena",
+      "num_rows": 3,
       "description": "Parâmetros Sistema por Filial",
       "columns": [
         "CDFILIAL:NUMBER",
@@ -4545,7 +4853,11 @@
     {
       "id": "GERAPECACODIGOALFA",
       "type": "TABLE",
-      "num_rows": 12871115,
+      "domain": "pecas_genealogia",
+      "usage_count": 2,
+      "volume_tier": "massiva",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 14031960,
       "description": "Tabela de Codigo Alfa da Peça",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4557,7 +4869,11 @@
     {
       "id": "GERAPECACOMPLPECA",
       "type": "TABLE",
-      "num_rows": 12072002,
+      "domain": "pecas_genealogia",
+      "usage_count": 28,
+      "volume_tier": "massiva",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 12777793,
       "description": "GERAPECACOMPLPECA",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4587,13 +4903,20 @@
         "QTCONSUMOQUEBRA:FLOAT",
         "QTPESOCONSUMOQUEBRA:FLOAT",
         "QTMETROSCONSUMOQUEBR:FLOAT",
-        "PERC_UMIDADE_MALHA:FLOAT"
+        "PERC_UMIDADE_MALHA:FLOAT",
+        "QUANTIDADE:FLOAT",
+        "QUANTIDADE_ORIG:FLOAT",
+        "PESO_GOMA:FLOAT"
       ]
     },
     {
       "id": "GERAPECACRU",
       "type": "TABLE",
-      "num_rows": 5784671,
+      "domain": "malharia",
+      "usage_count": 12,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 6271886,
       "description": "GERAPECACRU",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4613,7 +4936,11 @@
     {
       "id": "GERAPECADESTINOOB",
       "type": "TABLE",
-      "num_rows": 5076366,
+      "domain": "pecas_genealogia",
+      "usage_count": 29,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 5508539,
       "description": "GERAPECADESTINOOB",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4624,7 +4951,11 @@
     {
       "id": "GERAPECAFARDO",
       "type": "TABLE",
-      "num_rows": 697845,
+      "domain": "pecas_genealogia",
+      "usage_count": 1,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 788944,
       "description": "GERAPECAFARDO",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4634,7 +4965,11 @@
     {
       "id": "GERAPECAFIO",
       "type": "TABLE",
-      "num_rows": 1507325,
+      "domain": "pecas_genealogia",
+      "usage_count": 1,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 1607072,
       "description": "GERAPECAFIO",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4659,13 +4994,26 @@
         "IDREQUBAIXPROCBENE:NUMBER",
         "FIM_LOTE:VARCHAR2",
         "TIPO_FINALIDADE:NUMBER",
-        "QTMETRORIG:FLOAT"
+        "QTMETRORIG:FLOAT",
+        "IDGRPMOV:NUMBER",
+        "IDMAQUINAVAPORIZADORA:NUMBER",
+        "TEMPOINICIOVAP:DATE",
+        "TEMPOFINALVAP:DATE",
+        "IDACONDADICIONAL:NUMBER",
+        "QTACONDADICIONAL:NUMBER",
+        "DTVALIDADEVAP:DATE",
+        "QTVAPORIZOU:NUMBER",
+        "USULIBESEMVAPO:VARCHAR2"
       ]
     },
     {
       "id": "GERAPECAMOVIMENTO",
       "type": "TABLE",
-      "num_rows": 57571509,
+      "domain": "pecas_genealogia",
+      "usage_count": 6,
+      "volume_tier": "massiva",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 62599303,
       "description": "GERAPECAMOVIMENTO",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4677,7 +5025,11 @@
     {
       "id": "GERAPECANOTAENTRADA",
       "type": "TABLE",
-      "num_rows": 2112398,
+      "domain": "entrada_nf_faccao",
+      "usage_count": 13,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 2305547,
       "description": "GERAPECANOTAENTRADA",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4703,7 +5055,11 @@
     {
       "id": "GERAPECAORDEMMALHA",
       "type": "TABLE",
-      "num_rows": 3872101,
+      "domain": "malharia",
+      "usage_count": 12,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 4206352,
       "description": "GERAPECAORDEMMALHA",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4714,7 +5070,11 @@
     {
       "id": "GERAPECAORIGEM",
       "type": "TABLE",
-      "num_rows": 5215288,
+      "domain": "pecas_genealogia",
+      "usage_count": 9,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 5656633,
       "description": "GERAPECAORIGEM",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4726,7 +5086,11 @@
     {
       "id": "GERAPECAORIGEMOB",
       "type": "TABLE",
-      "num_rows": 5099327,
+      "domain": "pecas_genealogia",
+      "usage_count": 48,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 5530263,
       "description": "GERAPECAORIGEMOB",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4740,7 +5104,11 @@
     {
       "id": "GERAPECAPEDCOMERCIAL",
       "type": "TABLE",
-      "num_rows": 1064,
+      "domain": "comercial_pedidos",
+      "usage_count": 6,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 623,
       "description": "GERAPECAPEDCOMERCIAL",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4750,13 +5118,18 @@
         "USUARIORESERVA:NUMBER",
         "DATAHORARESERVA:DATE",
         "BLOQUEADO_QUALIDADE:VARCHAR2",
-        "FLDESCONTO:VARCHAR2"
+        "FLDESCONTO:VARCHAR2",
+        "IMPRESSOCONF:VARCHAR2"
       ]
     },
     {
       "id": "GERAPECAREVISAO",
       "type": "TABLE",
-      "num_rows": 10205597,
+      "domain": "pecas_genealogia",
+      "usage_count": 2,
+      "volume_tier": "massiva",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 11085827,
       "description": "GERAPECAREVISAO",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4788,7 +5161,11 @@
     {
       "id": "GERAPECAROMSAIDA",
       "type": "TABLE",
-      "num_rows": 6223180,
+      "domain": "expedicao_faturamento",
+      "usage_count": 14,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 6820597,
       "description": "GERAPECAROMSAIDA",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4805,7 +5182,11 @@
     {
       "id": "GERAPECASPRODUTO",
       "type": "TABLE",
-      "num_rows": 13412821,
+      "domain": "pecas_genealogia",
+      "usage_count": 77,
+      "volume_tier": "massiva",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 14046435,
       "description": "GERAPECASPRODUTO",
       "columns": [
         "IDPECASPRODUTO:NUMBER",
@@ -4838,13 +5219,20 @@
         "IDDIMENSAO:NUMBER",
         "IDGERAATRIESTOSALD:NUMBER",
         "DTVALIDADE:DATE",
-        "IDPALLET:NUMBER"
+        "IDPALLET:NUMBER",
+        "DT_ENTRADA_PECA:DATE",
+        "DTSAIDA_PECA:DATE",
+        "DTPRIMMOVIVALIDA:DATE"
       ]
     },
     {
       "id": "GERAREQUESTOITEMNOTA",
       "type": "TABLE",
-      "num_rows": 267505,
+      "domain": "estoque_quimicos",
+      "usage_count": 5,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 293014,
       "description": "Item Nota Entrada Requisição",
       "columns": [
         "ID:NUMBER",
@@ -4852,13 +5240,18 @@
         "IDGERAREQUIESTOITEM:NUMBER",
         "IDPRODUTO_ROMANEIO:NUMBER",
         "IDNOTAFISCALITENS:NUMBER",
-        "TIPESSOANOTA:NUMBER"
+        "TIPESSOANOTA:NUMBER",
+        "TIPESSOANOTAREFTERC:NUMBER"
       ]
     },
     {
       "id": "GERAREQUESTOTIPO",
       "type": "TABLE",
-      "num_rows": 107,
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 109,
       "description": "Gera Requisição Estoque Tipo",
       "columns": [
         "ID:NUMBER",
@@ -4911,6 +5304,10 @@
     {
       "id": "GRUPO_ACONDICIONAM",
       "type": "TABLE",
+      "domain": "expedicao_faturamento",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "num_rows": 6,
       "description": "Grupo de Acondicionamento|Grupo de Acond",
       "columns": [
@@ -4923,6 +5320,10 @@
     {
       "id": "GRUPO_DEFEITO_QUALID",
       "type": "TABLE",
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 8,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
       "num_rows": 9,
       "description": "Grupo defeito",
       "columns": [
@@ -4935,6 +5336,10 @@
     {
       "id": "GRUPO_DESTINO",
       "type": "TABLE",
+      "domain": "beneficiamento_ob",
+      "usage_count": 11,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "num_rows": 5,
       "description": "Grupo Destino",
       "columns": [
@@ -4946,6 +5351,10 @@
     {
       "id": "GRUPO_FASES",
       "type": "TABLE",
+      "domain": "beneficiamento_ob",
+      "usage_count": 7,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "num_rows": 13,
       "description": "Grupo Fases",
       "columns": [
@@ -4958,7 +5367,11 @@
     {
       "id": "GRUPO_FLUXO",
       "type": "TABLE",
-      "num_rows": 579,
+      "domain": "beneficiamento_ob",
+      "usage_count": 8,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 598,
       "description": "Grupo Fluxo",
       "columns": [
         "IDGRUPOFLUXO:NUMBER",
@@ -4992,7 +5405,11 @@
     {
       "id": "GRUPO_FLUXO_FASES",
       "type": "TABLE",
-      "num_rows": 5326,
+      "domain": "beneficiamento_ob",
+      "usage_count": 8,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 5482,
       "description": "Grupo Fluxo Fases",
       "columns": [
         "IDGRUPOFLUXOFASE:NUMBER",
@@ -5013,13 +5430,18 @@
         "PICKUP:FLOAT",
         "USA_NGP_BASE:VARCHAR2",
         "DESENHO:VARCHAR2",
-        "VARIANTE:VARCHAR2"
+        "VARIANTE:VARCHAR2",
+        "STDESATIVADO:VARCHAR2"
       ]
     },
     {
       "id": "GRUPO_FLUXO_MAQUINAS",
       "type": "TABLE",
-      "num_rows": 18280,
+      "domain": "programacao_up",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 19442,
       "description": "Grupo Fluxo Maquinas",
       "columns": [
         "IDGRUPOFLUXOMAQ:NUMBER",
@@ -5050,6 +5472,10 @@
     {
       "id": "GRUPO_INSUMO",
       "type": "TABLE",
+      "domain": "estoque_quimicos",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "num_rows": 12,
       "description": "Grupo Insumo",
       "columns": [
@@ -5059,13 +5485,18 @@
         "NUMEROLISTA:VARCHAR2",
         "DSITEM:VARCHAR2",
         "CTCONTABIL:VARCHAR2",
-        "SEQRELATORIO:NUMBER"
+        "SEQRELATORIO:NUMBER",
+        "CDALTERNATIVO:VARCHAR2"
       ]
     },
     {
       "id": "GRUPO_MAQUINAS",
       "type": "TABLE",
-      "num_rows": 107,
+      "domain": "programacao_up",
+      "usage_count": 30,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 108,
       "description": "Grupo Máquinas",
       "columns": [
         "IDGRUPOMAQUINA:NUMBER",
@@ -5152,13 +5583,18 @@
         "IDRELATORIO:NUMBER",
         "GRAMAMETROGIROINGLES:FLOAT",
         "REDUZIDOFIGURA:NUMBER",
-        "USACONTROLEARRIADAS:VARCHAR2"
+        "USACONTROLEARRIADAS:VARCHAR2",
+        "NUMERO_ALIMENTADORES:NUMBER"
       ]
     },
     {
       "id": "GRUPO_PRODUTO",
       "type": "TABLE",
-      "num_rows": 392,
+      "domain": "estoque_quimicos",
+      "usage_count": 9,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 408,
       "description": "Grupo Produto",
       "columns": [
         "CODIGO_GRUPO_PROGRAM:VARCHAR2",
@@ -5180,7 +5616,11 @@
     {
       "id": "ITENSPEDIDOCOMERCIAL",
       "type": "TABLE",
-      "num_rows": 190467,
+      "domain": "comercial_pedidos",
+      "usage_count": 39,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 195413,
       "description": "Itens do pedido",
       "columns": [
         "PEDIDO:NUMBER",
@@ -5333,13 +5773,18 @@
         "DATACANCELADOEM:DATE",
         "CDITEMCLIENTE:VARCHAR2",
         "DSITEMCLIENTE:VARCHAR2",
-        "VALOR_FRETE:FLOAT"
+        "VALOR_FRETE:FLOAT",
+        "IDCALCULOTOTAL:NUMBER"
       ]
     },
     {
       "id": "ITENSPEDIDODATAS",
       "type": "TABLE",
-      "num_rows": 184698,
+      "domain": "comercial_pedidos",
+      "usage_count": 1,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 195290,
       "description": "Itens Pedido Datas",
       "columns": [
         "ID:NUMBER",
@@ -5362,7 +5807,11 @@
     {
       "id": "ITENSPEDIDOGRADE",
       "type": "TABLE",
-      "num_rows": 190467,
+      "domain": "comercial_pedidos",
+      "usage_count": 45,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 195391,
       "description": "Itens pedidograde",
       "columns": [
         "PEDIDO:NUMBER",
@@ -5399,7 +5848,11 @@
     {
       "id": "ITENSPEDIDOQTDES",
       "type": "TABLE",
-      "num_rows": 190467,
+      "domain": "comercial_pedidos",
+      "usage_count": 46,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 195391,
       "description": "Itens pedido quantidade",
       "columns": [
         "IDITENSPEDIDOQTDES:NUMBER",
@@ -5441,7 +5894,11 @@
     {
       "id": "ITENS_CADASTRO_RECEI",
       "type": "TABLE",
-      "num_rows": 64144,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 64721,
       "description": "Itens Cadastro Receita",
       "columns": [
         "IDITENS_RECEITA:NUMBER",
@@ -5464,7 +5921,11 @@
     {
       "id": "ITENS_COMPLEMENTO",
       "type": "TABLE",
-      "num_rows": 4894,
+      "domain": "estoque_quimicos",
+      "usage_count": 9,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 4979,
       "description": "Itens Complemento",
       "columns": [
         "CODIGO_REDUZIDO:NUMBER",
@@ -5574,13 +6035,18 @@
         "INFORMAGRAMATTRAMA:VARCHAR2",
         "IDGRUPOQUANTDUN14:NUMBER",
         "IDCORCARTELA:NUMBER",
-        "PADRAO:VARCHAR2"
+        "PADRAO:VARCHAR2",
+        "PESO_GOMA:FLOAT"
       ]
     },
     {
       "id": "ITENS_COMPLEMENTO_FI",
       "type": "TABLE",
-      "num_rows": 317,
+      "domain": "estoque_quimicos",
+      "usage_count": 9,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 321,
       "description": "Itens Complemento Fio",
       "columns": [
         "CODIGO_REDUZIDO:NUMBER",
@@ -5614,13 +6080,19 @@
         "GRUPO_SIMBOLOGIA:VARCHAR2",
         "PERDATEORICAPROCESSO:FLOAT",
         "EH_FIO_MESCLA:VARCHAR2",
-        "INFORMAVLR_CALCBAIXA:VARCHAR2"
+        "INFORMAVLR_CALCBAIXA:VARCHAR2",
+        "STUTILIZAVAPORIZACAO:VARCHAR2",
+        "NUMERO_PROGRAMA_FLAM:NUMBER"
       ]
     },
     {
       "id": "ITENS_DESCENDENCIA",
       "type": "TABLE",
-      "num_rows": 6983,
+      "domain": "estoque_quimicos",
+      "usage_count": 4,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 7232,
       "description": "Itens Descendencia",
       "columns": [
         "CODIGO_REDUZIDO:NUMBER",
@@ -5637,7 +6109,11 @@
     {
       "id": "ITENS_ESTOQUE",
       "type": "TABLE",
-      "num_rows": 24850,
+      "domain": "estoque_quimicos",
+      "usage_count": 132,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 25503,
       "description": "Itens Estoque",
       "columns": [
         "CODIGO_REDUZIDO:NUMBER",
@@ -5811,13 +6287,19 @@
         "FLGRUPOSPRECOS:VARCHAR2",
         "GRUPO_PRECO:VARCHAR2",
         "IDITPEDANENG:NUMBER",
-        "EH_INSUMO_APLICADO:VARCHAR2"
+        "EH_INSUMO_APLICADO:VARCHAR2",
+        "IDFINALIDADE:NUMBER",
+        "IDCLASTRIBIMPO:NUMBER"
       ]
     },
     {
       "id": "ITENS_NOTA_ENTRADA",
       "type": "TABLE",
-      "num_rows": 169398,
+      "domain": "entrada_nf_faccao",
+      "usage_count": 8,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 176773,
       "description": "Itens Nota Entrada",
       "columns": [
         "ID:NUMBER",
@@ -5999,7 +6481,11 @@
     {
       "id": "ITENS_PEDIDO_COMPRA",
       "type": "TABLE",
-      "num_rows": 82353,
+      "domain": "estoque_quimicos",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 87507,
       "description": "Itens Pedido Compra",
       "columns": [
         "ID:NUMBER",
@@ -6043,13 +6529,18 @@
         "VLFRETE:FLOAT",
         "VLUNITARIOLIQUIDO:FLOAT",
         "VLTOTALLIQUIDO:FLOAT",
-        "IDCENTROCUSTO:NUMBER"
+        "IDCENTROCUSTO:NUMBER",
+        "DATACHEGADAPORTO:NUMBER"
       ]
     },
     {
       "id": "LABOGRUPOPADROESQUAL",
       "type": "TABLE",
-      "num_rows": 355,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 378,
       "description": "Grupo Padroes Qualidade",
       "columns": [
         "IDLABOGRUPOPADROESQU:NUMBER",
@@ -6064,7 +6555,11 @@
     {
       "id": "LABOPADROESPRODUTO",
       "type": "TABLE",
-      "num_rows": 21369,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 21902,
       "description": "PADROES POR PRODUTO",
       "columns": [
         "IDLABOPADROESPRODUTO:NUMBER",
@@ -6075,7 +6570,11 @@
     {
       "id": "LABOPADROESQUALIDADE",
       "type": "TABLE",
-      "num_rows": 785,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 831,
       "description": "PADROES QUALIDADE",
       "columns": [
         "IDLABOPADROESQUALIDA:NUMBER",
@@ -6095,13 +6594,18 @@
         "NRSEMEXECUCAO:NUMBER",
         "BLOQUEIAESTOQUE:VARCHAR2",
         "STIMPRIMELAUDO:VARCHAR2",
-        "NRAMOSTRA:NUMBER"
+        "NRAMOSTRA:NUMBER",
+        "TIPO_REGRA_INSP:NUMBER"
       ]
     },
     {
       "id": "LABRECEITA_BLOQUEADA",
       "type": "TABLE",
-      "num_rows": 7281,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 8,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 7652,
       "description": "Bloqueios de receitas",
       "columns": [
         "ID_LABRECEITA_BLOQ:NUMBER",
@@ -6127,7 +6631,11 @@
     {
       "id": "LIGACAO_COLORMASTER",
       "type": "TABLE",
-      "num_rows": 5177,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 5317,
       "description": "Tabela de ligação do SGT com o Colormast",
       "columns": [
         "ID_LIGACAOCOLORMASTE:NUMBER",
@@ -6150,7 +6658,11 @@
     {
       "id": "LIGA_CADREC_ITEMREC",
       "type": "TABLE",
-      "num_rows": 6703,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 15,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 6755,
       "description": "Liga Cadastro Receitas aos itens",
       "columns": [
         "ID_LIGA_CADREC_ITEMR:NUMBER",
@@ -6169,12 +6681,21 @@
         "DATA_ULTIMA_PRODUC:NUMBER",
         "DATA_ALTERACAO:NUMBER",
         "USUARIO_CRIOU:NUMBER",
-        "USUARIO_ALTEROU:NUMBER"
+        "USUARIO_ALTEROU:NUMBER",
+        "OBSERVACAO:NUMBER",
+        "DT_PRIMEIRA_PRODUC:DATE",
+        "DT_ULTIMA_PRODUC:DATE",
+        "DT_ALTERACAO:DATE",
+        "DT_CADASTRAMENTO:DATE"
       ]
     },
     {
       "id": "LINHAPRODUTOCOMERCIA",
       "type": "TABLE",
+      "domain": "comercial_pedidos",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "num_rows": 12,
       "description": "Linha Produto Comercial",
       "columns": [
@@ -6190,6 +6711,10 @@
     {
       "id": "LINHA_PRODUTO",
       "type": "TABLE",
+      "domain": "estoque_quimicos",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "num_rows": 12,
       "description": "Linha Produto|Linea Producto",
       "columns": [
@@ -6215,13 +6740,18 @@
         "DSFAMILIAPOV:VARCHAR2",
         "QTDMINDIGPEDIDOSCOML:FLOAT",
         "SOLIC_QTD_EMISSAOOB:VARCHAR2",
-        "USAGRAMATURAACABADO:VARCHAR2"
+        "USAGRAMATURAACABADO:VARCHAR2",
+        "IDAGRUATENDPED:NUMBER"
       ]
     },
     {
       "id": "LOG_OBFASES",
       "type": "TABLE",
-      "num_rows": 12229971,
+      "domain": "beneficiamento_ob",
+      "usage_count": 2,
+      "volume_tier": "massiva",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 13431065,
       "description": "LOG OB_FASES",
       "columns": [
         "ID:NUMBER",
@@ -6240,7 +6770,11 @@
     {
       "id": "LOTES_FIO_PRODUTO",
       "type": "TABLE",
-      "num_rows": 7753,
+      "domain": "fiacao",
+      "usage_count": 6,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 8132,
       "description": "Lotes Fio Produto",
       "columns": [
         "IDLOTESFIOPRODUTO:NUMBER",
@@ -6268,7 +6802,11 @@
     {
       "id": "LOTES_PRODUTO",
       "type": "TABLE",
-      "num_rows": 119275,
+      "domain": "pecas_genealogia",
+      "usage_count": 3,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 125304,
       "description": "Lotes Produto",
       "columns": [
         "IDLOTESPRODUTO:NUMBER",
@@ -6301,7 +6839,11 @@
     {
       "id": "LOTE_ITENS_NOTA_ENTR",
       "type": "TABLE",
-      "num_rows": 174140,
+      "domain": "entrada_nf_faccao",
+      "usage_count": 7,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 184203,
       "description": "Lote Itens Nota Entrada",
       "columns": [
         "NUMERO_NOTA:NUMBER",
@@ -6332,7 +6874,11 @@
     {
       "id": "LPM_TECELAGEM",
       "type": "TABLE",
-      "num_rows": 294988,
+      "domain": "fiacao",
+      "usage_count": 1,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 317094,
       "description": "Lpm Tecelagem",
       "columns": [
         "ID:NUMBER",
@@ -6386,7 +6932,11 @@
     {
       "id": "MALHATIVAFINURAMAQ",
       "type": "TABLE",
-      "num_rows": 128,
+      "domain": "malharia",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 129,
       "description": "Ativação finura máquina",
       "columns": [
         "IDMALHATIVAFINURAMAQ:NUMBER",
@@ -6397,6 +6947,10 @@
     {
       "id": "MANUTENCAO",
       "type": "TABLE",
+      "domain": "engenharia_manutencao",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
       "num_rows": 86,
       "description": "Manutencao",
       "columns": [
@@ -6410,12 +6964,19 @@
         "TIPO_MAN_PREVENTIVA:NUMBER",
         "PRIORIDADE:NUMBER",
         "FILIAL:NUMBER",
-        "CINTILAR_MAN_GESTOR:VARCHAR2"
+        "CINTILAR_MAN_GESTOR:VARCHAR2",
+        "CDGRUPOMECANICOS:NUMBER",
+        "ID:NUMBER",
+        "IDMASCARAMANUTENCAO:NUMBER"
       ]
     },
     {
       "id": "MANUTENCAO_MAQUINA",
       "type": "TABLE",
+      "domain": "engenharia_manutencao",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
       "num_rows": 668,
       "description": "Manutencao Maquina",
       "columns": [
@@ -6438,13 +6999,18 @@
         "PRIORIZAR:VARCHAR2",
         "INTER_DIAS:VARCHAR2",
         "HORA_INICIO:NUMBER",
-        "CONSPARADATPROXMANUT:VARCHAR2"
+        "CONSPARADATPROXMANUT:VARCHAR2",
+        "ENCAIXA_APOS_FIM_OB:VARCHAR2"
       ]
     },
     {
       "id": "MAN_CALENDARIO",
       "type": "TABLE",
-      "num_rows": 9584,
+      "domain": "engenharia_manutencao",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 9431,
       "description": "Calendário de Manutenção",
       "columns": [
         "IDPLANO:NUMBER",
@@ -6462,7 +7028,11 @@
     {
       "id": "MAQUINA",
       "type": "TABLE",
-      "num_rows": 497,
+      "domain": "programacao_up",
+      "usage_count": 63,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 499,
       "description": "Maquina",
       "columns": [
         "SETOR:NUMBER",
@@ -6710,7 +7280,6 @@
         "INTEGRACOMINCAS:VARCHAR2",
         "TIPO_LOCAL_PRODUCAO:NUMBER",
         "ENVIO_AUTOM_QUIMICOS:VARCHAR2",
-        "REDUZIDOFIGURAGESTOR:NUMBER",
         "IDTIPOSMAQUINA:NUMBER",
         "DTULTIMATROCAVIAJANT:DATE",
         "NRTURNORESPTROCVIAJ:NUMBER",
@@ -6725,12 +7294,21 @@
         "USAFOLGASEGCOMOSETUP:VARCHAR2",
         "TAXA_PRODUCAO:FLOAT",
         "FUNDO2:FLOAT",
-        "CDDEPOSVAPOCONEPLAST:NUMBER"
+        "CDDEPOSVAPOCONEPLAST:NUMBER",
+        "DATA_CADASTRAMENTO:DATE",
+        "USUARIO_CADASTRO:VARCHAR2",
+        "DATA_DESATIVACAO:DATE",
+        "OBS_DESATIVACAO:VARCHAR2",
+        "INTEGRA_SGTREV:VARCHAR2"
       ]
     },
     {
       "id": "MASCARAS",
       "type": "TABLE",
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "num_rows": 46,
       "description": "Mascaras",
       "columns": [
@@ -6778,6 +7356,10 @@
     {
       "id": "MASCARA_TIPO_INSUMO",
       "type": "TABLE",
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "num_rows": 17,
       "description": "Mascara Tipo Insumo",
       "columns": [
@@ -6828,7 +7410,11 @@
     {
       "id": "MESTRE_NOTA_ENTRADA",
       "type": "TABLE",
-      "num_rows": 92832,
+      "domain": "entrada_nf_faccao",
+      "usage_count": 8,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 97189,
       "description": "Mestre Nota Entrada",
       "columns": [
         "ID:NUMBER",
@@ -6959,12 +7545,19 @@
         "DTCADASTRAMENTO:DATE",
         "DTVENCCHAVNOTA:DATE",
         "INTEGRACAO_TMS:NUMBER",
-        "IDGERACLASIMPOSERV:NUMBER"
+        "IDGERACLASIMPOSERV:NUMBER",
+        "IDNATUREND:NUMBER",
+        "IDGERANATUOPER:NUMBER",
+        "IDSUPRTIPOSERV:NUMBER"
       ]
     },
     {
       "id": "MOTIVOS_PARADAS",
       "type": "TABLE",
+      "domain": "engenharia_manutencao",
+      "usage_count": 6,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
       "num_rows": 139,
       "description": "Motivos Paradas",
       "columns": [
@@ -6987,13 +7580,19 @@
         "PARADASETUP:VARCHAR2",
         "SEGUNDOS_PADRAO_PARA:NUMBER",
         "ACR_TEMPO_PROD_CALC:VARCHAR2",
-        "PISCARMOTIVPARGESTOR:VARCHAR2"
+        "PISCARMOTIVPARGESTOR:VARCHAR2",
+        "ENCERRANOTEMPOPREVIS:VARCHAR2",
+        "INTEGRA_SGTREV:VARCHAR2"
       ]
     },
     {
       "id": "MOVIMENTACAO_VALOR",
       "type": "TABLE",
-      "num_rows": 114986164,
+      "domain": "estoque_quimicos",
+      "usage_count": 2,
+      "volume_tier": "massiva",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 119534951,
       "description": "Valor da Movimentação",
       "columns": [
         "NUMERO_MOVIMENTO:NUMBER",
@@ -7012,7 +7611,11 @@
     {
       "id": "MOVIMENTO_MAQUINA",
       "type": "TABLE",
-      "num_rows": 1481561,
+      "domain": "programacao_up",
+      "usage_count": 6,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 1543528,
       "description": "Movimento Maquina",
       "columns": [
         "ID_MOVIMENTO_MAQUINA:NUMBER",
@@ -7046,7 +7649,11 @@
     {
       "id": "MOVTO_RECEITA",
       "type": "TABLE",
-      "num_rows": 1328281,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 16,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 1376327,
       "description": "Movimento Receita",
       "columns": [
         "NUMEROORDEM:NUMBER",
@@ -7063,10 +7670,7 @@
         "CODINSREDUZIDO:NUMBER",
         "QUANTIDADE:FLOAT",
         "QUANTIDADEPESADA:FLOAT",
-        "DATAEMISSAO:NUMBER",
-        "DATACONFIRMACAO:NUMBER",
         "SECAO:VARCHAR2",
-        "REGISTROBAIXAESTOQUE:VARCHAR2",
         "FATORCALCULO:NUMBER",
         "DEPOSITO:NUMBER",
         "DESTINORECEITA:NUMBER",
@@ -7076,8 +7680,6 @@
         "CONCENTRACAORECEITA:NUMBER",
         "DISSOLUCAOLITROS:FLOAT",
         "GRAMASDISSOLUCAO:NUMBER",
-        "TEMPO_PESAGEM:NUMBER",
-        "USUARIO_PESO_RECEITA:VARCHAR2",
         "QUANTIDADE_INTEGRADO:FLOAT",
         "IDLOTE:NUMBER",
         "CONSUMO_UNITARIO:FLOAT",
@@ -7093,13 +7695,18 @@
         "DT_PESAGEM:DATE",
         "DT_EMISSAO:DATE",
         "DT_CONFIRMACAO:DATE",
-        "PESADA:VARCHAR2"
+        "PESADA:VARCHAR2",
+        "IDMOVTO_ORIGEM:NUMBER"
       ]
     },
     {
       "id": "NATUREZA_OPERACAO",
       "type": "TABLE",
-      "num_rows": 428,
+      "domain": "expedicao_faturamento",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 430,
       "description": "Natureza Operacao",
       "columns": [
         "IDNATUREZAOPERACAO:NUMBER",
@@ -7204,13 +7811,18 @@
         "IDCLASTRIBIMPOIS:NUMBER",
         "IDCLASTRIBIMPOTRIBRG:NUMBER",
         "CONFIRMARCTESEMADDNF:NUMBER",
-        "IDGERACLASIMPOSERV:NUMBER"
+        "IDGERACLASIMPOSERV:NUMBER",
+        "TIAPLICAIVABASEICMS:VARCHAR2"
       ]
     },
     {
       "id": "NOTAFISCALCAPA",
       "type": "TABLE",
-      "num_rows": 68745,
+      "domain": "expedicao_faturamento",
+      "usage_count": 11,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 71849,
       "description": "Dados da Capa da Nota Fiscal",
       "columns": [
         "ID:NUMBER",
@@ -7271,7 +7883,11 @@
     {
       "id": "NOTAFISCALITENS",
       "type": "TABLE",
-      "num_rows": 223390,
+      "domain": "expedicao_faturamento",
+      "usage_count": 10,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 233356,
       "description": "Dados dos Itens da Nota Fiscal",
       "columns": [
         "ID:NUMBER",
@@ -7432,13 +8048,18 @@
         "IDSITUTRIBIMPO:NUMBER",
         "IDSITUTRIBIS:NUMBER",
         "IDCLASTRIBIMPOTRIBRG:NUMBER",
-        "IDSITUTRIBTRIBRG:NUMBER"
+        "IDSITUTRIBTRIBRG:NUMBER",
+        "VLICMSPREV:FLOAT"
       ]
     },
     {
       "id": "OB",
       "type": "TABLE",
-      "num_rows": 177318,
+      "domain": "beneficiamento_ob",
+      "usage_count": 71,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 185060,
       "description": "Ordem Beneficiamento",
       "columns": [
         "NUMERO_OB:NUMBER",
@@ -7521,7 +8142,10 @@
     {
       "id": "OBSERVACAO",
       "type": "TABLE",
-      "num_rows": 262607,
+      "domain": "outros",
+      "usage_count": 13,
+      "volume_tier": "media",
+      "num_rows": 284514,
       "description": "Observacao",
       "columns": [
         "UN_TEMP:NUMBER",
@@ -7532,7 +8156,11 @@
     {
       "id": "OB_BLOQUEIO",
       "type": "TABLE",
-      "num_rows": 869,
+      "domain": "beneficiamento_ob",
+      "usage_count": 7,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 873,
       "description": "OB Bloqueio",
       "columns": [
         "ID:NUMBER",
@@ -7551,7 +8179,11 @@
     {
       "id": "OB_FASES",
       "type": "TABLE",
-      "num_rows": 1309579,
+      "domain": "beneficiamento_ob",
+      "usage_count": 82,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 1367162,
       "description": "Ob Fases",
       "columns": [
         "NUMERO_OB:NUMBER",
@@ -7638,13 +8270,22 @@
         "RECEITAVERIFICADA:VARCHAR2",
         "GERADA_SEM_RECEITA:VARCHAR2",
         "GERADA_MEIA_CARGA:VARCHAR2",
-        "GRUPORAMA:NUMBER"
+        "GRUPORAMA:NUMBER",
+        "DT_EMISSAO_RECEITA:DATE",
+        "DT_ALTERACAO:DATE",
+        "DT_INTEGRACAO_RECEIT:DATE",
+        "ID_OPERAD_EMITIU_REC:NUMBER",
+        "ID_USUARIO_ALTERACAO:NUMBER"
       ]
     },
     {
       "id": "OB_PRODUTO",
       "type": "TABLE",
-      "num_rows": 176833,
+      "domain": "beneficiamento_ob",
+      "usage_count": 60,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 185060,
       "description": "Ob Produto",
       "columns": [
         "NUMERO_OB:NUMBER",
@@ -7693,7 +8334,11 @@
     {
       "id": "OB_QUALIDADE",
       "type": "TABLE",
-      "num_rows": 25128,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 9,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 26614,
       "description": "Ob Qualidade",
       "columns": [
         "CODIGO_REDUZIDO:NUMBER",
@@ -7717,13 +8362,22 @@
         "ORDEM_LABORATORIO:NUMBER",
         "CDCONCESSOESACPNC:NUMBER",
         "DTABERTURA:NUMBER",
-        "CODREDUSUARIO:NUMBER"
+        "CODREDUSUARIO:NUMBER",
+        "DT_NAO_CONFORME:DATE",
+        "DT_INDICADO_DESTINO:DATE",
+        "DT_ABERTURA:DATE",
+        "ID_USUARIO_OB_NAOCON:NUMBER",
+        "ID_USUARIO_INDIC_DES:NUMBER"
       ]
     },
     {
       "id": "OB_REPROCESSO",
       "type": "TABLE",
-      "num_rows": 18765,
+      "domain": "beneficiamento_ob",
+      "usage_count": 5,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 19564,
       "description": "Receita de reprocesso por OB",
       "columns": [
         "REDUZIDO_REPROCESSO:NUMBER",
@@ -7741,7 +8395,11 @@
     {
       "id": "OFORDENS",
       "type": "TABLE",
-      "num_rows": 187554,
+      "domain": "comercial_pedidos",
+      "usage_count": 46,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 205641,
       "description": "OF Ordens",
       "columns": [
         "NUMEROOF:NUMBER",
@@ -7757,7 +8415,11 @@
     {
       "id": "OFPEDIDO",
       "type": "TABLE",
-      "num_rows": 151501,
+      "domain": "comercial_pedidos",
+      "usage_count": 46,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 159418,
       "description": "OF Pedido",
       "columns": [
         "NUMEROOF:NUMBER",
@@ -7775,7 +8437,11 @@
     {
       "id": "OPERADOR",
       "type": "TABLE",
-      "num_rows": 1763,
+      "domain": "programacao_up",
+      "usage_count": 12,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 1861,
       "description": "Operador",
       "columns": [
         "IDOPERADOR:NUMBER",
@@ -7804,23 +8470,26 @@
         "CBPERMISSAOPREPROJET:VARCHAR2",
         "CBPERMISSAOPROJIND:VARCHAR2",
         "TISEPARADORROMANEIO:VARCHAR2",
-        "CODREDUSUARIO:NUMBER"
+        "CODREDUSUARIO:NUMBER",
+        "INTEGRA_SGTREV:VARCHAR2"
       ]
     },
     {
       "id": "OPTSTRAGGR",
       "type": "FUNCTION",
-      "columns": []
-    },
-    {
-      "id": "OPTSTRAGGRSEMVIRGULA",
-      "type": "FUNCTION",
+      "domain": "outros",
+      "usage_count": 3,
+      "volume_tier": "func",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/datas-enums-views-armadilhas.md",
       "columns": []
     },
     {
       "id": "ORABLOQUEIO_USUARIOS",
       "type": "TABLE",
-      "num_rows": 31,
+      "domain": "outros",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "num_rows": 39,
       "description": "Tabela utilizada para bloquear usuarios",
       "columns": [
         "SESSION_ID:FLOAT",
@@ -7839,7 +8508,11 @@
     {
       "id": "ORDEMMANUTENCAO",
       "type": "TABLE",
-      "num_rows": 30451,
+      "domain": "engenharia_manutencao",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 31834,
       "description": "Ordem Manutencao",
       "columns": [
         "NUMERO_OM:NUMBER",
@@ -7856,18 +8529,14 @@
         "SOLUCAO:VARCHAR2",
         "SECAO:VARCHAR2",
         "LUBRIFICADOR:VARCHAR2",
-        "STATUS_MAQUINA:NUMBER",
-        "TIPO_MANUTENCAO:VARCHAR2",
         "GRUPO_OM:NUMBER",
         "AUTORIZADA:VARCHAR2",
         "CDFILIAL:NUMBER",
         "PRIORIDADE:NUMBER",
         "ID_COND_PRODUCAO:NUMBER",
-        "CDTIPOMANUTENCAO:NUMBER",
         "CDCAUSACANCELAMENTO:NUMBER",
         "PROBLEMA_OCORRIDO:VARCHAR2",
         "SERVICO_EXECUTADO:VARCHAR2",
-        "CODIGO_COMPONENTE:VARCHAR2",
         "CODIGO_OBSER:NUMBER",
         "SETOR_EXECUTANTE:VARCHAR2",
         "MOTIVO_CANCELAMENTO:NUMBER",
@@ -7875,7 +8544,6 @@
         "CODIGOMANRELACIONADA:VARCHAR2",
         "CODIGO_INSTRUMENTO:VARCHAR2",
         "VALORMEDIDO:FLOAT",
-        "SUBCOMPONENTE:NUMBER",
         "USUARIOSGTCONF:VARCHAR2",
         "IDMECANICOCONF:NUMBER",
         "CODIGO_MEDIDOR:VARCHAR2",
@@ -7902,7 +8570,11 @@
     {
       "id": "ORDEM_PRODUCAO_MALHA",
       "type": "TABLE",
-      "num_rows": 15579,
+      "domain": "malharia",
+      "usage_count": 16,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 15833,
       "description": "Ordem Producao Malha",
       "columns": [
         "SETOR:NUMBER",
@@ -7960,13 +8632,18 @@
         "ORDEM_ALTERNATIVA:VARCHAR2",
         "IDBLOBPDF:NUMBER",
         "DATA_EMISSAO:DATE",
-        "DATAEMISSAOTERCEIRO:DATE"
+        "DATAEMISSAOTERCEIRO:DATE",
+        "PESO_PECA:FLOAT"
       ]
     },
     {
       "id": "PARADAS_MAQUINA",
       "type": "TABLE",
-      "num_rows": 163225,
+      "domain": "engenharia_manutencao",
+      "usage_count": 19,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 176894,
       "description": "Paradas Maquina",
       "columns": [
         "NUMERO_PARADA:NUMBER",
@@ -7988,12 +8665,16 @@
         "INCLUSAO_AUTOMATICA:VARCHAR2",
         "OBSERVACAO:NUMBER",
         "NUMEROORDEMMANUTENCA:NUMBER",
-        "CODIGO_OPERADOR_FIM:VARCHAR2"
+        "CODIGO_OPERADOR_FIM:VARCHAR2",
+        "ENCERRARNOTEMPOPREVI:VARCHAR2"
       ]
     },
     {
       "id": "PARAMETROS_SISTEMA",
       "type": "TABLE",
+      "domain": "outros",
+      "usage_count": 1,
+      "volume_tier": "pequena",
       "num_rows": 1,
       "description": "Parametros Gerais do Sistema",
       "columns": [
@@ -8062,13 +8743,19 @@
         "USA_FINANCEIRO_OS:VARCHAR2",
         "LSTRELACDMNDINDPRMUS:VARCHAR2",
         "PERMITEDESCONEXAOPX2:VARCHAR2",
-        "NR_SEQ_CARGA_OBJ:DATE"
+        "NR_SEQ_CARGA_OBJ:DATE",
+        "SISTEMANOEXTERIOR:VARCHAR2",
+        "USA_ENTR_VOL_AUT:VARCHAR2"
       ]
     },
     {
       "id": "PECAS_ROMANEIO_SAIDA",
       "type": "TABLE",
-      "num_rows": 7442558,
+      "domain": "expedicao_faturamento",
+      "usage_count": 10,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 7723266,
       "description": "Pecas do romaneio de saida",
       "columns": [
         "NUMERO_ROMANEIO_SAID:NUMBER",
@@ -8103,7 +8790,11 @@
     {
       "id": "PEDIDOCOMDATAS",
       "type": "TABLE",
-      "num_rows": 190467,
+      "domain": "comercial_pedidos",
+      "usage_count": 3,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 193897,
       "description": "PEDIDO COMERCIAIS DATAS",
       "columns": [
         "PEDIDO:NUMBER",
@@ -8142,7 +8833,11 @@
     {
       "id": "PEDIDOCOMERCIAL",
       "type": "TABLE",
-      "num_rows": 15832,
+      "domain": "comercial_pedidos",
+      "usage_count": 52,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 16692,
       "description": "Pedido comercial",
       "columns": [
         "PEDIDO:NUMBER",
@@ -8341,13 +9036,22 @@
         "DTLIBERACAOPRODUCAO:DATE",
         "IDLINPRODFINALIDADE:NUMBER",
         "IDDATABASE:NUMBER",
-        "PCCOMISSAODIV:FLOAT"
+        "PCCOMISSAODIV:FLOAT",
+        "VLCONDICAOPRECO:FLOAT",
+        "IDENDENTREGA:NUMBER",
+        "IDFILIALPROPTERCEIRO:NUMBER",
+        "DTLIBERADOEMINICIAL:DATE",
+        "FLOPTANTERAD:VARCHAR2"
       ]
     },
     {
       "id": "PEDIDO_COMPRA",
       "type": "TABLE",
-      "num_rows": 33423,
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 35674,
       "description": "Pedido Compra",
       "columns": [
         "ID:NUMBER",
@@ -8386,13 +9090,19 @@
         "IDCOMLCONTPESS:NUMBER",
         "IDLISTAPRCOMPRA:NUMBER",
         "NRDOCEXTERNO:VARCHAR2",
-        "STGRUPDESP:NUMBER"
+        "STGRUPDESP:NUMBER",
+        "CDCANACOMP:NUMBER",
+        "QUALIDADEFINANCEIRA:NUMBER"
       ]
     },
     {
       "id": "PEDPRODUCAO",
       "type": "TABLE",
-      "num_rows": 195188,
+      "domain": "comercial_pedidos",
+      "usage_count": 29,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 205665,
       "description": "Pedido Produção",
       "columns": [
         "NUMERO:NUMBER",
@@ -8423,7 +9133,11 @@
     {
       "id": "PEDPRODUCAOOB",
       "type": "TABLE",
-      "num_rows": 197472,
+      "domain": "comercial_pedidos",
+      "usage_count": 50,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 206496,
       "description": "Pedido Produção Ob",
       "columns": [
         "NUMERO:NUMBER",
@@ -8452,7 +9166,11 @@
     {
       "id": "PESO_PADRAO_PECA",
       "type": "TABLE",
-      "num_rows": 138,
+      "domain": "engenharia_manutencao",
+      "usage_count": 7,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 140,
       "description": "Peso Metros Padrao Peca",
       "columns": [
         "CODIGO_REDUZIDO_PROD:NUMBER",
@@ -8464,7 +9182,11 @@
     {
       "id": "PESSOASFJ",
       "type": "TABLE",
-      "num_rows": 4032,
+      "domain": "estoque_quimicos",
+      "usage_count": 33,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 4253,
       "description": "PESSOASFJ",
       "columns": [
         "IDPESSOAFJ:NUMBER",
@@ -8584,15 +9306,23 @@
         "STINDICALOCALENTREGA:VARCHAR2",
         "STNFFATAGAUTORNFREM:VARCHAR2",
         "STSOMAVLFTITPEDVLIPI:VARCHAR2",
-        "IDCLIENTEALTERNATIV2:NUMBER",
+        "IDCLIENTEALTERNATIV2:VARCHAR2",
         "FLINTEGRADOWEB:VARCHAR2",
-        "TICONTAGRUFATUPESS:NUMBER"
+        "TICONTAGRUFATUPESS:NUMBER",
+        "NUMEROREG_PTA:VARCHAR2",
+        "DTLIBERACAOREG_PTA:DATE",
+        "STREFENFENTRFATU:VARCHAR2",
+        "TICONTROLE_RAD:NUMBER"
       ]
     },
     {
       "id": "PESSOASFJ_FILIAIS",
       "type": "TABLE",
-      "num_rows": 6904,
+      "domain": "estoque_quimicos",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 7613,
       "description": "Filiais p/ Pessoas FJ",
       "columns": [
         "ID:NUMBER",
@@ -8621,18 +9351,12 @@
       ]
     },
     {
-      "id": "PKGBENF0001",
-      "type": "PACKAGE",
-      "columns": []
-    },
-    {
-      "id": "PKGUTIL0001",
-      "type": "PACKAGE",
-      "columns": []
-    },
-    {
       "id": "PROCESSO_INDUSTRIAL",
       "type": "TABLE",
+      "domain": "beneficiamento_ob",
+      "usage_count": 4,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "num_rows": 46,
       "description": "Processo Industrial",
       "columns": [
@@ -8659,13 +9383,18 @@
         "INTEGRA_RECEITA:VARCHAR2",
         "GERA_RECEITA_NA_CONF:VARCHAR2",
         "PERMITEAGRUPRECEPDIF:VARCHAR2",
-        "CHAMA_TELA_RECEITA:VARCHAR2"
+        "CHAMA_TELA_RECEITA:VARCHAR2",
+        "INTEGRA_SGTREV:VARCHAR2"
       ]
     },
     {
       "id": "PRODUTO_ROMANEIO",
       "type": "TABLE",
-      "num_rows": 239015,
+      "domain": "expedicao_faturamento",
+      "usage_count": 18,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 248954,
       "description": "Produto Romaneio|Produto Romaneio",
       "columns": [
         "IDPRODUTO_ROMANEIO:NUMBER",
@@ -8731,12 +9460,18 @@
         "IDDECIMPOADICSEQ:NUMBER",
         "TIFATUQTDEBAIXAORIG:VARCHAR2",
         "TIBUSCADADOSFATU:NUMBER",
-        "TIITEMPRODROM:NUMBER"
+        "TIITEMPRODROM:NUMBER",
+        "IDTERCITENSORDEMSERV:NUMBER",
+        "IDPRODROMORIGEM:NUMBER"
       ]
     },
     {
       "id": "PTS_CONTROLE",
       "type": "TABLE",
+      "domain": "beneficiamento_ob",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "num_rows": 5,
       "description": "Pontos de controle",
       "columns": [
@@ -8756,13 +9491,20 @@
         "REGRA_CALCULO:NUMBER",
         "CONTROLA_LIMITES:VARCHAR2",
         "LIMITE_INFERIOR:FLOAT",
-        "LIMITE_SUPERIOR:FLOAT"
+        "LIMITE_SUPERIOR:FLOAT",
+        "IDFORMULA:NUMBER",
+        "VALORPADRAO:FLOAT"
       ]
     },
     {
       "id": "QUEBRA_AGULHA_MALHAR",
       "type": "TABLE",
-      "num_rows": 102619,
+      "domain": "malharia",
+      "usage_count": 4,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 105081,
+      "description": "CONTROLE DE QUEBRA DE AGULHA",
       "columns": [
         "DATA_QUEBRA:NUMBER",
         "CODIGO_REDUZIDO:NUMBER",
@@ -8778,7 +9520,11 @@
     {
       "id": "RECEITAS_ALTERAR",
       "type": "TABLE",
-      "num_rows": 864,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 863,
       "description": "Receitas de Produção a serem alteradas",
       "columns": [
         "REDUZIDO_RECVARIAVEL:NUMBER",
@@ -8791,6 +9537,10 @@
     {
       "id": "RECEITA_VARIAVEL",
       "type": "TABLE",
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
       "num_rows": 792,
       "description": "Tabela Variavel das Receitas",
       "columns": [
@@ -8804,6 +9554,10 @@
     {
       "id": "REC_VARIAVEL_MESTRE",
       "type": "TABLE",
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
       "num_rows": 290,
       "description": "Receita variavel mestre",
       "columns": [
@@ -8822,19 +9576,29 @@
     {
       "id": "RELACAO_BANHO_EP",
       "type": "TABLE",
-      "num_rows": 931,
+      "domain": "beneficiamento_ob",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 991,
       "description": "Relacao Banho Ep",
       "columns": [
         "NUMERO_MAQUINA:VARCHAR2",
         "PROCESSO_INDUSTRIAL:NUMBER",
         "RELACAO_BANHO:FLOAT",
-        "ESPECIFICACAO_PRODUT:NUMBER"
+        "ESPECIFICACAO_PRODUT:NUMBER",
+        "ID:NUMBER",
+        "IDBENEVOLUMEMAQUINA:NUMBER"
       ]
     },
     {
       "id": "ROMANEIO",
       "type": "TABLE",
-      "num_rows": 223398,
+      "domain": "expedicao_faturamento",
+      "usage_count": 17,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
+      "num_rows": 234388,
       "description": "Romaneio",
       "columns": [
         "NUMERO_ROMANEIO:NUMBER",
@@ -8935,7 +9699,10 @@
     {
       "id": "SECAO",
       "type": "TABLE",
-      "num_rows": 345,
+      "domain": "outros",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "num_rows": 348,
       "description": "Secao",
       "columns": [
         "SECAO:VARCHAR2",
@@ -8960,7 +9727,10 @@
     {
       "id": "SENHA_ATIVIDADE",
       "type": "TABLE",
-      "num_rows": 5020,
+      "domain": "outros",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "num_rows": 6586,
       "description": "Senha Atividade",
       "columns": [
         "ATIVIDADE:NUMBER",
@@ -8970,7 +9740,10 @@
     {
       "id": "SENHA_GRUPOS",
       "type": "TABLE",
-      "num_rows": 1712,
+      "domain": "outros",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "num_rows": 1773,
       "description": "GRUPOS DO USUARIO",
       "columns": [
         "CODREDUSUARIO:NUMBER",
@@ -8980,6 +9753,9 @@
     {
       "id": "SETOR_INDUSTRIAL",
       "type": "TABLE",
+      "domain": "outros",
+      "usage_count": 4,
+      "volume_tier": "pequena",
       "num_rows": 8,
       "description": "Cadastro de setores industriais",
       "columns": [
@@ -8990,6 +9766,9 @@
     {
       "id": "SETOR_USUARIO",
       "type": "TABLE",
+      "domain": "outros",
+      "usage_count": 2,
+      "volume_tier": "pequena",
       "num_rows": 34,
       "description": "Setor de Usuarios e Grupos",
       "columns": [
@@ -9001,6 +9780,10 @@
     {
       "id": "SUBGRUPO_INSUMO",
       "type": "TABLE",
+      "domain": "estoque_quimicos",
+      "usage_count": 2,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "num_rows": 48,
       "description": "SUBGRUPO DE INSUMOS",
       "columns": [
@@ -9018,6 +9801,10 @@
     {
       "id": "SUPRCONTITEM",
       "type": "TABLE",
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
       "num_rows": 619,
       "description": "Itens do contrato",
       "columns": [
@@ -9035,12 +9822,17 @@
         "CDREDUEMPRINDU:NUMBER",
         "VLUNITITEMEMPRINDU:FLOAT",
         "CDCONTCONTABIL:VARCHAR2",
-        "STITEMCONTRATO:NUMBER"
+        "STITEMCONTRATO:NUMBER",
+        "IDCONTCONTABIL:NUMBER"
       ]
     },
     {
       "id": "SUPRCONTITEMENTR",
       "type": "TABLE",
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
       "num_rows": 619,
       "description": "Entregas do item do contrato",
       "columns": [
@@ -9059,6 +9851,10 @@
     {
       "id": "SUPRCONTRATO",
       "type": "TABLE",
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
       "num_rows": 8,
       "description": "Contrado de Compra",
       "columns": [
@@ -9081,12 +9877,17 @@
         "VLAGIODESA:FLOAT",
         "CDMOEDPRECUNIT:NUMBER",
         "TICONTRATO:NUMBER",
-        "STPEDICOMPMULTIFILIA:VARCHAR2"
+        "STPEDICOMPMULTIFILIA:VARCHAR2",
+        "STVERIFICADO:VARCHAR2"
       ]
     },
     {
       "id": "SUPRTIPOOPERNATUREZA",
       "type": "TABLE",
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
       "num_rows": 68,
       "description": "Tipo de natureza operação",
       "columns": [
@@ -9111,22 +9912,33 @@
         "NUM_TIPO_MOVIMENTO:NUMBER",
         "STEXIGENOTACOBERTURA:VARCHAR2",
         "TIDEBITODIRETO:VARCHAR2",
-        "TIDEVTERCINTERNA:VARCHAR2"
+        "TIDEVTERCINTERNA:VARCHAR2",
+        "TIFATUQTDEBAIXAORIG:VARCHAR2",
+        "TICONTMANUTERC:VARCHAR2",
+        "TIPORELROMRET:NUMBER",
+        "TIAPLIINFOTERCNFENTR:VARCHAR2"
       ]
     },
     {
       "id": "SYSENUMERATE",
       "type": "VIEW",
+      "domain": "outros",
+      "usage_count": 2,
+      "volume_tier": "view",
       "columns": [
         "ENUMERATE:VARCHAR2",
         "SEQENUMVALUE:NUMBER",
         "DESCRICAO:VARCHAR2",
-        "VALOR:VARCHAR2"
+        "VALOR:VARCHAR2",
+        "IDLANGUAGE:NUMBER"
       ]
     },
     {
       "id": "TABELA_DATAS",
       "type": "TABLE",
+      "domain": "outros",
+      "usage_count": 6,
+      "volume_tier": "pequena",
       "num_rows": 5112,
       "description": "TABELA_DATAS",
       "columns": [
@@ -9150,7 +9962,11 @@
     {
       "id": "TB_ESP_PROD_TEOR_MAL",
       "type": "TABLE",
-      "num_rows": 175504,
+      "domain": "malharia",
+      "usage_count": 4,
+      "volume_tier": "media",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
+      "num_rows": 192552,
       "columns": [
         "DT_META:DATE",
         "ST_OPM:NUMBER",
@@ -9169,6 +9985,10 @@
     {
       "id": "TB_ESP_TABPRECO_TOTVS",
       "type": "TABLE",
+      "domain": "comercial_pedidos",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "num_rows": 16971,
       "columns": [
         "SKU_TOTVS:NUMBER",
@@ -9179,7 +9999,11 @@
     {
       "id": "TCLI_ITENS_TOTVS",
       "type": "TABLE",
-      "num_rows": 9635,
+      "domain": "estoque_quimicos",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 9922,
       "description": "INTEGRAÇÃO ITENS SGT X TOTVS",
       "columns": [
         "CODIGO_REDUZIDO:NUMBER",
@@ -9189,6 +10013,10 @@
     {
       "id": "TERCITEMORDESERVOBFA",
       "type": "TABLE",
+      "domain": "entrada_nf_faccao",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
       "num_rows": 3621,
       "description": "TERCITEMORDESERVOBFA",
       "columns": [
@@ -9200,6 +10028,10 @@
     {
       "id": "TERCITENSORDEMSERV",
       "type": "TABLE",
+      "domain": "entrada_nf_faccao",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
       "num_rows": 3644,
       "description": "Itens de ordem de Serviço",
       "columns": [
@@ -9213,12 +10045,17 @@
         "DTINIITEORD:DATE",
         "DTFIMITEORD:DATE",
         "IDUNIDMEDIDA_COMPRA:NUMBER",
-        "QUANT_UM_COMPRA:FLOAT"
+        "QUANT_UM_COMPRA:FLOAT",
+        "SEQUENCIA:NUMBER"
       ]
     },
     {
       "id": "TERCORDEMSERVICO",
       "type": "TABLE",
+      "domain": "entrada_nf_faccao",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
       "num_rows": 3646,
       "description": "Ordem de serviço",
       "columns": [
@@ -9238,6 +10075,10 @@
     {
       "id": "TIPOSMAQUINAS",
       "type": "TABLE",
+      "domain": "programacao_up",
+      "usage_count": 3,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "num_rows": 33,
       "description": "Tipos Máquinas",
       "columns": [
@@ -9257,6 +10098,10 @@
     {
       "id": "TIPO_ACONDICIONAMENT",
       "type": "TABLE",
+      "domain": "expedicao_faturamento",
+      "usage_count": 9,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "num_rows": 206,
       "description": "Tipo Acondicionamento",
       "columns": [
@@ -9287,13 +10132,22 @@
         "VLESPESSURA:FLOAT",
         "VLLARGURA:FLOAT",
         "CODIGO_REDUZIDO:NUMBER",
-        "IDUNIDADEMEDIDAFATU:NUMBER"
+        "IDUNIDADEMEDIDAFATU:NUMBER",
+        "QTDESEPARADOR:NUMBER",
+        "QTDECONES:NUMBER",
+        "TIPO:NUMBER",
+        "INTEGRA_SGTREV:VARCHAR2",
+        "COR_HEXA:VARCHAR2"
       ]
     },
     {
       "id": "TIPO_DEFEITO_QUALIDA",
       "type": "TABLE",
-      "num_rows": 132,
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 8,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
+      "num_rows": 142,
       "description": "Tipo Defeito Qualidade",
       "columns": [
         "CODIGO_GRUPO:VARCHAR2",
@@ -9322,12 +10176,18 @@
         "TIAPLIRASCHEL:VARCHAR2",
         "ABREVIACAO:VARCHAR2",
         "SEQTELATOUCH:NUMBER",
-        "MOSTRARTELATOUCH:VARCHAR2"
+        "MOSTRARTELATOUCH:VARCHAR2",
+        "IDDEFEITO:NUMBER",
+        "CODAUX:VARCHAR2"
       ]
     },
     {
       "id": "TIPO_FINALIDADE_FIO",
       "type": "TABLE",
+      "domain": "qualidade_lab_receitas",
+      "usage_count": 13,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/qualidade-laboratorio-receitas.md",
       "num_rows": 13,
       "description": "Tipo Finalidade Fio",
       "columns": [
@@ -9340,7 +10200,11 @@
     {
       "id": "TIPO_MOVIMENTO",
       "type": "TABLE",
-      "num_rows": 374,
+      "domain": "estoque_quimicos",
+      "usage_count": 4,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
+      "num_rows": 392,
       "description": "Tipo Movimento",
       "columns": [
         "NUM_TIPO_MOVIMENTO:NUMBER",
@@ -9359,6 +10223,10 @@
     {
       "id": "TTIPOACONITEMESTO",
       "type": "TABLE",
+      "domain": "expedicao_faturamento",
+      "usage_count": 4,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "num_rows": 65,
       "description": "Tipo Acondicionamento Item Estoque",
       "columns": [
@@ -9371,7 +10239,11 @@
     {
       "id": "UNIDADE_FABRIL",
       "type": "TABLE",
-      "num_rows": 76,
+      "domain": "entrada_nf_faccao",
+      "usage_count": 24,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/pecas-genealogia-entrada.md",
+      "num_rows": 77,
       "description": "Unidade Fabril",
       "columns": [
         "CODIGO_UNIDADE_FABRI:VARCHAR2",
@@ -9499,12 +10371,17 @@
         "EHHORARIO:CHAR",
         "EHPROJETO:VARCHAR2",
         "EH_REAPROV_PRE_ABAST:VARCHAR2",
-        "DIGITOLOTEPROUTO:VARCHAR2"
+        "DIGITOLOTEPROUTO:VARCHAR2",
+        "IDUNIDADEFABRIL:NUMBER"
       ]
     },
     {
       "id": "UNIDADE_MEDIDA",
       "type": "TABLE",
+      "domain": "estoque_quimicos",
+      "usage_count": 18,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "num_rows": 173,
       "description": "Unidade Medida",
       "columns": [
@@ -9525,7 +10402,11 @@
     {
       "id": "UNIDADE_PROGRAMACAO",
       "type": "TABLE",
-      "num_rows": 1576491,
+      "domain": "programacao_up",
+      "usage_count": 37,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 1646706,
       "description": "Unidade de Programação",
       "columns": [
         "NUMEROUP:NUMBER",
@@ -9584,7 +10465,11 @@
     {
       "id": "UNIDADE_PROGR_PROD",
       "type": "TABLE",
-      "num_rows": 1576496,
+      "domain": "programacao_up",
+      "usage_count": 10,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 1646711,
       "description": "UNIDADE PROGRAMADA PRODUÇÃO",
       "columns": [
         "NUMEROUP:NUMBER",
@@ -9601,7 +10486,11 @@
     {
       "id": "UP_ORDEM_MVTO",
       "type": "TABLE",
-      "num_rows": 1527008,
+      "domain": "programacao_up",
+      "usage_count": 37,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 1679704,
       "description": "UP Ordem Movimento",
       "columns": [
         "NUMEROUP:NUMBER",
@@ -9623,7 +10512,11 @@
     {
       "id": "UP_PRODUTO",
       "type": "TABLE",
-      "num_rows": 1340751,
+      "domain": "programacao_up",
+      "usage_count": 1,
+      "volume_tier": "grande",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
+      "num_rows": 1475159,
       "description": "UP Produto",
       "columns": [
         "NUMEROUP:NUMBER",
@@ -9635,6 +10528,10 @@
     {
       "id": "VARIANTE_DESENHO",
       "type": "TABLE",
+      "domain": "engenharia_manutencao",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "num_rows": 0,
       "description": "Variante Desenho",
       "columns": [
@@ -9673,8 +10570,13 @@
     {
       "id": "VW_BNF_FASEATUALOB",
       "type": "VIEW",
+      "domain": "beneficiamento_ob",
+      "usage_count": 1,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "columns": [
         "NUMERO_OB:NUMBER",
+        "NUMERO_OB_OFN:NUMBER",
         "SEQUENCIA:NUMBER",
         "SETOR_SEQUENCIA:NUMBER",
         "FASES_CONF:NUMBER",
@@ -9693,6 +10595,10 @@
     {
       "id": "VW_BNF_OBMONTADA",
       "type": "VIEW",
+      "domain": "beneficiamento_ob",
+      "usage_count": 1,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "columns": [
         "NUMERO_OB:NUMBER",
         "TPUNIDADEMEDIDA:NUMBER",
@@ -9749,22 +10655,22 @@
     {
       "id": "VW_ENU_OB_TIPO_ORDEM",
       "type": "VIEW",
+      "domain": "outros",
+      "usage_count": 2,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/datas-enums-views-armadilhas.md",
       "columns": [
         "TIPO_ORDEM:NUMBER",
         "DESCRICAO:VARCHAR2"
       ]
     },
     {
-      "id": "VW_ENU_PECAS_STPECAPRODUTO",
-      "type": "VIEW",
-      "columns": [
-        "STPECAPRODUTO:NUMBER",
-        "DESCRICAO:VARCHAR2"
-      ]
-    },
-    {
       "id": "VW_ENU_STATUS_OB",
       "type": "VIEW",
+      "domain": "outros",
+      "usage_count": 2,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/datas-enums-views-armadilhas.md",
       "columns": [
         "STATUS:NUMBER",
         "DESCRICAO:VARCHAR2"
@@ -9773,6 +10679,10 @@
     {
       "id": "VW_ENU_STATUS_OB_FASES",
       "type": "VIEW",
+      "domain": "outros",
+      "usage_count": 2,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/datas-enums-views-armadilhas.md",
       "columns": [
         "STATUS:NUMBER",
         "DESCRICAO:VARCHAR2"
@@ -9781,6 +10691,10 @@
     {
       "id": "VW_ENU_STATUS_ROM_SAIDA",
       "type": "VIEW",
+      "domain": "outros",
+      "usage_count": 2,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/datas-enums-views-armadilhas.md",
       "columns": [
         "STATUS:NUMBER",
         "DESCRICAO:VARCHAR2"
@@ -9789,6 +10703,10 @@
     {
       "id": "VW_ENU_STATUS_UP",
       "type": "VIEW",
+      "domain": "outros",
+      "usage_count": 2,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/datas-enums-views-armadilhas.md",
       "columns": [
         "STATUS:NUMBER",
         "DESCRICAO:VARCHAR2"
@@ -9797,6 +10715,10 @@
     {
       "id": "VW_ESP_OB_PED_ROM",
       "type": "VIEW",
+      "domain": "comercial_pedidos",
+      "usage_count": 2,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "columns": [
         "NR_OB:NUMBER",
         "NR_OF:NUMBER",
@@ -9958,6 +10880,10 @@
     {
       "id": "VW_ESP_PESO_PADRAO",
       "type": "VIEW",
+      "domain": "engenharia_manutencao",
+      "usage_count": 2,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/estoque-cadastros-engenharia.md",
       "columns": [
         "ARTIGO:VARCHAR2",
         "REDUZIDO:NUMBER",
@@ -9967,6 +10893,10 @@
     {
       "id": "VW_ESTO_SALDO",
       "type": "VIEW",
+      "domain": "estoque_quimicos",
+      "usage_count": 1,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/malharia-fiacao-manutencao-quimicos.md",
       "columns": [
         "CD_REDUZIDO:NUMBER",
         "CODIGO_DEPOSITO:NUMBER",
@@ -9978,310 +10908,12 @@
       ]
     },
     {
-      "id": "VW_PI_CBPAP01_PROCBENEF",
-      "type": "VIEW",
-      "columns": [
-        "FILIAL:NUMBER",
-        "NUMERO_OB:NUMBER",
-        "DESCR_TIPO_ORDEM:VARCHAR2",
-        "REDUZ:NUMBER",
-        "DESCR_ITEM:VARCHAR2",
-        "METROS_PROC:NUMBER",
-        "QUILOS_PROC:NUMBER",
-        "DESCR_FASE:VARCHAR2",
-        "PLACA_KANBAN:VARCHAR2",
-        "QUANT_PROG:NUMBER",
-        "QUANT_ORIG:NUMBER",
-        "QUANT:NUMBER",
-        "MODO_ESTAMPAR:VARCHAR2",
-        "QUANT_PROC:NUMBER",
-        "QUANT_PROC_ACA:NUMBER",
-        "UM:VARCHAR2",
-        "PECAS_ORIG:NUMBER",
-        "PECAS_ACA:NUMBER",
-        "QUANT_ACA:NUMBER",
-        "SEQ:NUMBER",
-        "FASE:NUMBER",
-        "CODIGO_GRUPO:NUMBER",
-        "LOCALIZACAO:VARCHAR2",
-        "LOTE_PRODUTO_ORIGEM:VARCHAR2",
-        "TIPO:VARCHAR2",
-        "DESCR_UM:VARCHAR2",
-        "DESCR_STATUS_NC:VARCHAR2",
-        "DESCR_STATUS_CQ:VARCHAR2",
-        "ST_CQ:NUMBER",
-        "DESCR_STATUS_ST_CQ:VARCHAR2",
-        "STATUS_ST_CQ:NUMBER",
-        "MONTADA:VARCHAR2",
-        "FASES_CONF:NUMBER",
-        "ARTIGO:VARCHAR2",
-        "DESCR_ARTIGO:VARCHAR2",
-        "COR:VARCHAR2",
-        "DESCR_COR:VARCHAR2",
-        "RGB_COR:NUMBER",
-        "ACABAMENTO:VARCHAR2",
-        "ARTIGO_VAR:VARCHAR2",
-        "DIMENSAO:VARCHAR2",
-        "DESCR_ESTRUTURA:VARCHAR2",
-        "DESCR_DESENHO:VARCHAR2",
-        "DESCR_VARIANTE:VARCHAR2",
-        "DESCR_PROCESSO:VARCHAR2",
-        "DESCR_ATRIB1:VARCHAR2",
-        "DESCR_ATRIB2:VARCHAR2",
-        "DESCR_ATRIB3:VARCHAR2",
-        "DESCR_VAR_ARTIGO:VARCHAR2",
-        "DESCR_DIMENSAO:VARCHAR2",
-        "CLIENTE_ITEM:VARCHAR2",
-        "DESCR_CLIENTE_ITEM:VARCHAR2",
-        "CODIND:VARCHAR2",
-        "CODCOM:VARCHAR2",
-        "CODIGO_ALTERNATIVO:VARCHAR2",
-        "DESENHO:VARCHAR2",
-        "VARIANTE:VARCHAR2",
-        "IDLEPROJETO:NUMBER",
-        "LINHA_PRODUTO:NUMBER",
-        "TESITUACAOPRODUTO:NUMBER",
-        "DESCR_SITUACAO_PRODUTO:VARCHAR2",
-        "INTERMEDIARIO:VARCHAR2",
-        "DESCR_LINHA_PRODUTO:VARCHAR2",
-        "DESCR_TIPO_PRODUTO:VARCHAR2",
-        "SITUACAO_CONFIRMACAO_CONSUMO:VARCHAR2",
-        "DESENV_PROD:NUMBER",
-        "DATA_EMISSAO:DATE",
-        "DATA_PROGR:DATE",
-        "METROS_PROG:FLOAT",
-        "METROS:FLOAT",
-        "QUILOS_PROG:FLOAT",
-        "QUILOS:FLOAT",
-        "SETOR_IND:NUMBER",
-        "DESCR_SETOR_IND:VARCHAR2",
-        "TIPO_MAQUINA:NUMBER",
-        "DESCR_TIPO_MAQUINA:VARCHAR2",
-        "DESCR_DESTINO:VARCHAR2",
-        "TPUNIDADEMEDIDA:NUMBER",
-        "PEDIDO:VARCHAR2",
-        "DATA_ENTREGA:DATE",
-        "DATA_PLANO_PEDIDO:DATE",
-        "IDPFJ_EXCLUSIVO:NUMBER",
-        "NOME_CLIENTE_EXCLUSIVO:VARCHAR2",
-        "PEDIDO_EXCLUSIVO:NUMBER",
-        "PEDIDO_CLIENTE_EXCLUSIVO:VARCHAR2",
-        "LEAD_TIME_REAL:NUMBER",
-        "LEAD_TIME_PREV:NUMBER",
-        "DESCR_ANALISE_LEAD_TIME:VARCHAR2",
-        "ANALISE_LEAD_TIME:NUMBER",
-        "ATRASO_LEAD_TIME:NUMBER",
-        "ATRASO_DATA_ENTREGA:NUMBER",
-        "ATRASO_DATA_PLANO:NUMBER",
-        "DESCR_GRUPO_FLUXO:VARCHAR2",
-        "DATA_HORA_ULT_CONF:DATE",
-        "DATA_HORA_PRI_CONF:DATE",
-        "DIAS_PARADO:NUMBER",
-        "FLUXO:NUMBER",
-        "NUM_GP:NUMBER",
-        "CODIGO:VARCHAR2",
-        "CORTE_LONGITUDINAL:NUMBER",
-        "PECAS_CORTE_LONGITUDINAL:NUMBER",
-        "ESTAMPADO:NUMBER",
-        "OBSERVACAO:VARCHAR2",
-        "TIPO_ORDEM:NUMBER",
-        "NUMERO_MAQUINA:VARCHAR2",
-        "DESCR_MAQUINA:VARCHAR2",
-        "TIPO_PRODUCAO:VARCHAR2",
-        "LOCAL_PRODUCAO:CHAR",
-        "TIPO_PROD:NUMBER",
-        "STATUS_FASE:NUMBER",
-        "DESCR_STATUS_FASE:VARCHAR2",
-        "PROD_EXTERNA:NUMBER",
-        "OB_ALTERNATIVA:VARCHAR2",
-        "IDGI:NUMBER",
-        "DESCR_GRUPO_ITEM:VARCHAR2",
-        "PI:NUMBER",
-        "DESCR_PI:VARCHAR2",
-        "STATUS_NC:NUMBER",
-        "LARGURA:FLOAT",
-        "RENDIMENTO_ORIGEM:NUMBER",
-        "LARGURA_ORIGEM:FLOAT",
-        "COMPOSICAO:VARCHAR2",
-        "IDGRUPODIMENSAO:NUMBER",
-        "DESCR_GRUPO_DIMENSAO:VARCHAR2",
-        "DEPOSITO:NUMBER",
-        "DESCR_DEPOSITO:VARCHAR2",
-        "DATA_PLANO:DATE",
-        "SEMANA_PLANO:VARCHAR2",
-        "PERIODO_PLANO:NUMBER",
-        "LINHA_PROD_COMERCIAL:NUMBER",
-        "DESCR_LINHA_PROD_COMERCIAL:VARCHAR2",
-        "STATUS:NUMBER",
-        "DESCR_STATUS_OB:VARCHAR2",
-        "DESCR_GRUPO_ARTIGO_POV:VARCHAR2",
-        "IDGRUPOARTIGO:VARCHAR2",
-        "FAMILIA_ESTOQUE:VARCHAR2",
-        "DESCR_FAMILIA_ESTOQUE:VARCHAR2",
-        "DESCR_TIPO_VARIANTE:VARCHAR2",
-        "IDMASCARA:VARCHAR2",
-        "IDPFJ_PRIOR_TEC:NUMBER",
-        "NOME_CLIENTE_PRIOR_TEC:VARCHAR2",
-        "NOME_FANTASIA_PRIOR_TEC:VARCHAR2",
-        "DESCR_PRIOR_TEC:VARCHAR2",
-        "EXPORTACAO:VARCHAR2",
-        "PRIM_LOTE_POR_COR:VARCHAR2",
-        "PRIM_LOTE_PROCESSO:VARCHAR2",
-        "ITEM_EXCLUSIVO:NUMBER",
-        "STATUS_CQ:NUMBER",
-        "UNI_FAB:VARCHAR2",
-        "DESCR_UNIDADE_FABRIL:VARCHAR2",
-        "BANDEIRA:CHAR"
-      ]
-    },
-    {
-      "id": "VW_PI_CBPAP02_PRODBENEF",
-      "type": "VIEW",
-      "columns": [
-        "FILIAL:NUMBER",
-        "DATA_PROD:DATE",
-        "TURNO_PROD:NUMBER",
-        "REDUZ:NUMBER",
-        "DESCR_ITEM:VARCHAR2",
-        "NUMERO_OB:NUMBER",
-        "SEQ:NUMBER",
-        "FASE:NUMBER",
-        "DESCR_FASE:VARCHAR2",
-        "TIPO:VARCHAR2",
-        "ARTIGO:VARCHAR2",
-        "DESCR_ARTIGO:VARCHAR2",
-        "LARGURA:FLOAT",
-        "RENDIMENTO:NUMBER",
-        "COR:VARCHAR2",
-        "DESCR_COR:VARCHAR2",
-        "ACABAMENTO:VARCHAR2",
-        "DESENHO:VARCHAR2",
-        "DESCR_DESENHO:VARCHAR2",
-        "VARIANTE:VARCHAR2",
-        "DIMENSAO:VARCHAR2",
-        "DESCR_DIMENSAO:VARCHAR2",
-        "DESCR_ACABAMENTO:VARCHAR2",
-        "DESCR_ATRIB1:VARCHAR2",
-        "DESCR_ATRIB2:VARCHAR2",
-        "DESCR_ATRIB3:VARCHAR2",
-        "CODIND:VARCHAR2",
-        "CODIGO_ALTERNATIVO:VARCHAR2",
-        "DESCR_CLASSIFICACAO_COR:VARCHAR2",
-        "DESCR_LINHA_PRODUTO:VARCHAR2",
-        "DESCR_UM:VARCHAR2",
-        "CARGA_PREV_GRUPO:NUMBER",
-        "QUANT_PROD:NUMBER",
-        "EFIC_CARGA:NUMBER",
-        "VELOCIDADE:NUMBER",
-        "MIN_REAL:NUMBER",
-        "MIN_PREV:NUMBER",
-        "TOTAL_MIN_PREV:NUMBER",
-        "MIN_SETUP:NUMBER",
-        "MIN_PROCESSO:NUMBER",
-        "MIN_PAR_PROC:NUMBER",
-        "EFIC_TEMPO:NUMBER",
-        "METROS:NUMBER",
-        "QUILOS:NUMBER",
-        "PECAS:NUMBER",
-        "DESCR_GRUPO_FASE:VARCHAR2",
-        "DESCR_SETOR_INDUST:VARCHAR2",
-        "NUMERO_MAQUINA:VARCHAR2",
-        "DESCR_MAQ:VARCHAR2",
-        "DESCR_TIPO_MAQ:VARCHAR2",
-        "CARGA_MAXIMA:NUMBER",
-        "GRUPO:VARCHAR2",
-        "CODIGO_GRUPO:NUMBER",
-        "UM:VARCHAR2",
-        "ANO_SEM:NUMBER",
-        "PI_REC:NUMBER",
-        "COR_REC:VARCHAR2",
-        "EP_REC:NUMBER",
-        "PE_REC:NUMBER",
-        "DESCR_DESTINO:VARCHAR2",
-        "DESCR_TIPO_DESTINO:VARCHAR2",
-        "COD_TIPO_DESTINO:VARCHAR2",
-        "DESTINO_RECEITA:NUMBER",
-        "TIPO_DESTINO:NUMBER",
-        "REPROCESSO:NUMBER",
-        "AJUSTE:NUMBER",
-        "OPERADOR_INI:VARCHAR2",
-        "NOME_OPERADOR_INI:VARCHAR2",
-        "OPERADOR_FIM:VARCHAR2",
-        "NOME_OPERADOR_FIM:VARCHAR2",
-        "PARTIDAS:NUMBER",
-        "PERC_GRUPO:NUMBER",
-        "TIPO_MAQUINA:NUMBER",
-        "NOME_NC_BLOQ:VARCHAR2",
-        "NOME_NC_INDIC:VARCHAR2",
-        "DESCR_GRUPO_DEF:VARCHAR2",
-        "DESCR_TIPO_DEF:VARCHAR2",
-        "GRUPO_DEFEITO:VARCHAR2",
-        "TIPO_DEFEITO:NUMBER",
-        "GTDEF:VARCHAR2",
-        "SETOR_DEF:VARCHAR2",
-        "DESCR_SETOR_DEFEITO:VARCHAR2",
-        "INCLUIDA_MANUAL:VARCHAR2",
-        "DATA_HORA_INI:DATE",
-        "DATA_HORA_FIM:DATE",
-        "PI:NUMBER",
-        "DESCR_PI:VARCHAR2",
-        "DESCR_TIPO_PI:VARCHAR2",
-        "TIPO_PROCESSO_INDUST:NUMBER",
-        "DIA:VARCHAR2",
-        "LOCAL_PRODUCAO:CHAR",
-        "TIPO_PRODUCAO:VARCHAR2",
-        "UND_FAB:VARCHAR2",
-        "NOME_UNIDADE_FABRIL:VARCHAR2",
-        "PEDIDO_CLIENTE_EXCLUSIVO:VARCHAR2",
-        "PEDIDO_EXCLUSIVO:NUMBER",
-        "NOME_CLIENTE_EXCLUSIVO:VARCHAR2",
-        "IDPFJ_EXCLUSIVO:NUMBER",
-        "FLUXO:NUMBER",
-        "NUMERO_GRUPO_PROGRAM:NUMBER",
-        "TPUNIDADEMEDIDA:NUMBER",
-        "TIPO_PROD:NUMBER",
-        "PROD_EXTERNA:NUMBER",
-        "CODIGO:VARCHAR2",
-        "IDGI:NUMBER",
-        "OB_ALTERNATIVA:VARCHAR2",
-        "DESCR_GRUPO_ITEM:VARCHAR2",
-        "DESCR_TIPO_VARIANTE:VARCHAR2",
-        "DESCR_TIPO_ORDEM:VARCHAR2",
-        "TIPO_ORDEM:NUMBER",
-        "ANO_MES:VARCHAR2",
-        "TIPO_BUSCA:NUMBER",
-        "CORTE_LONGITUDINAL:NUMBER",
-        "PECAS_CORTE_LONGITUDINAL:NUMBER",
-        "FASE_CORTE_LONGITUDINAL:NUMBER",
-        "DESCR_TIPO_BUSCA:CHAR",
-        "PERIODO:NUMBER",
-        "DESCR_PERIODO:CHAR",
-        "FAMILIA_ESTOQUE:VARCHAR2",
-        "DESCR_FAMILIA_ESTOQUE:VARCHAR2",
-        "ID_LIGA_CADREC_ITEMR:NUMBER",
-        "PROJETO:VARCHAR2",
-        "DESENV_PROD:NUMBER",
-        "NUMEROUP:NUMBER",
-        "IDPFJ_PRIOR_TEC:NUMBER",
-        "NOME_CLIENTE_PRIOR_TEC:VARCHAR2",
-        "NOME_FANTASIA_PRIOR_TEC:VARCHAR2",
-        "DESCR_PRIOR_TEC:VARCHAR2",
-        "EXPORTACAO:VARCHAR2",
-        "PRIM_LOTE_COR:VARCHAR2",
-        "PRIM_LOTE_PROC:VARCHAR2",
-        "SETOR_IND:NUMBER",
-        "DOCUMENTO:VARCHAR2",
-        "ORDEM_MOV:NUMBER",
-        "SEQ_ORDEM_MOV:NUMBER",
-        "SECAO:VARCHAR2",
-        "OBSERVACAO_FASE:VARCHAR2",
-        "DESCR_SECAO:VARCHAR2",
-        "PERC_PARCIAL:NUMBER"
-      ]
-    },
-    {
       "id": "VW_PI_CENGA04_CARGAMAQ",
       "type": "VIEW",
+      "domain": "programacao_up",
+      "usage_count": 1,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/beneficiamento-ob.md",
       "columns": [
         "NGP:NUMBER",
         "DESCR_GRUPO_PROGR:VARCHAR2",
@@ -10359,6 +10991,10 @@
     {
       "id": "VW_PI_CFATC01_FAT",
       "type": "VIEW",
+      "domain": "expedicao_faturamento",
+      "usage_count": 1,
+      "volume_tier": "view",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/comercial-expedicao-faturamento.md",
       "columns": [
         "FILIAL:NUMBER",
         "CDCHAVENFE:VARCHAR2",
@@ -10377,6 +11013,7 @@
         "NOME_FANTASIA_CLIENTE:VARCHAR2",
         "FATOR_ROMANEIO:FLOAT",
         "IDCLIENTE_COMPRADOR:NUMBER",
+        "CNPJ_CLIENTE_COMPRADOR:VARCHAR2",
         "CLIENTE_FATURA_DIF_COMPRADOR:CHAR",
         "NOME_CLIENTE_COMPRADOR:VARCHAR2",
         "NOME_FANT_CLIENTE_COMPRADOR:VARCHAR2",
@@ -10407,13 +11044,18 @@
         "BASE_CALCULO_ICMS:NUMBER",
         "ICMS:FLOAT",
         "VALOR_ICMS:NUMBER",
+        "BASE_CALCULO_PIS:NUMBER",
         "VALOR_PIS:NUMBER",
+        "BASE_CALCULO_COFINS:NUMBER",
         "VALOR_COFINS:NUMBER",
         "IPI:FLOAT",
         "BASE_CALCULO_IPI:NUMBER",
         "VALOR_IPI:FLOAT",
         "VALOR_IMPOSTOS:NUMBER",
         "VALOR_DESP_ACESSORIAS:NUMBER",
+        "BASE_CALCULO_ICMS_SUBST:NUMBER",
+        "VALOR_ICMS_SUBST:NUMBER",
+        "ICMS_SUBST:FLOAT",
         "CIDADE_CLIENTE:VARCHAR2",
         "UF_CLIENTE:VARCHAR2",
         "PEDIDO:NUMBER",
@@ -10532,16 +11174,26 @@
         "UNID_NEGOCIO:NUMBER",
         "DESCR_UNID_NEGOCIO:VARCHAR2",
         "IDPRODUTO_ROMANEIO:NUMBER",
+        "DTBASEFATURAMENTO:DATE",
         "DESCR_TIPO_EMPRESA:VARCHAR2",
         "TIITEMPRODROM:NUMBER",
         "DESCR_TIPO_ITEM_PROD_ROM:VARCHAR2",
         "TIITENSFATU:NUMBER",
-        "DESCR_TIPO_FRETE:VARCHAR2"
+        "DESCR_TIPO_FRETE:VARCHAR2",
+        "PC_CBS:FLOAT",
+        "BASE_CALCULO_CBS:NUMBER",
+        "VALOR_CBS:NUMBER",
+        "VALOR_IBSUF:FLOAT",
+        "VALOR_IBSMUN:FLOAT",
+        "VALOR_IS:FLOAT"
       ]
     },
     {
       "id": "VW_SIS_SENHA_USUARIO",
       "type": "VIEW",
+      "domain": "outros",
+      "usage_count": 2,
+      "volume_tier": "view",
       "columns": [
         "CODREDUSUARIO:NUMBER",
         "USUARIO:VARCHAR2",
@@ -10563,13 +11215,18 @@
         "ATIVO:NUMBER",
         "SESSAO_SIMULTANEA:NUMBER",
         "DATA_SISTEMA:NUMBER",
-        "SENHA_MESTRA:VARCHAR2"
+        "SENHA_MESTRA:VARCHAR2",
+        "ID_IDIOMA:NUMBER"
       ]
     },
     {
       "id": "XX2_ENUMERATES",
       "type": "TABLE",
-      "num_rows": 1055,
+      "domain": "outros",
+      "usage_count": 24,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/datas-enums-views-armadilhas.md",
+      "num_rows": 1156,
       "description": "Enumerados",
       "columns": [
         "ID:NUMBER",
@@ -10582,7 +11239,11 @@
     {
       "id": "XX2_ENUMITEM",
       "type": "TABLE",
-      "num_rows": 6211,
+      "domain": "outros",
+      "usage_count": 25,
+      "volume_tier": "pequena",
+      "domain_card": ".github/skills/oracle-schema-navigator/references/datas-enums-views-armadilhas.md",
+      "num_rows": 6915,
       "description": "ENUMITEM",
       "columns": [
         "ID:NUMBER",
@@ -10598,7 +11259,10 @@
     {
       "id": "XX2_TABLES",
       "type": "TABLE",
-      "num_rows": 4027,
+      "domain": "outros",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "num_rows": 4336,
       "description": "TABLES",
       "columns": [
         "ID:NUMBER",
@@ -10877,6 +11541,14 @@
     },
     {
       "from": "ENG_PRODG_ACABADO",
+      "to": "ITENS_ESTOQUE",
+      "fk_name": "FKENG_PRODG_ACA_CODTERCQLD",
+      "columns": [
+        "COD_TERCEIRA_QUALIDA"
+      ]
+    },
+    {
+      "from": "ENG_PRODG_ACABADO",
       "to": "TIPO_ACONDICIONAMENT",
       "fk_name": "FKENG_PRODG_ACA_IDACONDICIONAM",
       "columns": [
@@ -10958,21 +11630,17 @@
     {
       "from": "ENTREGAS_PEDIDO_COMP",
       "to": "ITENS_PEDIDO_COMPRA",
-      "fk_name": "FKITEMPEDICOMPENTRPEDICOMP",
-      "columns": [
-        "TIPO",
-        "NUMERO",
-        "IDPESSOAFJ",
-        "DATAPEDIDO",
-        "SEQUENCIADIGITACAO"
-      ]
-    },
-    {
-      "from": "ENTREGAS_PEDIDO_COMP",
-      "to": "ITENS_PEDIDO_COMPRA",
       "fk_name": "FK_INDITENSPEDIDOCOMP",
       "columns": [
         "IDITENSPEDIDOCOMPRA"
+      ]
+    },
+    {
+      "from": "ESTOQUE_FILIAIS",
+      "to": "DEPOSITO",
+      "fk_name": "FK_FILIAIS_CODIGODEPOSITO",
+      "columns": [
+        "CODIGO_DEPOSITO"
       ]
     },
     {
@@ -11029,6 +11697,22 @@
       "fk_name": "FKFICHA_RETILINEACODIGO_PRODU",
       "columns": [
         "CODIGO_PRODUTO"
+      ]
+    },
+    {
+      "from": "FILIAIS",
+      "to": "DEPOSITO",
+      "fk_name": "FK_FILIAIS_DEPLOJAQTD",
+      "columns": [
+        "CDDEPOSITOLOJAQTD"
+      ]
+    },
+    {
+      "from": "FILIAIS",
+      "to": "DEPOSITO",
+      "fk_name": "FK_FILIAIS_DEPLOJAVOL",
+      "columns": [
+        "CDDEPOSITOLOJAVOL"
       ]
     },
     {
@@ -11242,6 +11926,14 @@
     },
     {
       "from": "GERAPECAFIO",
+      "to": "MAQUINA",
+      "fk_name": "FKPECASFIOMAQUINAVAPORIZADORA",
+      "columns": [
+        "IDMAQUINAVAPORIZADORA"
+      ]
+    },
+    {
+      "from": "GERAPECAFIO",
       "to": "GERAPECASPRODUTO",
       "fk_name": "FKPECASPRODUTOPECACOMPLFIO",
       "columns": [
@@ -11254,6 +11946,14 @@
       "fk_name": "FKPESSCLIE",
       "columns": [
         "IDPESSOAFJCLIENTE"
+      ]
+    },
+    {
+      "from": "GERAPECAFIO",
+      "to": "TIPO_ACONDICIONAMENT",
+      "fk_name": "FK_GRPECFIO_ACONDICIONAM_ADICI",
+      "columns": [
+        "IDACONDADICIONAL"
       ]
     },
     {
@@ -11278,21 +11978,6 @@
       "fk_name": "FKDEPOPECADEPONFE",
       "columns": [
         "CDDEPOSITOENTRADA"
-      ]
-    },
-    {
-      "from": "GERAPECANOTAENTRADA",
-      "to": "LOTE_ITENS_NOTA_ENTR",
-      "fk_name": "FKPECANOTAENTA_LOTEITENOTAENTR",
-      "columns": [
-        "NUMERO_NOTA",
-        "SERIE_NOTA",
-        "IDPESSOAFJ",
-        "CODINSREDUZIDO",
-        "IDPROCEDENCIA",
-        "SEQUENCIA_DIGITACAO",
-        "LOTE",
-        "QUALIDADE"
       ]
     },
     {
@@ -11905,9 +12590,9 @@
       "to": "MESTRE_NOTA_ENTRADA",
       "fk_name": "FKITENSNOTAENTRADA_MESTRENOTAE",
       "columns": [
-        "IDPESSOAFJ",
         "NUMERO_NOTA",
-        "SERIE_NOTA"
+        "SERIE_NOTA",
+        "IDPESSOAFJ"
       ]
     },
     {
@@ -11956,17 +12641,6 @@
       "fk_name": "FKPEDCOMPUNIDMED",
       "columns": [
         "IDUNIDADEMEDIDA"
-      ]
-    },
-    {
-      "from": "ITENS_PEDIDO_COMPRA",
-      "to": "PEDIDO_COMPRA",
-      "fk_name": "FKPEDICOMPITEMPEDICOMP",
-      "columns": [
-        "TIPO",
-        "NUMERO",
-        "IDPESSOAFJ",
-        "DATAPEDIDO"
       ]
     },
     {
@@ -12051,8 +12725,16 @@
     },
     {
       "from": "LOTE_ITENS_NOTA_ENTR",
+      "to": "BOX",
+      "fk_name": "FKLOTITENSNOTENTR_BOX",
+      "columns": [
+        "IDBOX"
+      ]
+    },
+    {
+      "from": "LOTE_ITENS_NOTA_ENTR",
       "to": "GERAATRIBUTOESTOQUE",
-      "fk_name": "FKLOTEITENS_GERAATRIESTO",
+      "fk_name": "FKLOTITENSNOTENTR_IDENTIATRIB",
       "columns": [
         "IDGERAATRIESTO"
       ]
@@ -12060,7 +12742,23 @@
     {
       "from": "LOTE_ITENS_NOTA_ENTR",
       "to": "ITENS_NOTA_ENTRADA",
-      "fk_name": "FKLOTEITENS_ITENSNOTAENTRADA",
+      "fk_name": "FKLOTITENSNOTENTR_IDENTIINE",
+      "columns": [
+        "IDITEMNOTAENTRADA"
+      ]
+    },
+    {
+      "from": "LOTE_ITENS_NOTA_ENTR",
+      "to": "NOTAFISCALITENS",
+      "fk_name": "FKLOTITENSNOTENTR_IDENTNFI",
+      "columns": [
+        "IDNOTAFISCALITENS"
+      ]
+    },
+    {
+      "from": "LOTE_ITENS_NOTA_ENTR",
+      "to": "ITENS_NOTA_ENTRADA",
+      "fk_name": "FKLOTITENSNOTENTR_INE",
       "columns": [
         "NUMERO_NOTA",
         "SERIE_NOTA",
@@ -12071,19 +12769,27 @@
       ]
     },
     {
+      "from": "LOTE_ITENS_NOTA_ENTR",
+      "to": "GERAMOVIMENTOESTOQUE",
+      "fk_name": "FKLOTITENSNOTENTR_MOVIMENTO",
+      "columns": [
+        "NUMERO_MOVIMENTO"
+      ]
+    },
+    {
+      "from": "LOTE_ITENS_NOTA_ENTR",
+      "to": "PESSOASFJ",
+      "fk_name": "FKLOTITENSNOTENTR_PESSOA",
+      "columns": [
+        "IDPESSOAFJ"
+      ]
+    },
+    {
       "from": "MANUTENCAO",
       "to": "FILIAIS",
       "fk_name": "FK_FILIAL_MANUTENCAO",
       "columns": [
         "FILIAL"
-      ]
-    },
-    {
-      "from": "MANUTENCAO_MAQUINA",
-      "to": "MANUTENCAO",
-      "fk_name": "FKMANUTENCAO",
-      "columns": [
-        "CODIGOMANUTENCAO"
       ]
     },
     {
@@ -12117,8 +12823,8 @@
       "to": "GRUPO_MAQUINAS",
       "fk_name": "FKMAQUINA_GRPMAQUINA",
       "columns": [
-        "SETOR",
-        "GRUPO"
+        "GRUPO",
+        "SETOR"
       ]
     },
     {
@@ -12143,6 +12849,14 @@
       "fk_name": "FK_MAQUINA_CDDEPSOB",
       "columns": [
         "CDDEPOSOBR"
+      ]
+    },
+    {
+      "from": "MAQUINA",
+      "to": "DEPOSITO",
+      "fk_name": "FK_MAQUINA_DEPDESTINOVAP",
+      "columns": [
+        "CDDEPODESTINOVAP"
       ]
     },
     {
@@ -12529,6 +13243,14 @@
     },
     {
       "from": "PEDIDOCOMERCIAL",
+      "to": "PESSOASFJ",
+      "fk_name": "FK_PEDCOM_IDFILIALPROPTERCEIRO",
+      "columns": [
+        "IDFILIALPROPTERCEIRO"
+      ]
+    },
+    {
+      "from": "PEDIDOCOMERCIAL",
       "to": "NATUREZA_OPERACAO",
       "fk_name": "FK_PEDCOM_NATUREZA_OPERACAO1",
       "columns": [
@@ -12677,6 +13399,14 @@
       "fk_name": "FK_ITENSPEDIDOCOMPRA",
       "columns": [
         "IDITENSPEDIDOCOMPRA"
+      ]
+    },
+    {
+      "from": "PRODUTO_ROMANEIO",
+      "to": "PRODUTO_ROMANEIO",
+      "fk_name": "FK_PRODROM_PRODROMORIG",
+      "columns": [
+        "IDPRODROMORIGEM"
       ]
     },
     {
@@ -12911,6 +13641,218 @@
       "columns": [
         "IDENUMERATE"
       ]
+    }
+  ],
+  "logical_edges": [
+    {
+      "from": "OB_FASES",
+      "from_columns": [
+        "NUMERO_OB"
+      ],
+      "to": "OB",
+      "to_columns": [
+        "NUMERO_OB"
+      ],
+      "name": "fase_para_ob",
+      "note": "Fases produtivas da OB"
+    },
+    {
+      "from": "OB_PRODUTO",
+      "from_columns": [
+        "NUMERO_OB"
+      ],
+      "to": "OB",
+      "to_columns": [
+        "NUMERO_OB"
+      ],
+      "name": "produto_para_ob",
+      "note": "Resumo de produto acabado da OB"
+    },
+    {
+      "from": "OB_FASES",
+      "from_columns": [
+        "CODIGO_FASE"
+      ],
+      "to": "FASES_FLUXO",
+      "to_columns": [
+        "CODIGO_FASE"
+      ],
+      "name": "fase_ob_para_cadastro_fase",
+      "note": "Descrição da fase (DESCRICAO_FASE)"
+    },
+    {
+      "from": "OB_FASES",
+      "from_columns": [
+        "NUMERO_MAQUINA"
+      ],
+      "to": "MAQUINA",
+      "to_columns": [
+        "NUMERO_MAQUINA"
+      ],
+      "name": "fase_ob_para_maquina",
+      "note": "Máquina da fase produtiva"
+    },
+    {
+      "from": "OB_FASES",
+      "from_columns": [
+        "NUMEROORDEMMOVIMENTO"
+      ],
+      "to": "MOVTO_RECEITA",
+      "to_columns": [
+        "NUMEROORDEM"
+      ],
+      "name": "fase_ob_para_receita",
+      "note": "Join de fase com movimentação de receita (nomes diferentes)"
+    },
+    {
+      "from": "UP_ORDEM_MVTO",
+      "from_columns": [
+        "NUMEROORDEMREAL"
+      ],
+      "to": "OB",
+      "to_columns": [
+        "NUMERO_OB"
+      ],
+      "name": "up_movimento_para_ob",
+      "note": "Liga Unidade de Programação (UP) à OB"
+    },
+    {
+      "from": "PEDPRODUCAOOB",
+      "from_columns": [
+        "NUMEROOB"
+      ],
+      "to": "OB",
+      "to_columns": [
+        "NUMERO_OB"
+      ],
+      "name": "ped_producao_ob_para_ob",
+      "note": "Liga OB ao Pedido de Produção (NUMEROOB sem underline)"
+    },
+    {
+      "from": "OFPEDIDO",
+      "from_columns": [
+        "NUMEROOF",
+        "NIVEL",
+        "REDUZIDO"
+      ],
+      "to": "OFORDENS",
+      "to_columns": [
+        "NUMEROOF",
+        "NIVEL",
+        "REDUZIDO"
+      ],
+      "name": "of_pedido_para_of_ordens",
+      "note": "Alocação da OF no pedido comercial"
+    },
+    {
+      "from": "GERAPECADESTINOOB",
+      "from_columns": [
+        "IDPECASPRODUTO"
+      ],
+      "to": "GERAPECAORIGEMOB",
+      "to_columns": [
+        "IDPECASPRODUTO"
+      ],
+      "name": "genealogia_ob_pai_para_filha",
+      "note": "Rastreabilidade física de reprocesso OB pai -> OB filha"
+    },
+    {
+      "from": "GERAPECAROMSAIDA",
+      "from_columns": [
+        "NUMERO_ROMANEIO_SAID"
+      ],
+      "to": "ROMANEIO",
+      "to_columns": [
+        "NUMERO_ROMANEIO"
+      ],
+      "name": "peca_romaneio_para_capa_romaneio",
+      "note": "Alocação física da peça na capa do romaneio de saída"
+    },
+    {
+      "from": "OB_FASES",
+      "from_columns": [
+        "DESTINO_RECEITA"
+      ],
+      "to": "DESTINO",
+      "to_columns": [
+        "DESTINO"
+      ],
+      "name": "fase_ob_para_destino",
+      "note": "Classificação de destino da fase (produção/reprocesso/limpeza)"
+    },
+    {
+      "from": "DESTINO",
+      "from_columns": [
+        "CODIGO_GRUPO"
+      ],
+      "to": "GRUPO_DESTINO",
+      "to_columns": [
+        "CODIGO_GRUPO"
+      ],
+      "name": "destino_para_grupo_destino",
+      "note": "Agrupamento de destinos (TIPO_DESTINO=1 indica reprocesso)"
+    },
+    {
+      "from": "PARADAS_MAQUINA",
+      "from_columns": [
+        "SETOR",
+        "CODIGO_PARADA"
+      ],
+      "to": "MOTIVOS_PARADAS",
+      "to_columns": [
+        "SETOR",
+        "CODIGO_PARADA"
+      ],
+      "name": "parada_para_motivo_parada",
+      "note": "Descrição e tempo padrão do motivo de parada"
+    },
+    {
+      "from": "BD_BNF_PRODUCAO_FASE",
+      "from_columns": [
+        "OPERADOR_FINAL"
+      ],
+      "to": "OPERADOR",
+      "to_columns": [
+        "CODIGO"
+      ],
+      "name": "prod_fase_para_operador",
+      "note": "Operador responsável pelo encerramento da fase"
+    },
+    {
+      "from": "BD_BNF_PRODUCAO_FASE",
+      "from_columns": [
+        "NUMERO_MAQUINA"
+      ],
+      "to": "MAQUINA",
+      "to_columns": [
+        "NUMERO_MAQUINA"
+      ],
+      "name": "prod_fase_para_maquina",
+      "note": "Máquina registrada no fato de produção de beneficiamento"
+    },
+    {
+      "from": "OB",
+      "from_columns": [
+        "CODIGO_REDUZIDO"
+      ],
+      "to": "BD_BAS_MASCPRODACAB",
+      "to_columns": [
+        "CODIGO_REDUZIDO"
+      ],
+      "name": "ob_para_mascara_produto",
+      "note": "Decodificação de artigo/cor/código alternativo da OB"
+    },
+    {
+      "from": "GERAPECASPRODUTO",
+      "from_columns": [
+        "CODIGO_REDUZIDO_PROD"
+      ],
+      "to": "BD_BAS_MASCPRODACAB",
+      "to_columns": [
+        "CODIGO_REDUZIDO"
+      ],
+      "name": "peca_para_mascara_produto",
+      "note": "Decodificação de artigo/cor/código alternativo da peça"
     }
   ]
 }

@@ -64,24 +64,6 @@
       "validator_version": "2.2.0",
       "cancelled": false
     },
-    "01_beneficiamento_tingimento/bnf_fila_programada_por_maquina_tingimento.sql": {
-      "status": "validated",
-      "sample_rows": 1,
-      "execute_ms": 117.0,
-      "sha8": "7b8eb0c9",
-      "validated_at": "2026-11-20",
-      "validator_version": "2.2.0",
-      "cancelled": false
-    },
-    "01_beneficiamento_tingimento/bnf_gargalo_receitas_obs_aguardando.sql": {
-      "status": "validated",
-      "sample_rows": 1,
-      "execute_ms": 562.0,
-      "sha8": "e2ce4462",
-      "validated_at": "2026-11-20",
-      "validator_version": "2.2.0",
-      "cancelled": false
-    },
     "01_beneficiamento_tingimento/bnf_lavacao_de_maquina_ultimas_lavacoes_feitas.sql": {
       "status": "validated",
       "sample_rows": 1,
@@ -478,15 +460,6 @@
       "validator_version": "2.2.0",
       "cancelled": false
     },
-    "02_acabamento_preparacao/acb_rama_fila_risco_expedicao_pedidos.sql": {
-      "status": "validated",
-      "sample_rows": 1,
-      "execute_ms": 55.0,
-      "sha8": "482f1089",
-      "validated_at": "2026-11-20",
-      "validator_version": "2.2.0",
-      "cancelled": false
-    },
     "02_acabamento_preparacao/acb_rama_perda_artigos_desvio_engenharia.sql": {
       "status": "validated",
       "sample_rows": 1,
@@ -503,15 +476,6 @@
       "sha8": "867ffb98",
       "validated_at": "2026-10-07",
       "validator_version": "2.1.0",
-      "cancelled": false
-    },
-    "02_acabamento_preparacao/acb_rama_pulmao_buffer_vs_pipeline.sql": {
-      "status": "validated",
-      "sample_rows": 1,
-      "execute_ms": 94.0,
-      "sha8": "6925afb7",
-      "validated_at": "2026-11-20",
-      "validator_version": "2.2.0",
       "cancelled": false
     },
     "02_acabamento_preparacao/acb_rama_ritmo_liquido_setups_gaps.sql": {
@@ -1054,15 +1018,6 @@
       "validator_version": "2.2.0",
       "cancelled": false
     },
-    "06_qualidade_auditoria_obs/qld_conferencia_ob_montada_conferir_se_usaram_as_pecas_com_restricao.sql": {
-      "status": "validated",
-      "sample_rows": 1,
-      "execute_ms": 117.0,
-      "sha8": "cf437fbe",
-      "validated_at": "2026-11-20",
-      "validator_version": "2.2.0",
-      "cancelled": false
-    },
     "06_qualidade_auditoria_obs/qld_conferencia_ob_montada_consulta_nf_de_entrada_das_pecas_faccao.sql": {
       "status": "validated",
       "sample_rows": 1,
@@ -1252,15 +1207,6 @@
       "validator_version": "2.2.0",
       "cancelled": false
     },
-    "06_qualidade_auditoria_obs/qld_obs_montadas_fora_da_regra_de_separacao.sql": {
-      "status": "validated",
-      "sample_rows": 1,
-      "execute_ms": 211.0,
-      "sha8": "e982025e",
-      "validated_at": "2026-11-20",
-      "validator_version": "2.2.0",
-      "cancelled": false
-    },
     "07_expedicao_pedidos_comercial/com_acondicionamento_grade_quantidades.sql": {
       "status": "validated",
       "sample_rows": 1,
@@ -1383,15 +1329,6 @@
       "sample_rows": 1,
       "execute_ms": 539.0,
       "sha8": "f4b10b81",
-      "validated_at": "2026-11-20",
-      "validator_version": "2.2.0",
-      "cancelled": false
-    },
-    "07_expedicao_pedidos_comercial/com_precos_carteira_pedidos_abertos.sql": {
-      "status": "validated",
-      "sample_rows": 0,
-      "execute_ms": 31.0,
-      "sha8": "0a5aefba",
       "validated_at": "2026-11-20",
       "validator_version": "2.2.0",
       "cancelled": false
@@ -1534,18 +1471,18 @@
     "09_pcp_kpis_gestao/kpi_manutencao_backlog_om_aberta.sql": {
       "status": "validated",
       "sample_rows": 1,
-      "execute_ms": 11.9,
-      "sha8": "5bae01d6",
-      "validated_at": "2026-10-17",
+      "execute_ms": 8.0,
+      "sha8": "24a2d57e",
+      "validated_at": "2026-12-10",
       "validator_version": "2.2.0",
       "cancelled": false
     },
     "09_pcp_kpis_gestao/kpi_manutencao_mttr_mensal.sql": {
       "status": "validated",
       "sample_rows": 1,
-      "execute_ms": 21.9,
-      "sha8": "8a72ec63",
-      "validated_at": "2026-10-17",
+      "execute_ms": 51.0,
+      "sha8": "e27529c9",
+      "validated_at": "2026-12-10",
       "validator_version": "2.2.0",
       "cancelled": false
     },
@@ -1783,24 +1720,6 @@
       "validator_version": "2.2.0",
       "cancelled": false
     },
-    "09_pcp_kpis_gestao/pcp_sentinela_quimicos_ruptura_compra.sql": {
-      "status": "validated",
-      "sample_rows": 1,
-      "execute_ms": 4438.0,
-      "sha8": "607c5a28",
-      "validated_at": "2026-11-20",
-      "validator_version": "2.2.0",
-      "cancelled": false
-    },
-    "09_pcp_kpis_gestao/pcp_sincronismo_malha_ribana.sql": {
-      "status": "validated",
-      "sample_rows": 1,
-      "execute_ms": 1898.0,
-      "sha8": "8e3498fd",
-      "validated_at": "2026-11-20",
-      "validator_version": "2.2.0",
-      "cancelled": false
-    },
     "09_pcp_kpis_gestao/pcp_top5_faturamento_matriz_mensal.sql": {
       "status": "validated",
       "sample_rows": 1,
@@ -2009,5 +1928,5 @@
       "cancelled": false
     }
   },
-  "validated_on": "2026-11-20"
+  "validated_on": "2026-12-10"
 }

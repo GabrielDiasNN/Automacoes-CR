@@ -639,6 +639,37 @@ def test_br_date_converte_so_data_iso_pura(entrada: str, esperado: str) -> None:
     assert _br_date(entrada) == esperado
 
 
+def test_main_prune_orphans_remove_entradas_inexistentes(
+    mini_ambiente: dict[str, Path],
+) -> None:
+    """main(['--prune-orphans']) remove de validacao_status.json chaves sem .sql no disco."""
+    sql_root = mini_ambiente["sql_root"]
+    status_file = mini_ambiente["status_file"]
+    (sql_root / "01_teste").mkdir()
+    _criar_sql(sql_root / "01_teste", "ativa.sql", objetivo="Ativa")
+
+    status_inicial = {
+        "schema": "sql-catalog-status/v1",
+        "files": {
+            "01_teste/ativa.sql": {
+                "status": "validated",
+                "sha8": "11111111",
+                "validated_at": "2026-11-20",
+            },
+            "01_teste/movida_promovida.sql": {
+                "status": "validated",
+                "sha8": "22222222",
+                "validated_at": "2026-11-20",
+            },
+        },
+    }
+    status_file.write_text(json.dumps(status_inicial), encoding="utf-8")
+
+    assert gc.main(["--prune-orphans"]) == 0
+    dados = json.loads(status_file.read_text(encoding="utf-8"))
+    assert list(dados["files"]) == ["01_teste/ativa.sql"]
+
+
 def test_catalogo_de_consultas_do_repositorio_esta_em_dia() -> None:
     """Gate de CI: `CATALOGO_QUERIES.md` é gerado e não pode divergir do disco."""
     assert (

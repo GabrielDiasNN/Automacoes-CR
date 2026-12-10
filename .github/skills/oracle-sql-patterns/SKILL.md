@@ -19,11 +19,13 @@ Usar quando precisar implementar (não apenas navegar) queries Oracle:
 - Revisar padrão de join ou filtro em SQL existente
 - Criar nova extração de dados baseada em OBs
 
-Pre-requisito: ler `oracle-schema-navigator` para entender os domínios.
+Pré-requisito: consultar `oracle-schema-navigator` (Nível 0 + cartão do domínio em `references/` + `oracle_catalog.py` offline) para confirmar tabelas base, colunas, enums e datas antes de implementar.
 
 ## Do Not Use When
 
-- Para entender quais tabelas existem e seus domínios: use `oracle-schema-navigator`.
+- Para descobrir tabelas, colunas, joins, enums ou formatos de data por domínio: use `oracle-schema-navigator` (e seus 7 cartões em `references/`).
+- Para buscar consultas já validadas no acervo antes de escrever do zero: rode `.venv\Scripts\python Tools\oracle\oracle_catalog.py queries "<termo>"`.
+- Para inspecionar a DDL de uma view `VW_*` localmente antes de desmontá-la: rode `.venv\Scripts\python Tools\oracle\oracle_catalog.py view <VW_NOME>`.
 - Para configuração de conexão Python, oracle_extract.py e batch: use `python-enterprise-standard`.
 - Para seguranca de runtime, bind variables e segredos: use `automation-runtime-safety`.
 
@@ -78,6 +80,10 @@ executa-lo por completo — os dois comandos abaixo custam segundos e não tocam
 dados:
 
 ```powershell
+# Buscar consulta similar já validada no acervo e inspecionar DDL de view (offline)
+.venv\Scripts\python Tools\oracle\oracle_catalog.py queries "<termo>"
+.venv\Scripts\python Tools\oracle\oracle_catalog.py view <VW_NOME>
+
 # Nomes e sintaxe (cursor.parse, não executa a query)
 .venv\Scripts\python Tools\oracle\oracle_catalog.py check meu_arquivo.sql
 

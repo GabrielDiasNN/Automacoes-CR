@@ -2,6 +2,33 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.139] - 10/12/2026
+
+Arquitetura de **Contexto Progressivo Oracle SGTPRD (3 níveis + 7 cartões de domínio)**, evolução de `core-graph.json` para **v2.2.0** (enriquecimento de nós + `logical_edges`), novos recursos no CLI `oracle_catalog.py`, higiene do catálogo de consultas e correção de queries/referências SQL.
+
+### Adicionado
+
+- **Contexto Progressivo Oracle em 3 níveis (`.github/skills/oracle-schema-navigator/references/`, `.agents/rules/oracle-local-first.md`, `docs/oracle-contexto.md`):**
+  - Criados 7 cartões modulares de domínio (`beneficiamento-ob.md`, `pecas-genealogia-entrada.md`, `comercial-expedicao-faturamento.md`, `qualidade-laboratorio-receitas.md`, `estoque-cadastros-engenharia.md`, `malharia-fiacao-manutencao-quimicos.md` e `datas-enums-views-armadilhas.md`) cobrindo os 12 domínios reais do SGTPRD com volumes atualizados (10/12/2026) e redução de ~66–76% no consumo de tokens no bootstrap.
+  - Criada regra `.agents/rules/oracle-local-first.md` e roteador enxuto `docs/oracle-contexto.md` impondo o fluxo *Cartão → `oracle_catalog.py` offline → MCP/guard só se faltar dado* e a regra *tabelas base primeiro; views apenas para descoberta*.
+- **`core-graph.json` v2.2.0 e `oracle_catalog.py` (`Tools/oracle/gerar_core_graph.py`, `Tools/oracle/oracle_catalog.py`, `Orchestrator/tests/test_oracle_core_graph_unit.py`):**
+  - Nós enriquecidos com `domain`, `domain_card`, `usage_count` e `volume_tier` (redução de `domain: "outros"` de 99 → 23 nós), adição de 17 `logical_edges` não-FK validadas contra `schema.db` e filtro de comentários SQL e DDL de índices (`unknown_references`: 8 → 2).
+  - Adicionados subcomando offline `domains`, cabeçalho contextual de 2 linhas em `table <NOME>` e suporte a `[logical]` + `[fk]` em `path` e `neighbors`, com suíte unitária dedicada (`test_oracle_core_graph_unit.py`).
+- **Limpeza de órfãos no catálogo SQL (`Tools/oracle/gerar_catalogo_sql.py`, `Orchestrator/tests/test_gerar_catalogo_sql_unit.py`):**
+  - Adicionada flag `--prune-orphans` para remover de `docs/oracle-schema/consultas/validacao_status.json` entradas de arquivos movidos para `Consultas Promovidas/` (223 → 214 entradas, 0 `sha_drift`).
+
+### Alterado
+
+- **Skills, documentação e catálogo (`oracle-schema-navigator`, `oracle-sql-patterns`, `docs/oracle-schema/`, `Tools/oracle/`):**
+  - Reescrito `.github/skills/oracle-schema-navigator/SKILL.md` como roteador Nível 0 (317 → 116 linhas), atualizados `.github/skills/oracle-sql-patterns/SKILL.md`, `.agents/rules/consultas-oracle.md`, `docs/oracle-schema/domain-map.md`, `docs/oracle-schema/schema-graph.md`, `docs/oracle-schema/README.md`, `Tools/oracle/README.md` e `Tools/oracle/funcoes_auditadas.json` (auditoria real em `ALL_SOURCE`).
+
+### Corrigido
+
+- **Queries de manutenção no acervo (`docs/oracle-schema/consultas/09_pcp_kpis_gestao/kpi_manutencao_backlog_om_aberta.sql`, `kpi_manutencao_mttr_mensal.sql`):**
+  - Corrigido `ORA-00904: "OM"."TIPO_MANUTENCAO"` substituindo pelo join com `SGTPRD.MANUTENCAO` (`M.CODIGOMANUTENCAO = OM.MANUTENCAO`, usando `M.DESCRICAOMANUTENCAO`); ambas revalidadas ao vivo no Oracle (`validar_sql_oracle.py`, exit 0) e sincronizadas em `validacao_status.json` / `CATALOGO_QUERIES.md`.
+- **Higiene de referências SQL (`.github/skills/oracle-sql-patterns/references/`, `domain-map.md`, `schema-graph.md`):**
+  - Eliminadas referências a colunas inexistentes (`OB.CODPRO_REDUZIDO`, `OB.SITUACAO`, `OB_FASES.TIPO_DESTINO`, `FASES_FLUXO.DESCRICAO`, `OPERADOR.IDOPERADOR`, `UNIDADE_PROGRAMACAO.DESCRICAO`, `PAR.MOTIVO_PARADA`), substituída recomendação legada de `OPTSTRAGGR*` por `LISTAGG(... ON OVERFLOW TRUNCATE)` e removida a view obsoleta `VW_EXC_OB_PROD_CLASS_COR`.
+
 ## [1.3.138] - 09/12/2026
 
 Destaque visual de severidade em dois níveis nos cards PNG e mensagens da automação **OBs Paradas Fase (`OBP-04`)**.

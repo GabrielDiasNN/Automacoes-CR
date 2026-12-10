@@ -2,14 +2,14 @@
 OBJETIVO: KPI mensal de manutenção: OMs solicitadas, concluídas e MTTR (horas) por família (12 meses + mês aberto).
 DOMÍNIO: 09_pcp_kpis_gestao
 TIPO: SELECT (Painel/KPI)
-FONTE: SGTPRD.ORDEMMANUTENCAO (uma linha por OM).
-FATOS CONFIRMADOS NO ORACLE (16/10/2026):
+FONTE: SGTPRD.ORDEMMANUTENCAO + SGTPRD.MANUTENCAO (uma linha por OM).
+FATOS CONFIRMADOS NO ORACLE (16/10/2026; join corrigido em 10/12/2026):
   - SITUACAO = 1 é a OM concluída: 1.804 OMs nos últimos 12 meses (17/10/2026; a janela é móvel, 1.808 em 16/10), todas com
     DTINICIO_REAL, DTTERMINO_REAL e DTCONFIRMACAO preenchidos.
   - SITUACAO = 0 é OM ainda não executada (184 OMs, sem datas reais). Não entra no MTTR.
   - SITUACAO = 4 tem confirmação e nenhuma data real (250 OMs); o significado ainda
     não está confirmado, então NÃO entra no MTTR nem em concluídas.
-  - TIPO_MANUTENCAO começa com 'NT-' seguido da família (FIACAO, TINTURARIA, MALHARIA).
+  - MANUTENCAO.DESCRICAOMANUTENCAO começa com 'NT-' seguido da família (FIACAO, TINTURARIA, MALHARIA).
 LIMITE: o tempo de execução da OM é o intervalo entre o início e o término reais
   registrados na própria OM. NÃO é tempo de parada da máquina: PARADAS_MAQUINA não
   tem vínculo com a OM (ver REGRAS_NEGOCIO.md, seção de manutenção).
@@ -29,16 +29,18 @@ WITH JANELA AS (
 ),
 OM_BASE AS (
     SELECT TRUNC(OM.DTSOLICITACAO, 'MM')                                  AS DT_MES,
-           REGEXP_SUBSTR(OM.TIPO_MANUTENCAO, '^NT-[^ ]+')                 AS TIPO_NT,
+           REGEXP_SUBSTR(M.DESCRICAOMANUTENCAO, '^NT-[^ ]+')              AS TIPO_NT,
            OM.SITUACAO,
            CASE WHEN OM.SITUACAO = 1
                  AND OM.DTTERMINO_REAL >= OM.DTINICIO_REAL
                 THEN (OM.DTTERMINO_REAL - OM.DTINICIO_REAL) * 24 END       AS HORAS_EXEC
       FROM SGTPRD.ORDEMMANUTENCAO OM
+      JOIN SGTPRD.MANUTENCAO M
+        ON M.CODIGOMANUTENCAO = OM.MANUTENCAO
      CROSS JOIN JANELA JAN
      WHERE OM.DTSOLICITACAO >= JAN.DT_INICIO
        AND OM.DTSOLICITACAO <  JAN.DT_FIM
-       AND OM.TIPO_MANUTENCAO LIKE 'NT-%'
+       AND M.DESCRICAOMANUTENCAO LIKE 'NT-%'
 )
 SELECT TO_CHAR(OB.DT_MES, 'YYYY-MM')                                       AS COMPETENCIA,
        CASE WHEN OB.DT_MES >= JAN.DT_MES_ABERTO THEN 'EM ABERTO' ELSE 'FECHADO' END AS STATUS_MES,

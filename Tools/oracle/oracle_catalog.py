@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import importlib
+import json
 import re
 import sqlite3
 import sys
@@ -72,6 +73,7 @@ except ImportError as exc:
     sys.exit(1)
 
 CATALOG_PATH = ROOT / "docs" / "oracle-schema" / "schema.db"
+CORE_GRAPH_PATH = ROOT / "docs" / "oracle-schema" / "core-graph.json"
 QUERIES_CATALOG_PATH = (
     ROOT / "docs" / "oracle-schema" / "consultas" / "CATALOGO_QUERIES.md"
 )
@@ -177,6 +179,41 @@ def _print_table_constraints(conn: sqlite3.Connection, table: str) -> None:
             print(f"  {fk['table_name']}  [{fk['constraint_name']}]")
 
 
+def _load_core_graph() -> dict[str, Any]:
+    """Carrega `docs/oracle-schema/core-graph.json` (retorna dict vazio se ausente)."""
+    if not CORE_GRAPH_PATH.is_file():
+        return {}
+    try:
+        data = json.loads(CORE_GRAPH_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _print_core_graph_header(name: str) -> None:
+    """Imprime cabeçalho compacto (2 linhas) de contexto do `core-graph.json` para `table`."""
+    graph = _load_core_graph()
+    nodes = graph.get("nodes", [])
+    node = next((n for n in nodes if str(n.get("id", "")).upper() == name), None)
+    if node is None:
+        return
+    domain = node.get("domain", "outros")
+    tier = node.get("volume_tier", "?")
+    usage = node.get("usage_count", 0)
+    card = node.get("domain_card") or "—"
+    print(f"  Contexto: domain={domain} | tier={tier} | usage={usage} | card={card}")
+    logical_parts: list[str] = []
+    for ledge in graph.get("logical_edges", []):
+        src = str(ledge.get("from", "")).upper()
+        dst = str(ledge.get("to", "")).upper()
+        if src == name:
+            logical_parts.append(f"->{dst}({','.join(ledge.get('from_columns', []))})")
+        elif dst == name:
+            logical_parts.append(f"<-{src}({','.join(ledge.get('to_columns', []))})")
+    if logical_parts:
+        print(f"  Logical joins: {', '.join(logical_parts)}")
+
+
 def cmd_table(args: argparse.Namespace) -> int:
     name = args.name.upper()
     with contextlib.closing(_connect_catalog()) as conn:
@@ -196,6 +233,7 @@ def cmd_table(args: argparse.Namespace) -> int:
                     ",", "."
                 )
             )
+        _print_core_graph_header(name)
 
         _print_table_columns(conn, name)
         _print_table_constraints(conn, name)
@@ -279,7 +317,7 @@ def cmd_find(args: argparse.Namespace) -> int:
     return 0
 
 
-# ─────────────────────────── path / neighbors (grafo de FK) ──────────────────
+# ─────────────────────────── path / neighbors (grafo FK + logical_edges) ─────
 
 
 def _load_fk_edges(conn: sqlite3.Connection) -> list[tuple[str, str, str]]:
@@ -291,32 +329,82 @@ def _load_fk_edges(conn: sqlite3.Connection) -> list[tuple[str, str, str]]:
     return [(r["table_name"], r["ref_table"], r["constraint_name"]) for r in rows]
 
 
+def _load_logical_edges() -> list[dict[str, Any]]:
+    """Carrega `logical_edges` de `core-graph.json` (joins canônicos não-FK)."""
+    edges = _load_core_graph().get("logical_edges", [])
+    return edges if isinstance(edges, list) else []
+
+
+def cmd_domains(_args: argparse.Namespace) -> int:
+    """Lista os domínios SGTPRD, contagem de objetos, cartão e top âncoras do core-graph."""
+    graph = _load_core_graph()
+    nodes = graph.get("nodes", [])
+    if not nodes:
+        print(
+            f"[ERRO] core-graph.json ausente ou vazio em {CORE_GRAPH_PATH}. "
+            "Rode Tools\\oracle\\gerar_core_graph.py."
+        )
+        return 1
+    by_domain: dict[str, list[dict[str, Any]]] = {}
+    for node in nodes:
+        by_domain.setdefault(str(node.get("domain", "outros")), []).append(node)
+    print(f"Dominios SGTPRD ({len(by_domain)} grupos, {len(nodes)} objetos core):")
+    for dom, items in sorted(
+        by_domain.items(), key=lambda kv: (kv[0] == "outros", -len(kv[1]), kv[0])
+    ):
+        cards = sorted({str(i["domain_card"]) for i in items if i.get("domain_card")})
+        card_txt = ", ".join(Path(c).name for c in cards) if cards else "—"
+        anchors = [
+            str(i["id"])
+            for i in sorted(
+                items, key=lambda n: (-int(n.get("usage_count", 0)), str(n["id"]))
+            )[:4]
+        ]
+        print(
+            f"  {dom:<24} ({len(items):>2} objs) | card: {card_txt:<38} | top: {', '.join(anchors)}"
+        )
+    return 0
+
+
 def _build_adjacency(
     edges: list[tuple[str, str, str]],
-) -> dict[str, list[tuple[str, str]]]:
-    adjacency: dict[str, list[tuple[str, str]]] = {}
+    logical_edges: list[dict[str, Any]] | None = None,
+) -> dict[str, list[tuple[str, str, str, dict[str, Any] | None]]]:
+    adjacency: dict[str, list[tuple[str, str, str, dict[str, Any] | None]]] = {}
     for src, dst, cons_name in edges:
-        adjacency.setdefault(src, []).append((dst, cons_name))
-        adjacency.setdefault(dst, []).append((src, cons_name))
+        adjacency.setdefault(src, []).append((dst, cons_name, "fk", None))
+        adjacency.setdefault(dst, []).append((src, cons_name, "fk", None))
+    for ledge in logical_edges or []:
+        src = str(ledge.get("from", "")).upper()
+        dst = str(ledge.get("to", "")).upper()
+        name = str(ledge.get("name", "logical_join"))
+        if src and dst:
+            adjacency.setdefault(src, []).append((dst, name, "logical", ledge))
+            adjacency.setdefault(dst, []).append((src, name, "logical", ledge))
     return adjacency
 
 
 def _bfs_path(
-    adjacency: dict[str, list[tuple[str, str]]], start: str, end: str, max_depth: int
-) -> list[tuple[str, str, str]] | None:
-    """BFS: retorna a lista de (de, para, constraint_name) do caminho, ou None."""
+    adjacency: dict[str, list[tuple[str, str, str, dict[str, Any] | None]]],
+    start: str,
+    end: str,
+    max_depth: int,
+) -> list[tuple[str, str, str, str, dict[str, Any] | None]] | None:
+    """BFS: retorna a lista de (de, para, nome, kind, meta) do caminho, ou None."""
     if start == end:
         return []
     visited = {start}
-    queue: deque[tuple[str, list[tuple[str, str, str]]]] = deque([(start, [])])
+    queue: deque[tuple[str, list[tuple[str, str, str, str, dict[str, Any] | None]]]] = (
+        deque([(start, [])])
+    )
     while queue:
         node, trail = queue.popleft()
         if len(trail) >= max_depth:
             continue
-        for neighbor, cons_name in adjacency.get(node, []):
+        for neighbor, edge_name, kind, meta in adjacency.get(node, []):
             if neighbor in visited:
                 continue
-            new_trail = trail + [(node, neighbor, cons_name)]
+            new_trail = trail + [(node, neighbor, edge_name, kind, meta)]
             if neighbor == end:
                 return new_trail
             visited.add(neighbor)
@@ -324,55 +412,75 @@ def _bfs_path(
     return None
 
 
+def _format_logical_on(meta: dict[str, Any], src: str, dst: str) -> str:
+    f_tbl = str(meta.get("from", "")).upper()
+    t_tbl = str(meta.get("to", "")).upper()
+    f_cols = list(meta.get("from_columns") or [])
+    t_cols = list(meta.get("to_columns") or [])
+    pairs = []
+    for fc, tc in zip(f_cols, t_cols, strict=False):
+        if src == f_tbl and dst == t_tbl:
+            pairs.append(f"{src}.{fc} = {dst}.{tc}")
+        else:
+            pairs.append(f"{src}.{tc} = {dst}.{fc}")
+    return " AND ".join(pairs) if pairs else "?"
+
+
 def cmd_path(args: argparse.Namespace) -> int:
     start, end = args.de.upper(), args.para.upper()
     with contextlib.closing(_connect_catalog()) as conn:
-        adjacency = _build_adjacency(_load_fk_edges(conn))
+        adjacency = _build_adjacency(_load_fk_edges(conn), _load_logical_edges())
         trail = _bfs_path(adjacency, start, end, args.max_depth)
         if trail is None:
             print(
-                f"[AVISO] Nenhum caminho de FK entre {start} e {end} em ate {args.max_depth} saltos."
+                f"[AVISO] Nenhum caminho (FK/logical) entre {start} e {end} em ate {args.max_depth} saltos."
             )
             return 1
         if not trail:
             print(f"{start} == {end}")
             return 0
         print(f"Caminho ({len(trail)} salto(s)):")
-        for src, dst, cons_name in trail:
-            cols = conn.execute(
-                "SELECT column_name FROM constraint_columns WHERE constraint_name = ? ORDER BY position",
-                (cons_name,),
-            ).fetchall()
-            col_list = ", ".join(c["column_name"] for c in cols)
-            print(
-                f"  JOIN {dst} ON ({col_list}) -- via {cons_name} (a partir de {src})"
-            )
+        for src, dst, edge_name, kind, meta in trail:
+            if kind == "logical" and meta is not None:
+                cond = _format_logical_on(meta, src, dst)
+                print(f"  JOIN {dst} ON ({cond}) -- [logical] via {edge_name}")
+            else:
+                cols = conn.execute(
+                    "SELECT column_name FROM constraint_columns WHERE constraint_name = ? ORDER BY position",
+                    (edge_name,),
+                ).fetchall()
+                col_list = ", ".join(c["column_name"] for c in cols)
+                print(
+                    f"  JOIN {dst} ON ({col_list}) -- [fk] via {edge_name} (a partir de {src})"
+                )
     return 0
 
 
 def cmd_neighbors(args: argparse.Namespace) -> int:
     table = args.table.upper()
     with contextlib.closing(_connect_catalog()) as conn:
-        adjacency = _build_adjacency(_load_fk_edges(conn))
+        adjacency = _build_adjacency(_load_fk_edges(conn), _load_logical_edges())
     visited = {table: 0}
     queue: deque[tuple[str, int]] = deque([(table, 0)])
-    result: list[tuple[str, int, str]] = []
+    result: list[tuple[str, int, str, str]] = []
     while queue:
         node, depth = queue.popleft()
         if depth >= args.depth:
             continue
-        for neighbor, cons_name in adjacency.get(node, []):
+        for neighbor, edge_name, kind, _meta in adjacency.get(node, []):
             if neighbor in visited:
                 continue
             visited[neighbor] = depth + 1
-            result.append((neighbor, depth + 1, cons_name))
+            result.append((neighbor, depth + 1, edge_name, kind))
             queue.append((neighbor, depth + 1))
     if not result:
-        print(f"[AVISO] {table} nao tem FKs no catalogo (ou nao existe).")
-        return 1
-    for neighbor, depth, cons_name in sorted(result, key=lambda r: (r[1], r[0])):
         print(
-            f"  {'  ' * (depth - 1)}{neighbor}  (profundidade {depth}, via {cons_name})"
+            f"[AVISO] {table} nao tem FKs ou logical_edges no catalogo (ou nao existe)."
+        )
+        return 1
+    for neighbor, depth, edge_name, kind in sorted(result, key=lambda r: (r[1], r[0])):
+        print(
+            f"  {'  ' * (depth - 1)}{neighbor}  (profundidade {depth}, [{kind}] via {edge_name})"
         )
     return 0
 
@@ -1143,6 +1251,12 @@ def _add_offline_subparsers(sub: Any) -> None:
     p_queries.add_argument("--bind", default=None)
     p_queries.add_argument("--limit", type=int, default=25)
     p_queries.set_defaults(func=cmd_queries)
+
+    p_domains = sub.add_parser(
+        "domains",
+        help="Lista dominios SGTPRD, cartoes de referencia e top tabelas do core-graph.json",
+    )
+    p_domains.set_defaults(func=cmd_domains)
 
 
 def _add_online_subparsers(sub: Any) -> None:
