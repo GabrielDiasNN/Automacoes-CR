@@ -571,5 +571,47 @@ function Select-WhatsAppStaleProcessIds {
     return $selecionados.ToArray()
 }
 
-Export-ModuleMember -Function Get-WhatsAppDaemonRoute, Get-WhatsAppDaemonProcess, Get-WhatsAppDaemonHealth, Invoke-WhatsAppDaemonBatch, Invoke-WhatsAppDaemonSend, Select-WhatsAppStaleProcessIds, Read-WhatsAppHttpErrorBody, Get-WhatsAppDaemonEnvironment
+function Test-WhatsAppDaemonRelaunchDue {
+    <#
+    .SYNOPSIS
+        Decide se o Watchdog deve religar o daemon WhatsApp agora (funcao pura, sem I/O).
+    .DESCRIPTION
+        O daemon sai por desenho (teto sem ready, sessao ausente, QR) e, sem supervisor, os envios
+        ficavam no modo por processo ate o proximo restart do Orchestrator (07/12/2026: ~1:30 por envio
+        em vez de < 30 s). Religa so com WHATSAPP_DAEMON_ENABLED=1 e sem processo do daemon. A primeira
+        tentativa so vem depois de $GraceSeconds de ausencia continua (AbsentSince): quem parou o daemon
+        para reautenticar (Authenticate-WhatsApp.bat roda o node direto, sem mutex) tem tempo de abrir a
+        sessao visivel. As seguintes esperam 60 s * 2^(tentativas-1), com teto de 1800 s, contados do
+        mais recente entre a ultima tentativa e o fim da ultima vida do daemon (AbsentSince): um daemon
+        que vive ~600 s sem ready e sai nao e' religado logo em seguida. Depois de $MaxAttempts tentativas
+        sem 'ready' o Watchdog desiste: um daemon vivo e nao pronto adia todo envio (22), enquanto o
+        modo por processo, mais lento, entrega.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [bool]$Enabled,
+        [bool]$Running,
+        [Nullable[datetime]]$AbsentSince = $null,
+        [Nullable[datetime]]$LastAttempt = $null,
+        [int]$Attempts = 0,
+        [int]$GraceSeconds = 300,
+        [int]$MaxAttempts = 4,
+        [datetime]$Now = [DateTime]::Now
+    )
+
+    # O PS desembrulha Nullable[datetime]: os parametros ja chegam como [datetime] ou $null.
+    if (-not $Enabled -or $Running -or $null -eq $AbsentSince) { return $false }
+    if ($Attempts -ge $MaxAttempts) { return $false }
+    if ($null -eq $LastAttempt -or $Attempts -le 0) {
+        return (($Now - [datetime]$AbsentSince).TotalSeconds -ge $GraceSeconds)
+    }
+    $referencia = [datetime]$LastAttempt
+    if ([datetime]$AbsentSince -gt $referencia) { $referencia = [datetime]$AbsentSince }
+    $expoente = [Math]::Min($Attempts - 1, 5)
+    $esperaSegundos = [Math]::Min(60 * [Math]::Pow(2, $expoente), 1800)
+    return (($Now - $referencia).TotalSeconds -ge $esperaSegundos)
+}
+
+Export-ModuleMember -Function Get-WhatsAppDaemonRoute, Get-WhatsAppDaemonProcess, Get-WhatsAppDaemonHealth, Invoke-WhatsAppDaemonBatch, Invoke-WhatsAppDaemonSend, Select-WhatsAppStaleProcessIds, Read-WhatsAppHttpErrorBody, Get-WhatsAppDaemonEnvironment, Test-WhatsAppDaemonRelaunchDue
 

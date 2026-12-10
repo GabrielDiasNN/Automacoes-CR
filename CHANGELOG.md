@@ -2,6 +2,21 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.140] - 10/12/2026
+
+Supervisão do daemon WhatsApp. Em 07/12/2026 o daemon saiu pelo teto de 600 s sem `ready` e nada o religou: todos os envios caíram no modo por processo, ~1:30 por lote em vez de < 30 s (OBP-04, 08 e 09/12/2026), sem nenhum alerta.
+
+### Corrigido
+
+- **Watchdog religa o daemon (`Infrastructure/MonitorAutomacoes.ps1`, `lib/Lib-WhatsAppBatch.psm1`):** com `WHATSAPP_DAEMON_ENABLED=1` e o daemon ausente por 5 min contínuos (tempo para quem o parou abrir o `Authenticate-WhatsApp.bat`), o Watchdog chama `Start-WhatsAppDaemon.ps1`. Backoff de 60 s × 2^n, teto de 1800 s, contado do mais recente entre a última tentativa e a saída do daemon (`Test-WhatsAppDaemonRelaunchDue`). Depois de 4 tentativas sem `ready` ele desiste com ERRO no `Logs/<AAAA-MM>_Monitor.log`: daemon vivo e não pronto adia todo envio (22), enquanto o modo por processo entrega. O contador zera quando o health volta `ready`.
+- **Daemon religado sobrevive a restart do Orchestrator:** a subida passa por um `powershell.exe` intermediário de vida curta (sem `-Wait`, que no PS 5.1 espera os descendentes), porque `Stop-OrchestratorProcesses` mata os filhos diretos do Watchdog.
+- **Subida do daemon não disputa o perfil (`Infrastructure/Start-WhatsAppDaemon.ps1`):** segura o mesmo mutex de sessão do `Send-WhatsApp.ps1` (`Global\AutomationHub_WA_<perfil>`) e recusa subir com `WhatsApp-Core.js` vivo (sessão visível ou envio). Nos dois casos sai com o novo código 3 (adiado), que o Watchdog não conta como tentativa.
+- **Prazo de bootstrap até o `ready` (`lib/whatsapp-daemon.js`):** o prazo cobria só a promise de `initialize()`; se ela resolvesse sem o `ready`, o daemon ficava mudo em `starting` até o teto (~6,5 min sem log em 07/12/2026). Agora o `ready` tem o restante do prazo, sem bloquear `start()`, e o timer é liberado quando o cliente é descartado.
+
+### Alterado
+
+- **Aviso de queda para o modo por processo (`lib/Send-WhatsApp.ps1`):** com o daemon habilitado mas ausente, os modos de envio emitem `[WARN]` (evento WARN no `hub_runner`) antes de subir o node próprio.
+
 ## [1.3.139] - 10/12/2026
 
 Arquitetura de **Contexto Progressivo Oracle SGTPRD (3 níveis + 7 cartões de domínio)**, evolução de `core-graph.json` para **v2.2.0** (enriquecimento de nós + `logical_edges`), novos recursos no CLI `oracle_catalog.py`, higiene do catálogo de consultas e correção de queries/referências SQL.

@@ -16,6 +16,7 @@ if ([string]::IsNullOrWhiteSpace($ProjectRoot)) { $ProjectRoot = "." }
 $libLogging = Join-Path $ProjectRoot "lib\Lib-Logging.psm1"
 if (Test-Path $libLogging) { Import-Module $libLogging -Force }
 Import-Module (Join-Path $ProjectRoot "lib\Lib-OrchestratorRuntime.psm1") -Force
+Import-Module (Join-Path $ProjectRoot "lib\Lib-WhatsAppBatch.psm1") -Force
 $RuntimeVersion = Get-OrchestratorRuntimeVersion -ProjectRoot $ProjectRoot
 
 function Write-Log {
@@ -57,6 +58,80 @@ $script:LastOrchestratorRestart = $null
 $script:LastWorkerRecover = $null
 
 $script:ConsecutiveHealthFailures = 0
+$script:DaemonRelaunchAttempts = 0
+$script:LastDaemonRelaunch = $null
+$script:DaemonAbsentSince = $null
+$script:DaemonRelaunchGaveUp = $false
+
+# Supervisor do daemon WhatsApp: o daemon sai por desenho (teto sem ready, sessao ausente, QR) e
+# so o Start-Orchestrator.ps1 o subia; uma falha transitoria de boot deixava todos os envios no modo
+# por processo (~1:30 cada) ate o proximo restart. Backoff em Test-WhatsAppDaemonRelaunchDue.
+function Invoke-WhatsAppDaemonSupervision {
+    $habilitado = (Get-OrchestratorEnvValue -ProjectRoot $ProjectRoot -Key "WHATSAPP_DAEMON_ENABLED") -eq "1"
+    if (-not $habilitado) { return }
+
+    $processos = @(Get-WhatsAppDaemonProcess)
+    if ($processos.Count -gt 0) {
+        $script:DaemonAbsentSince = $null
+        if ($script:DaemonRelaunchAttempts -gt 0) {
+            $porta = Get-OrchestratorEnvValue -ProjectRoot $ProjectRoot -Key "WHATSAPP_DAEMON_PORT" -Default "8765"
+            $token = Get-OrchestratorEnvValue -ProjectRoot $ProjectRoot -Key "WHATSAPP_DAEMON_TOKEN"
+            $saude = Get-WhatsAppDaemonHealth -Port $porta -Token $token
+            if ($saude.State -eq "ready") {
+                Write-Log "Daemon WhatsApp religado e pronto apos $($script:DaemonRelaunchAttempts) tentativa(s)." -Type "INFO"
+                $script:DaemonRelaunchAttempts = 0
+                $script:LastDaemonRelaunch = $null
+                $script:DaemonRelaunchGaveUp = $false
+            }
+        }
+        return
+    }
+
+    if ($null -eq $script:DaemonAbsentSince) {
+        $script:DaemonAbsentSince = Get-Date
+        Write-Log "Daemon WhatsApp habilitado mas ausente: envios em modo por processo. Religacao em 5 min se continuar ausente." -Type "WARN"
+    }
+    $limiteTentativas = 4
+    if ($script:DaemonRelaunchAttempts -ge $limiteTentativas) {
+        if (-not $script:DaemonRelaunchGaveUp) {
+            $script:DaemonRelaunchGaveUp = $true
+            Write-Log "Daemon WhatsApp nao ficou pronto em $limiteTentativas religacoes: Watchdog desiste e os envios seguem pelo modo por processo. Verifique Logs\WhatsApp_Daemon.log e reinicie o Orchestrator." -Type "ERRO"
+        }
+        return
+    }
+    $devido = Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $script:DaemonAbsentSince -LastAttempt $script:LastDaemonRelaunch -Attempts $script:DaemonRelaunchAttempts -MaxAttempts $limiteTentativas -Now (Get-Date)
+    if (-not $devido) { return }
+
+    Write-Log "Religando o daemon WhatsApp (tentativa $($script:DaemonRelaunchAttempts + 1))..." -Type "WARN"
+    $codigo = 1
+    try {
+        # powershell.exe intermediario de vida curta: o node do daemon nao pode ser filho do Watchdog,
+        # porque Stop-OrchestratorProcesses mata os filhos diretos do Watchdog a cada restart do Orchestrator.
+        $daemonScript = Join-Path $InfrastructureDir "Start-WhatsAppDaemon.ps1"
+        # Sem -Wait: no PS 5.1 ele espera tambem os descendentes (o proprio daemon) e travaria o Watchdog.
+        $starter = Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$daemonScript`"" -WindowStyle Hidden -PassThru
+        $null = $starter.Handle # sem o handle aberto, ExitCode volta $null depois da saida
+        if ($starter.WaitForExit(120000)) {
+            $codigo = $starter.ExitCode
+        }
+        else {
+            Write-Log "Start-WhatsAppDaemon.ps1 nao terminou em 120 s; segue como tentativa falha." -Type "WARN"
+        }
+    }
+    catch [System.Exception] {
+        Write-Log "Falha ao religar o daemon WhatsApp: $($_.Exception.Message)" -Type "ERRO"
+    }
+    if ($codigo -eq 3) {
+        # Envio por processo ou sessao visivel em curso segura o perfil: nao conta tentativa.
+        Write-Log "Religacao do daemon WhatsApp adiada: outro processo WhatsApp em curso no perfil." -Type "INFO"
+        return
+    }
+    $script:DaemonRelaunchAttempts++
+    $script:LastDaemonRelaunch = Get-Date
+    if ($codigo -ne 0) {
+        Write-Log "Start-WhatsAppDaemon.ps1 saiu com codigo $codigo." -Type "WARN"
+    }
+}
 
 while ($true) {
     $healthSuccess = $false
@@ -128,6 +203,13 @@ while ($true) {
         }
 
         $script:LastOrchestratorRestart = $null
+
+        try {
+            Invoke-WhatsAppDaemonSupervision
+        }
+        catch [System.Exception] {
+            Write-Log "Supervisao do daemon WhatsApp falhou: $($_.Exception.Message)" -Type "ERRO"
+        }
     }
     else {
         $script:ConsecutiveHealthFailures++

@@ -585,3 +585,42 @@ Describe "Get-WhatsAppDaemonProcess (-ThrowOnError)" {
         { Get-WhatsAppDaemonProcess -ThrowOnError } | Should -Throw "*cim indisponivel*"
     }
 }
+
+Describe "Test-WhatsAppDaemonRelaunchDue" {
+    BeforeAll {
+        $agora = Get-Date -Year 2026 -Month 12 -Day 10 -Hour 8 -Minute 0 -Second 0
+    }
+
+    It "nao religa com o daemon desabilitado ou ja em execucao" {
+        Test-WhatsAppDaemonRelaunchDue -Enabled $false -Running $false -Now $agora | Should -BeFalse
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $true -Now $agora | Should -BeFalse
+    }
+
+    It "primeira tentativa so depois da carencia de ausencia (padrao 300 s)" {
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $null -Attempts 0 -Now $agora | Should -BeFalse
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $agora.AddSeconds(-299) -Attempts 0 -Now $agora | Should -BeFalse
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $agora.AddSeconds(-300) -Attempts 0 -Now $agora | Should -BeTrue
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $agora.AddSeconds(-10) -Attempts 0 -GraceSeconds 5 -Now $agora | Should -BeTrue
+    }
+
+    It "aplica backoff exponencial de 60 s a partir da ultima tentativa" {
+        $ausente = $agora.AddHours(-1)
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -LastAttempt $agora.AddSeconds(-59) -Attempts 1 -Now $agora | Should -BeFalse
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -LastAttempt $agora.AddSeconds(-60) -Attempts 1 -Now $agora | Should -BeTrue
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -LastAttempt $agora.AddSeconds(-239) -Attempts 3 -Now $agora | Should -BeFalse
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -LastAttempt $agora.AddSeconds(-240) -Attempts 3 -Now $agora | Should -BeTrue
+    }
+
+    It "conta a espera a partir da saida do daemon quando ela e' posterior a ultima tentativa" {
+        # Religado ha 700 s, viveu ~600 s sem ready e saiu ha 100 s: a espera de 120 s conta da saida.
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $agora.AddSeconds(-100) -LastAttempt $agora.AddSeconds(-700) -Attempts 2 -Now $agora | Should -BeFalse
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $agora.AddSeconds(-120) -LastAttempt $agora.AddSeconds(-700) -Attempts 2 -Now $agora | Should -BeTrue
+    }
+
+    It "limita a espera a 1800 s e desiste depois de MaxAttempts tentativas sem ready" {
+        $ausente = $agora.AddHours(-5)
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -LastAttempt $agora.AddSeconds(-1799) -Attempts 9 -MaxAttempts 10 -Now $agora | Should -BeFalse
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -LastAttempt $agora.AddSeconds(-1800) -Attempts 9 -MaxAttempts 10 -Now $agora | Should -BeTrue
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -LastAttempt $agora.AddHours(-3) -Attempts 4 -Now $agora | Should -BeFalse
+    }
+}
