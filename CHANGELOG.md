@@ -2,6 +2,20 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.141] - 10/12/2026
+
+Correções da revisão dos PRs #111 a #113 (supervisor do daemon WhatsApp e ferramentas do catálogo Oracle).
+
+### Corrigido
+
+- **Adiamento da religação sem backoff (`Infrastructure/MonitorAutomacoes.ps1`, `lib/Lib-WhatsAppBatch.psm1`):** com `Keep-WhatsApp-Open.ps1` ou `Authenticate-WhatsApp.bat` abertos, o exit 3 de `Start-WhatsAppDaemon.ps1` fazia o Watchdog abrir um `powershell.exe` e gravar um INFO a cada ciclo (~45 s). Agora `Test-WhatsAppDaemonRelaunchDue` recebe `-LastDeferral` e espera 300 s depois de um adiamento, sem contar tentativa; o INFO sai uma vez por sequência.
+- **Falha de CIM não vira "daemon ausente":** o Watchdog consulta com `Get-WhatsAppDaemonProcess -ThrowOnError` e, em falha, pula o ciclo sem mexer no estado. Sob o mutex, `Start-WhatsAppDaemon.ps1` sai com 3 (adiado) quando o CIM falha, para não gastar tentativa.
+- **Duas subidas simultâneas (`Infrastructure/Start-WhatsAppDaemon.ps1`):** a checagem de daemon já em execução é repetida dentro do mutex, antes de iniciar o node.
+- **Watchdog bloqueado:** a espera pelo `Start-WhatsAppDaemon.ps1` caiu de 120 s para 30 s.
+- **Backoff documentado errado:** a entrada [1.3.140] e o `docs/ai-native-context-monitor.md` citavam teto de 1800 s; com 4 tentativas, as esperas reais são 60/120/240 s depois da carência de 5 min, e o Watchdog desiste até o daemon voltar a `ready`. O log de ausência passou a dizer isso em vez de prometer sempre "religação em 5 min".
+- **Comentários SQL no core-graph (`Tools/oracle/gerar_core_graph.py`):** `_strip_sql_comments` substitui os dois regex e respeita literais (`''` incluso). Um `--` dentro de string ou um `/*` dentro de comentário de linha apagavam referências `SGTPRD.X` reais. A saída para o acervo atual não mudou (`--check` em dia).
+- **`logical_edges` com listas de colunas desiguais:** o gerador descarta a aresta com aviso, e `oracle_catalog.py path` mostra `?` explicativo em vez de truncar o `ON` (`zip(strict=True)`).
+
 ## [1.3.140] - 10/12/2026
 
 Supervisão do daemon WhatsApp. Em 07/12/2026 o daemon saiu pelo teto de 600 s sem `ready` e nada o religou: todos os envios caíram no modo por processo, ~1:30 por lote em vez de < 30 s (OBP-04, 08 e 09/12/2026), sem nenhum alerta.

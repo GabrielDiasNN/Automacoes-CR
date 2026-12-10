@@ -623,4 +623,16 @@ Describe "Test-WhatsAppDaemonRelaunchDue" {
         Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -LastAttempt $agora.AddSeconds(-1800) -Attempts 9 -MaxAttempts 10 -Now $agora | Should -BeTrue
         Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -LastAttempt $agora.AddHours(-3) -Attempts 4 -Now $agora | Should -BeFalse
     }
+
+    It "adiamento (LastDeferral) segura nova checagem por 300 s sem contar tentativa" {
+        $ausente = $agora.AddHours(-1)
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -Attempts 0 -LastDeferral $agora.AddSeconds(-299) -Now $agora | Should -BeFalse
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -Attempts 0 -LastDeferral $agora.AddSeconds(-300) -Now $agora | Should -BeTrue
+    }
+
+    It "LastDeferral nulo nao altera o resultado" {
+        $ausente = $agora.AddHours(-1)
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -Attempts 0 -LastDeferral $null -Now $agora | Should -BeTrue
+        Test-WhatsAppDaemonRelaunchDue -Enabled $true -Running $false -AbsentSince $ausente -LastAttempt $agora.AddSeconds(-59) -Attempts 1 -LastDeferral $null -Now $agora | Should -BeFalse
+    }
 }

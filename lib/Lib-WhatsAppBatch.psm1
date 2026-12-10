@@ -586,6 +586,8 @@ function Test-WhatsAppDaemonRelaunchDue {
         que vive ~600 s sem ready e sai nao e' religado logo em seguida. Depois de $MaxAttempts tentativas
         sem 'ready' o Watchdog desiste: um daemon vivo e nao pronto adia todo envio (22), enquanto o
         modo por processo, mais lento, entrega.
+        Um adiamento (Start-WhatsAppDaemon.ps1 saiu com 3, perfil em uso) nao conta tentativa: LastDeferral
+        segura nova checagem por $DeferralBackoffSeconds (padrao 300 s), sem alterar Attempts.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -597,11 +599,14 @@ function Test-WhatsAppDaemonRelaunchDue {
         [int]$Attempts = 0,
         [int]$GraceSeconds = 300,
         [int]$MaxAttempts = 4,
-        [datetime]$Now = [DateTime]::Now
+        [datetime]$Now = [DateTime]::Now,
+        [Nullable[datetime]]$LastDeferral = $null,
+        [int]$DeferralBackoffSeconds = 300
     )
 
     # O PS desembrulha Nullable[datetime]: os parametros ja chegam como [datetime] ou $null.
     if (-not $Enabled -or $Running -or $null -eq $AbsentSince) { return $false }
+    if ($null -ne $LastDeferral -and (($Now - [datetime]$LastDeferral).TotalSeconds -lt $DeferralBackoffSeconds)) { return $false }
     if ($Attempts -ge $MaxAttempts) { return $false }
     if ($null -eq $LastAttempt -or $Attempts -le 0) {
         return (($Now - [datetime]$AbsentSince).TotalSeconds -ge $GraceSeconds)

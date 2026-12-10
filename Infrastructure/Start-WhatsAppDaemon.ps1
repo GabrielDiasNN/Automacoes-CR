@@ -6,7 +6,8 @@
 #            aviso e nunca impede o Orchestrator de subir.
 #            Tambem chamado pelo Watchdog (MonitorAutomacoes.ps1) para religar o daemon que saiu.
 # Saidas : 0 = desligado, ja em execucao ou iniciado; 1 = token ausente ou curto (< 32);
-#          3 = adiado: envio por processo ou sessao visivel (WhatsApp-Core.js) em curso no perfil.
+#          3 = adiado: envio por processo ou sessao visivel (WhatsApp-Core.js) em curso no perfil,
+#              ou falha de CIM ao conferir processos sob o mutex.
 # ==============================================================================
 
 $ErrorActionPreference = "Stop"
@@ -86,10 +87,24 @@ if (-not $mutexObtido) {
 }
 
 try {
-    # Authenticate-WhatsApp.bat e Keep-WhatsApp-Open.ps1 rodam WhatsApp-Core.js direto, sem o mutex:
-    # node do core vivo = sessao visivel ou envio no perfil. Nao sobe por cima.
-    $coreVivo = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction Stop |
-        Where-Object { $_.CommandLine -and $_.CommandLine -like "*WhatsApp-Core.js*" })
+    # Repete a checagem de "ja em execucao" sob o mutex: a de cima e' atalho barato, mas duas subidas
+    # concorrentes (Watchdog e Start-Orchestrator) passariam por ela antes de qualquer uma iniciar o node.
+    # Falha de CIM aqui sai com 3 (adiado), nao 1: o Watchdog nao conta tentativa por falha de consulta.
+    try {
+        $jaRodandoMutex = @(Get-WhatsAppDaemonProcess -ThrowOnError)
+        # Authenticate-WhatsApp.bat e Keep-WhatsApp-Open.ps1 rodam WhatsApp-Core.js direto, sem o mutex:
+        # node do core vivo = sessao visivel ou envio no perfil. Nao sobe por cima.
+        $coreVivo = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction Stop |
+            Where-Object { $_.CommandLine -and $_.CommandLine -like "*WhatsApp-Core.js*" })
+    }
+    catch [System.Exception] {
+        Write-Host "[WhatsApp Daemon] Falha ao consultar processos via CIM ($($_.Exception.Message)). Subida adiada." -ForegroundColor Yellow
+        exit 3
+    }
+    if ($jaRodandoMutex.Count -gt 0) {
+        Write-Host "[WhatsApp Daemon] Ja esta em execucao (PID $($jaRodandoMutex[0].ProcessId))." -ForegroundColor Gray
+        exit 0
+    }
     if ($coreVivo.Count -gt 0) {
         Write-Host "[WhatsApp Daemon] WhatsApp-Core.js em execucao (PID $($coreVivo[0].ProcessId)). Subida adiada." -ForegroundColor Yellow
         exit 3

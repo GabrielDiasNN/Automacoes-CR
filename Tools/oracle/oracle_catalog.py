@@ -417,8 +417,10 @@ def _format_logical_on(meta: dict[str, Any], src: str, dst: str) -> str:
     t_tbl = str(meta.get("to", "")).upper()
     f_cols = list(meta.get("from_columns") or [])
     t_cols = list(meta.get("to_columns") or [])
+    if len(f_cols) != len(t_cols):
+        return "? (logical_edge com listas de colunas de tamanhos diferentes)"
     pairs = []
-    for fc, tc in zip(f_cols, t_cols, strict=False):
+    for fc, tc in zip(f_cols, t_cols, strict=True):
         if src == f_tbl and dst == t_tbl:
             pairs.append(f"{src}.{fc} = {dst}.{tc}")
         else:
