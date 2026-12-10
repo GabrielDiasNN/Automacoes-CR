@@ -3,10 +3,11 @@ OBJETIVO: Backlog de OMs de manutenção mecânica ainda não executadas, por fa
 DOMÍNIO: 09_pcp_kpis_gestao
 TIPO: Painel/KPI (fotografia do momento, sem recorte mensal)
 GRANULARIDADE: uma linha por família e faixa de idade
-FONTE: SGTPRD.ORDEMMANUTENCAO (SITUACAO = 0, sem datas reais de execução).
-FATOS CONFIRMADOS NO ORACLE (17/10/2026):
-  - SITUACAO = 0 são as OMs não executadas: 194 nas OMs de TIPO_MANUTENCAO 'NT-%' solicitadas
-    desde o início do mês de 12 meses atrás (17/10/2026), sem DTINICIO_REAL e sem DTTERMINO_REAL.
+FONTE: SGTPRD.ORDEMMANUTENCAO + SGTPRD.MANUTENCAO (SITUACAO = 0, sem datas reais de execução).
+FATOS CONFIRMADOS NO ORACLE (17/10/2026; join corrigido em 10/12/2026):
+  - SITUACAO = 0 são as OMs não executadas: 194 nas OMs cuja MANUTENCAO.DESCRICAOMANUTENCAO
+    começa com 'NT-%' solicitadas desde o início do mês de 12 meses atrás (17/10/2026),
+    sem DTINICIO_REAL e sem DTTERMINO_REAL.
   - Dessas, 41 têm mais de 180 dias desde a solicitação.
   - A idade é a diferença entre hoje e DTSOLICITACAO, em dias.
 LIMITES:
@@ -17,13 +18,15 @@ LIMITES:
 PARÂMETROS / BINDS: nenhum (janela automática).
 ============================================================================= */
 WITH OM_ABERTA AS (
-    SELECT REGEXP_SUBSTR(OM.TIPO_MANUTENCAO, '^NT-[^ ]+')                AS TIPO_NT,
+    SELECT REGEXP_SUBSTR(M.DESCRICAOMANUTENCAO, '^NT-[^ ]+')             AS TIPO_NT,
            TRUNC(SYSDATE) - TRUNC(OM.DTSOLICITACAO)                       AS IDADE_DIAS
       FROM SGTPRD.ORDEMMANUTENCAO OM
+      JOIN SGTPRD.MANUTENCAO M
+        ON M.CODIGOMANUTENCAO = OM.MANUTENCAO
      WHERE OM.SITUACAO = 0
        AND OM.DTSOLICITACAO >= ADD_MONTHS(TRUNC(SYSDATE, 'MM'), -12)
        AND OM.DTSOLICITACAO <  TRUNC(SYSDATE) + 1
-       AND OM.TIPO_MANUTENCAO LIKE 'NT-%'
+       AND M.DESCRICAOMANUTENCAO LIKE 'NT-%'
 )
 SELECT REPLACE(TIPO_NT, 'NT-', '')                                       AS FAMILIA,
        CASE WHEN IDADE_DIAS <= 30  THEN '01 ATÉ 30 DIAS'

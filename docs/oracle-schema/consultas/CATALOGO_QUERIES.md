@@ -229,8 +229,8 @@ Amostra vazia: 8 consulta(s) validadas não retornaram linhas na janela/filtros 
 | Arquivo | Objetivo | Categoria | Binds | Status Oracle | Amostra | Tempo |
 |---|---|---|---|---|---|---|
 | `kpi_custo_nao_conformidade_reprocesso_mensal.sql` | KPI mensal de custo de não conformidade (NC) e reprocesso por setor produtivo (12 meses + mês aberto). | SELECT (Painel/KPI) | — | ✅ validada | com dados | 23 ms |
-| `kpi_manutencao_backlog_om_aberta.sql` | Backlog de OMs de manutenção mecânica ainda não executadas, por família e faixa de idade. | Painel/KPI (fotografia do momento, sem recorte mensal) | — | ✅ validada | com dados | 12 ms |
-| `kpi_manutencao_mttr_mensal.sql` | KPI mensal de manutenção: OMs solicitadas, concluídas e MTTR (horas) por família (12 meses + mês aberto). | SELECT (Painel/KPI) | — | ✅ validada | com dados | 22 ms |
+| `kpi_manutencao_backlog_om_aberta.sql` | Backlog de OMs de manutenção mecânica ainda não executadas, por família e faixa de idade. | Painel/KPI (fotografia do momento, sem recorte mensal) | — | ✅ validada | com dados | 8 ms |
+| `kpi_manutencao_mttr_mensal.sql` | KPI mensal de manutenção: OMs solicitadas, concluídas e MTTR (horas) por família (12 meses + mês aberto). | SELECT (Painel/KPI) | — | ✅ validada | com dados | 51 ms |
 | `kpi_otif_compras_mensal.sql` | OTIF de compras por mês de entrega programada (12 meses + mês aberto): no prazo e completo. | Painel/KPI | — | ✅ validada | com dados | 203 ms |
 | `kpi_paradas_uniao_fontes_mensal.sql` | Paradas de máquina por mês e setor, unindo as duas fontes oficiais sem contar o mesmo evento duas vezes (12 meses + mês aberto). | Painel/KPI | — | ✅ validada | com dados | 16812 ms |
 | `kpi_reprocesso_montagem_mensal.sql` | KPI mensal de reprocesso na montagem de lote (fase 10), 12 meses + mês aberto: fases e kg reprocessados sobre o total. | Painel/KPI | — | ✅ validada | com dados | 242 ms |

@@ -268,9 +268,27 @@ def render(items: list[dict[str, Any]], status: dict[str, Any]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _prune_orphans(
+    status: dict[str, Any], valid_keys: set[str]
+) -> tuple[dict[str, Any], list[str]]:
+    """Remove de `status['files']` entradas cujos `.sql` não existem mais no inventário."""
+    files = status.get("files", {})
+    orphans = sorted(key for key in files if key not in valid_keys)
+    if orphans:
+        status["files"] = {
+            key: value for key, value in sorted(files.items()) if key in valid_keys
+        }
+    return status, orphans
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidencia", type=Path, action="append", default=[])
+    parser.add_argument(
+        "--prune-orphans",
+        action="store_true",
+        help="Remove de validacao_status.json entradas de arquivos .sql removidos/movidos do acervo",
+    )
     parser.add_argument(
         "--check", action="store_true", help="Falha se o catálogo estiver desatualizado"
     )
@@ -279,7 +297,13 @@ def main(argv: list[str] | None = None) -> int:
     status = _load_status()
     for evidence in args.evidencia:
         status = _merge_evidence(status, evidence)
-    catalog = render(_inventory(), status)
+    items = _inventory()
+    orphans_removed: list[str] = []
+    if args.prune_orphans:
+        status, orphans_removed = _prune_orphans(
+            status, {item["key"] for item in items}
+        )
+    catalog = render(items, status)
 
     if args.check:
         current = CATALOG.read_text(encoding="utf-8") if CATALOG.is_file() else ""
@@ -292,13 +316,17 @@ def main(argv: list[str] | None = None) -> int:
         print("CATALOGO_QUERIES.md em dia.")
         return 0
 
-    if args.evidencia:
+    if args.evidencia or orphans_removed:
         STATUS_FILE.write_text(
             json.dumps(status, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
             newline="\n",
         )
     CATALOG.write_text(catalog, encoding="utf-8", newline="\n")
+    if orphans_removed:
+        print(
+            f"Removidas {len(orphans_removed)} entrada(s) órfã(s) de {STATUS_FILE.relative_to(ROOT)}."
+        )
     print(f"Catálogo gerado: {CATALOG.relative_to(ROOT)}")
     return 0
 

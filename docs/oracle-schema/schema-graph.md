@@ -1,187 +1,156 @@
 # Schema Graph — Oracle SGTPRD
 
-> Curadoria humana sobre dados reais, verificados em 13/09/2026 via
-> `Tools/oracle/build_oracle_catalog.py` + `Tools/oracle/oracle_catalog.py`.
-> Mostra os objetos SGTPRD **usados pelas automações ativas** com suas relações.
-> Para o subgrafo em JSON veja `core-graph.json` (gerado por
-> `Tools/oracle/gerar_core_graph.py`; cobre também o acervo `docs/oracle-schema/consultas/`,
-> portanto mais objetos que este grafo das automações). Para o schema real completo (3.608 tabelas, 1.729 views),
-> use o catálogo local — `Tools/oracle/oracle_catalog.py table/find/path/neighbors`.
+> Curadoria sobre o catálogo real do Oracle SGTPRD (verificado em 10/12/2026 via
+> `Tools/oracle/build_oracle_catalog.py` + `Tools/oracle/gerar_core_graph.py`).
+> Schema completo: **3.598 tabelas**, **1.725 views**, **74.967 colunas visíveis**.
+> Este documento mostra a topologia em **tabelas físicas base** dos **12 domínios funcionais**
+> (regra operacional: tabelas base primeiro; `VW_*` apenas para descoberta offline via
+> `oracle_catalog.py view`). Para detalhes de colunas, enums e armadilhas, abra o cartão do
+> domínio em `.github/skills/oracle-schema-navigator/references/`; para o grafo programático
+> (`224` objetos, `291` FKs + `logical_edges`), use `docs/oracle-schema/core-graph.json` via
+> `Tools/oracle/oracle_catalog.py domains|table|path|neighbors`.
 
 ---
 
-## Grafo Geral por Domínio
+## Grafo Geral em Tabelas Base (12 Domínios SGTPRD)
 
 ```mermaid
 graph TB
-  subgraph Producao["🏭 Produção / Beneficiamento"]
-    OB["OB\n177K linhas\nOrdens de Beneficiamento"]
-    OB_FASES["OB_FASES\n1.3M linhas\nFases Produtivas"]
-    OB_PRODUTO["OB_PRODUTO\n177K linhas\nProduto da OB"]
-    UNIDADE_PROGRAMACAO["UNIDADE_PROGRAMACAO\n1.6M linhas\nUnidades de Programação"]
-    UP_ORDEM_MVTO["UP_ORDEM_MVTO\n1.5M linhas\nMovimentação de Ordens"]
-    FASES_FLUXO["FASES_FLUXO\n38 linhas\nCadastro de Fases"]
-    VW_BNF_FASEATUALOB["VW_BNF_FASEATUALOB\n👁 Fase Atual da OB"]
-    VW_ENU_STATUS_OB_FASES["VW_ENU_STATUS_OB_FASES\n👁 Status Legível"]
-    VW_PI_CBPAP02_PRODBENEF["VW_PI_CBPAP02_PRODBENEF\n👁 Produção Beneficiamento"]
-    VW_BNF_OB_FASES_UP["VW_BNF_OB_FASES_UP\n👁 Fases + UP"]
+  subgraph D1_D2["1. Beneficiamento (OB) · 2. Programação (UP)"]
+    OB["OB (185K)\nNUMERO_OB"]
+    OB_FASES["OB_FASES (1.3M)\nNUMERO_OB + SEQUENCIA"]
+    OB_PRODUTO["OB_PRODUTO (185K)\nResumo Acabado"]
+    FASES_FLUXO["FASES_FLUXO (38)\nCODIGO_FASE"]
+    UNIDADE_PROGRAMACAO["UNIDADE_PROGRAMACAO (1.6M)\nNUMEROUP"]
+    UP_ORDEM_MVTO["UP_ORDEM_MVTO (1.5M)\nNUMEROORDEMREAL"]
+    DESTINO["DESTINO / GRUPO_DESTINO\nNormal · Reproc. · Limpeza"]
   end
 
-  subgraph Pecas["🧵 Peças / Rastreabilidade"]
-    GERAPECASPRODUTO["GERAPECASPRODUTO\n13.4M linhas\nCatálogo de Peças"]
-    GERAPECAORIGEMOB["GERAPECAORIGEMOB\n5.1M linhas\nPeças de Entrada"]
-    GERAPECADESTINOOB["GERAPECADESTINOOB\n5.1M linhas\nPeças de Saída"]
-    GERAPECAPEDCOMERCIAL["GERAPECAPEDCOMERCIAL\n956 linhas\nPeça × Pedido Comercial"]
+  subgraph D3_D10["3. Peças & Genealogia · 10. Entrada / NF / Facção"]
+    GERAPECASPRODUTO["GERAPECASPRODUTO (14.0M)\nIDPECASPRODUTO"]
+    GERAPECAORIGEMOB["GERAPECAORIGEMOB (5.5M)\nOB Filha / Entrada"]
+    GERAPECADESTINOOB["GERAPECADESTINOOB (5.5M)\nOB Mãe / Saída"]
+    GERAPECAORIGEM["GERAPECAORIGEM (5.7M)\nDesdobro"]
+    GERAPECANOTAENTRADA["GERAPECANOTAENTRADA (2.3M)\nPeça x Lote NF"]
+    LOTE_ITENS_NOTA_ENTR["LOTE_ITENS_NOTA_ENTR (174K)\nMESTRE_NOTA_ENTRADA (93K)"]
   end
 
-  subgraph Qualidade["🧪 Qualidade / Receitas"]
-    MOVTO_RECEITA["MOVTO_RECEITA\n1.3M linhas\nMovimentos de Receita"]
-    CADASTRO_RECEITAS["CADASTRO_RECEITAS\n6.7K linhas\nMaster Receitas"]
-    LIGA_CADREC_ITEMREC["LIGA_CADREC_ITEMREC\n6.7K linhas\nReceita × Lab"]
-    LABRECEITA_BLOQUEADA["LABRECEITA_BLOQUEADA\n7.3K linhas\nBloqueios de Receita"]
-    CLASSIFICACAO_COR["CLASSIFICACAO_COR\nEnum Classificações\n1=CLARA 6=BRANCO 9=BRANCO 2 FIBRAS"]
-    VW_LAC_RECPRD_RECLAB["VW_LAC_RECPRD_RECLAB\n👁 Receitas Produção/Lab"]
-    VW_EXC_OB_PROD_CLASS_COR["VW_EXC_OB_PROD_CLASS_COR\n👁 Classif. Cor por OB"]
-    BENLOTEFINALIDADE["BENLOTEFINALIDADE\n30.7K linhas\nLotes Finalidade"]
-    BENDETLOTEFINALIDADE["BENDETLOTEFINALIDADE\n61.5K linhas\nDetalhe Lotes"]
+  subgraph D4["4. Qualidade / Laboratório / Receitas"]
+    MOVTO_RECEITA["MOVTO_RECEITA (1.3M)\nNUMEROORDEM"]
+    CADASTRO_RECEITAS["CADASTRO_RECEITAS (6.7K)\nLIGA_CADREC_ITEMREC"]
+    LABRECEITA_BLOQUEADA["LABRECEITA_BLOQUEADA (7.3K)\nBloqueios Lab"]
+    CLASSIFICACAO_COR["CLASSIFICACAO_COR (18)\nXX2_ENUMERATES/ENUMITEM"]
+    LAB_SOLIC["LAB_SOLIC (302K)\nLAB_SOLIC_LAUDOS (1.1M)"]
   end
 
-  subgraph Cadastro["📦 Cadastro / Estoque"]
-    ITENS_ESTOQUE["ITENS_ESTOQUE\n24.9K linhas\nMaster de Itens"]
-    PESSOASFJ["PESSOASFJ\nPessoas e Fornecedores"]
-    OPERADOR["OPERADOR\nOperadores"]
-    BD_BAS_MASCPRODACAB["BD_BAS_MASCPRODACAB\nDecodificador de Produto"]
-    VW_SIS_SENHA_USUARIO["VW_SIS_SENHA_USUARIO\n👁 Usuários"]
+  subgraph D8_D9["8. Comercial / Pedidos / OF · 9. Expedição / Faturamento"]
+    PEDPRODUCAOOB["PEDPRODUCAOOB (197K)\nPEDPRODUCAO (206K)"]
+    OFORDENS["OFORDENS (188K)\nOFPEDIDO (152K)"]
+    ITENSPEDIDOGRADE["ITENSPEDIDOQTDES/GRADE (190K)\nPEDIDOCOMERCIAL (17K)"]
+    GERAPECAROMSAIDA["GERAPECAROMSAIDA (6.8M)\nGERAPECAPEDCOMERCIAL"]
+    ROMANEIO["PRODUTO_ROMANEIO (239K)\nROMANEIO (223K)"]
+    NOTAFISCALCAPA["NOTAFISCALCAPA (69K)\nNOTAFISCALITENS (223K)"]
   end
 
-  subgraph Comercial["💼 Comercial / Pedidos"]
-    PEDPRODUCAOOB["PEDPRODUCAOOB\n197K linhas\nOB × Ped.Produção"]
-    OFORDENS["OFORDENS\n188K linhas\nOrdens de Fabricação"]
-    OFPEDIDO["OFPEDIDO\n152K linhas\nOF × Pedido"]
-    ITENSPEDIDOQTDES["ITENSPEDIDOQTDES\n190K linhas\nQtdes Grade"]
-    ITENSPEDIDOGRADE["ITENSPEDIDOGRADE\n190K linhas\nGrade Cor/Tam"]
-    ITENSPEDIDOCOMERCIAL["ITENSPEDIDOCOMERCIAL\n190K linhas\nItens Pedido Comercial"]
+  subgraph D5_D11_D12["5. Estoque · 11. Engenharia/Paradas · 12. DW (BD_*)"]
+    ITENS_ESTOQUE["ITENS_ESTOQUE (25K)\nCODIGO_REDUZIDO"]
+    BD_BAS_MASCPRODACAB["BD_BAS_MASCPRODACAB\nENGEITEMESTO*"]
+    MAQUINA["MAQUINA / GRUPO_MAQUINAS\nUNIDADE_FABRIL"]
+    PARADAS_MAQUINA["PARADAS_MAQUINA (163K)\nMOTIVOS_PARADAS (139)"]
+    ORDEMMANUTENCAO["ORDEMMANUTENCAO\nMANUTENCAO"]
+    BD_FATOS["BD_BNF_PRODUCAO_FASE (3.7M)\nBD_PRD_MOVPROD (61.5M)\nBD_FAT_FATURAMENTO (230K)"]
+    PESSOASFJ["PESSOASFJ / OPERADOR"]
   end
 
-  subgraph Engenharia["⚙️ Engenharia"]
-    ENG_PRODG_ACABADO["ENG_PRODG_ACABADO\nEspecif. Técnicas\nGramatura Largura"]
-    MAQUINA["MAQUINA\n497 linhas\nMáquinas"]
-    FASES_FLUXO
-    VW_ENU_TIPO_DE_MAQUINAS_SETOR["VW_ENU_TIPO_DE_MAQUINAS_SETOR\n👁 Tipos de Máquina"]
+  subgraph D6_D7["6. Malharia · 7. Fiação · 5b. Químicos/Compras"]
+    ORDEM_PRODUCAO_MALHA["ORDEM_PRODUCAO_MALHA (16K)\nGERAPECAORDEMMALHA (4.2M)"]
+    ORDEM_PRODUCAO_FIACA["ORDEM_PRODUCAO_FIACA (6.4K)\nGERAPECAFIO (1.5M)"]
+    QUIMICOS_COMPRAS["PEDIDO_COMPRA / ITENS\nCUSTMOVICONSUMOQUIM (35K)"]
   end
 
-  %% FK edges - Produção
-  OB_FASES -->|"NUMERO_OB (FK natural)"| OB
-  OB_PRODUTO -->|"NUMERO_OB"| OB
-  UP_ORDEM_MVTO -->|"NUMEROORDEMREAL = NUMERO_OB"| OB
-  UP_ORDEM_MVTO -->|"NUMEROUP"| UNIDADE_PROGRAMACAO
-  VW_BNF_FASEATUALOB -->|"VIEW_DEP"| OB_FASES
-  VW_PI_CBPAP02_PRODBENEF -->|"VIEW_DEP"| OB_FASES
-  VW_PI_CBPAP02_PRODBENEF -->|"VIEW_DEP"| OB
-  VW_PI_CBPAP02_PRODBENEF -->|"VIEW_DEP"| VW_BNF_OB_FASES_UP
-  VW_BNF_OB_FASES_UP -->|"VIEW_DEP"| OB_FASES
+  %% Beneficiamento e UP
+  OB_FASES -->|"NUMERO_OB [logical]"| OB
+  OB_PRODUTO -->|"NUMERO_OB [logical]"| OB
+  OB_FASES -->|"CODIGO_FASE [logical]"| FASES_FLUXO
+  OB_FASES -->|"DESTINO_RECEITA [logical]"| DESTINO
+  UP_ORDEM_MVTO -->|"NUMEROORDEMREAL [logical]"| OB
+  UP_ORDEM_MVTO -->|"NUMEROUP [fk]"| UNIDADE_PROGRAMACAO
 
-  %% FK edges - Peças
-  GERAPECAORIGEMOB -->|"FK: NUMERO_OB"| OB
-  GERAPECADESTINOOB -->|"FK: NUMERO_OB"| OB
-  GERAPECAORIGEMOB -->|"FK: IDPECASPRODUTO"| GERAPECASPRODUTO
-  GERAPECADESTINOOB -->|"FK: IDPECASPRODUTO"| GERAPECASPRODUTO
-  GERAPECASPRODUTO -->|"FK: CODIGO_REDUZIDO_PROD"| ITENS_ESTOQUE
-  GERAPECASPRODUTO -->|"FK: IDPESSOAFJESTOQUE"| PESSOASFJ
-  GERAPECAPEDCOMERCIAL -->|"FK: IDPECASPRODUTO"| GERAPECASPRODUTO
-  GERAPECAPEDCOMERCIAL -->|"FK: NUMERO_PEDIDO_COMERC"| ITENSPEDIDOCOMERCIAL
+  %% Peças, Genealogia e Entrada NF
+  GERAPECAORIGEMOB -->|"NUMERO_OB [fk]"| OB
+  GERAPECADESTINOOB -->|"NUMERO_OB [fk]"| OB
+  GERAPECAORIGEMOB -->|"IDPECASPRODUTO [fk]"| GERAPECASPRODUTO
+  GERAPECADESTINOOB -->|"IDPECASPRODUTO [fk]"| GERAPECASPRODUTO
+  GERAPECAORIGEM -->|"IDPECASPRODUTOORIGEM"| GERAPECASPRODUTO
+  GERAPECANOTAENTRADA -->|"IDLOTEITENSNFE [fk]"| LOTE_ITENS_NOTA_ENTR
+  GERAPECANOTAENTRADA -->|"IDPECASPRODUTO [fk]"| GERAPECASPRODUTO
 
-  %% FK edges - Qualidade
-  OB_FASES -->|"NUMEROORDEMMOVIMENTO = NUMEROORDEM"| MOVTO_RECEITA
-  MOVTO_RECEITA -->|"FK: IDOPE_PESAGEM"| OPERADOR
-  LIGA_CADREC_ITEMREC -->|"ID_LABRECEITA_BLOQ"| LABRECEITA_BLOQUEADA
-  BENDETLOTEFINALIDADE -->|"FK: IDLOTEFINALIDADE"| BENLOTEFINALIDADE
-  VW_LAC_RECPRD_RECLAB -->|"VIEW_DEP"| UP_ORDEM_MVTO
-  VW_LAC_RECPRD_RECLAB -->|"VIEW_DEP"| OB_FASES
-  VW_EXC_OB_PROD_CLASS_COR -->|"VIEW_DEP"| OB
-  VW_EXC_OB_PROD_CLASS_COR -->|"VIEW_DEP"| CLASSIFICACAO_COR
+  %% Qualidade, Receitas e Laboratório
+  OB_FASES -->|"NUMEROORDEMMOVIMENTO = NUMEROORDEM [logical]"| MOVTO_RECEITA
+  OB_FASES -->|"PROCESSOINDUSTRIAL + CODCOR"| CADASTRO_RECEITAS
+  CADASTRO_RECEITAS -->|"CODIGO_CLASSIFICACAO"| CLASSIFICACAO_COR
+  CADASTRO_RECEITAS -->|"LIGA_CADREC_ITEMREC"| LABRECEITA_BLOQUEADA
+  OB_FASES -->|"NUMERO_DOCUMENTO + SEQUENCIA_FASE [logical]"| LAB_SOLIC
 
-  %% FK edges - Comercial
-  PEDPRODUCAOOB -->|"NUMEROOB = NUMERO_OB"| OB
-  OFORDENS -->|"NUMEROPEDPRODUCAO"| PEDPRODUCAOOB
-  OFPEDIDO -->|"NUMEROOF"| OFORDENS
-  OFPEDIDO -->|"FK: IDITENSPEDIDOQTDES"| ITENSPEDIDOQTDES
-  ITENSPEDIDOQTDES -->|"FK: IDITEMPEDGRADE"| ITENSPEDIDOGRADE
-  ITENSPEDIDOGRADE -->|"FK: PEDIDO+ITEMPEDIDO"| ITENSPEDIDOCOMERCIAL
-  ITENSPEDIDOCOMERCIAL -->|"FK: REDUZIDOITEM"| ITENS_ESTOQUE
+  %% Comercial, Expedição e Faturamento
+  PEDPRODUCAOOB -->|"NUMEROOB = NUMERO_OB [logical]"| OB
+  OFORDENS -->|"NUMEROPEDPRODUCAO [fk]"| PEDPRODUCAOOB
+  OFORDENS -->|"IDITENSPEDIDOQTDES"| ITENSPEDIDOGRADE
+  GERAPECAROMSAIDA -->|"IDPECASPRODUTO [fk]"| GERAPECASPRODUTO
+  GERAPECAROMSAIDA -->|"IDPRODUTO_ROMANEIO [fk]"| ROMANEIO
+  NOTAFISCALCAPA -->|"BD_FAT_FATURAMENTO [logical]"| ROMANEIO
+
+  %% Estoque, Engenharia, DW, Malharia e Manutenção
+  OB -->|"CODIGO_REDUZIDO [logical]"| BD_BAS_MASCPRODACAB
+  GERAPECASPRODUTO -->|"CODIGO_REDUZIDO_PROD [fk]"| ITENS_ESTOQUE
+  OB_FASES -->|"NUMERO_MAQUINA [logical]"| MAQUINA
+  PARADAS_MAQUINA -->|"SETOR + CODIGO_PARADA [logical]"| MAQUINA
+  ORDEM_PRODUCAO_MALHA -->|"GERAPECAORDEMMALHA [fk]"| GERAPECASPRODUTO
+  BD_FATOS -->|"NUMERO_MAQUINA / OPERADOR_FINAL [logical]"| PESSOASFJ
 ```
 
 ---
 
-## Grafo de Automações
+## Mapa de Automações Ativas (Tabelas Base)
 
 ```mermaid
 graph LR
-  subgraph A1["Receitas Emitidas"]
-    UP_ORDEM_MVTO_A1["UP_ORDEM_MVTO"]
-    UNIDADE_PROGRAMACAO_A1["UNIDADE_PROGRAMACAO"]
-    OB_FASES_A1["OB_FASES"]
-    MOVTO_RECEITA_A1["MOVTO_RECEITA"]
-    ITENS_ESTOQUE_A1["ITENS_ESTOQUE"]
-    OB_A1["OB"]
-    VW_BNF_FASEATUALOB_A1["VW_BNF_FASEATUALOB"]
-    UP_ORDEM_MVTO_A1 --> UNIDADE_PROGRAMACAO_A1
-    OB_FASES_A1 --> OB_A1
-    OB_FASES_A1 --> MOVTO_RECEITA_A1
-    VW_BNF_FASEATUALOB_A1 --> OB_FASES_A1
+  subgraph RB01["RB-01 Receitas Bloqueadas"]
+    R1_A["CADASTRO_RECEITAS"] --> R1_B["LIGA_CADREC_ITEMREC"]
+    R1_B --> R1_C["LABRECEITA_BLOQUEADA"]
   end
 
-  subgraph A2["Receitas Bloqueadas"]
-    VW_LAC_A2["VW_LAC_RECPRD_RECLAB"]
-    LIGA_A2["LIGA_CADREC_ITEMREC"]
-    LABRECEITA_A2["LABRECEITA_BLOQUEADA"]
-    CADASTRO_A2["CADASTRO_RECEITAS"]
-    VW_SIS_A2["VW_SIS_SENHA_USUARIO"]
-    VW_LAC_A2 --> LIGA_A2
-    LIGA_A2 --> LABRECEITA_A2
-    LIGA_A2 --> CADASTRO_A2
-    LIGA_A2 --> VW_SIS_A2
+  subgraph RE03["RE-03 Receitas Emitidas"]
+    R3_A["UP_ORDEM_MVTO"] --> R3_B["UNIDADE_PROGRAMACAO"]
+    R3_C["OB_FASES"] --> R3_D["MOVTO_RECEITA"]
+    R3_C --> R3_E["OB"]
   end
 
-  subgraph A3["OBs Paradas Fase"]
-    OB_A3["OB"]
-    OB_FASES_A3["OB_FASES"]
-    GPO_A3["GERAPECAORIGEMOB"]
-    PPOB_A3["PEDPRODUCAOOB"]
-    ENS_A3["VW_ENU_STATUS_OB_FASES"]
-    OB_FASES_A3 --> OB_A3
-    GPO_A3 --> OB_A3
-    PPOB_A3 --> OB_A3
-    ENS_A3 --> OB_FASES_A3
+  subgraph ORB07["ORB-07 Restrição Branco"]
+    R7_A["OB_FASES"] --> R7_B["CADASTRO_RECEITAS"]
+    R7_B --> R7_C["CLASSIFICACAO_COR"]
+    R7_A --> R7_D["GERAPECASPRODUTO"]
   end
 
-  subgraph A4["Montagem Terceirizados"]
-    OB_A4["OB"]
-    GPO_A4["GERAPECAORIGEMOB"]
-    GPD_A4["GERAPECADESTINOOB"]
-    PPOB_A4["PEDPRODUCAOOB"]
-    OFORDENS_A4["OFORDENS"]
-    OFPEDIDO_A4["OFPEDIDO"]
-    IPQ_A4["ITENSPEDIDOQTDES"]
-    IPG_A4["ITENSPEDIDOGRADE"]
-    GPO_A4 --> OB_A4
-    GPD_A4 --> OB_A4
-    PPOB_A4 --> OB_A4
-    OFORDENS_A4 --> PPOB_A4
-    OFPEDIDO_A4 --> OFORDENS_A4
-    IPQ_A4 --> OFPEDIDO_A4
-    IPG_A4 --> IPQ_A4
+  subgraph MT02["MT-02 Montagem Terceirizados"]
+    M2_A["OB"] --> M2_B["PEDPRODUCAOOB"]
+    M2_B --> M2_C["OFORDENS / OFPEDIDO"]
+    M2_C --> M2_D["ITENSPEDIDOGRADE"]
+  end
+
+  subgraph BNF["Produção Beneficiamento"]
+    B_A["BD_BNF_PRODUCAO_FASE"] --> B_B["OB / OB_FASES"]
+    B_A --> B_C["MAQUINA / OPERADOR"]
   end
 ```
 
 ---
 
-## Legenda
+## Legenda e Navegação
 
-| Símbolo | Significado |
-|---------|-------------|
-| `→ FK` | Foreign Key formal no Oracle |
-| `→ VIEW_DEP` | View depende da tabela/view |
-| `→ NATURAL_JOIN` | Join por campo (sem FK formal) |
-| `👁` | View (não é tabela física) |
-| Número em linhas | `num_rows` da última análise de estatísticas |
+| Símbolo / Recurso | Significado |
+| :--- | :--- |
+| `[fk]` | Foreign Key formal registrada no dicionário Oracle (`schema.db`) |
+| `[logical]` | Junção natural canônica sem FK formal (indexada em `core-graph.json` v2.2.0 e `oracle_catalog.py path`/`neighbors`) |
+| Cartões Nível 1 | `.github/skills/oracle-schema-navigator/references/*.md` (7 cartões cobrindo os 12 domínios) |
+| Catálogo offline | `.venv\Scripts\python Tools\oracle\oracle_catalog.py domains \| table \| path \| neighbors \| view` |

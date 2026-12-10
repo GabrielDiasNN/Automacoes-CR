@@ -1,6 +1,8 @@
 ---
 trigger: glob
-globs: docs/oracle-schema/consultas/**
+globs:
+  - docs/oracle-schema/consultas/**
+  - Consultas Promovidas/**
 ---
 
 # Regra de Workspace: Acervo de Consultas Oracle
