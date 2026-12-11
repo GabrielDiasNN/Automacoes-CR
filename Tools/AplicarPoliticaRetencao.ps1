@@ -74,7 +74,7 @@ $script:CategoryRules = @(
     @{
         Name                = "Operational Logs"
         Type                = "Pattern"
-        RelativeDirectories = @("Logs", "Orchestrator\Logs", "Montagem de Terceirizados\Logs", "Receitas Bloqueadas\Logs", "Receitas Emitidas\Logs", "OBs Restricao Branco\Logs", "OBs Fluxo Sem Tingimento\Logs", "OBs Prioridade Carregamento\Logs", "Mix Programacoes Tingimento\Logs")
+        RelativeDirectories = @("Logs", "Orchestrator\Logs", "Montagem de Terceirizados\Logs", "Receitas Bloqueadas\Logs", "Receitas Emitidas\Logs", "OBs Restricao Branco\Logs", "OBs Fluxo Sem Tingimento\Logs", "OBs Prioridade Carregamento\Logs", "Mix Programacoes Tingimento\Logs", "Montagem Segunda Qualidade\Logs")
         IncludeFiles        = @("*.log", "*.jsonl", "*.txt")
         MinAgeDays          = $LogRetentionDays
     },
@@ -114,7 +114,7 @@ $script:CategoryRules = @(
     @{
         Name                = "OBs Cards Runtime Artifacts"
         Type                = "Pattern"
-        RelativeDirectories = @("OBs Restricao Branco", "OBs Fluxo Sem Tingimento", "OBs Prioridade Carregamento", "Consultas Promovidas", "Mix Programacoes Tingimento")
+        RelativeDirectories = @("OBs Restricao Branco", "OBs Fluxo Sem Tingimento", "OBs Prioridade Carregamento", "Consultas Promovidas", "Mix Programacoes Tingimento", "Montagem Segunda Qualidade")
         IncludeFiles        = @(
             "card.png",
             "card_*.png",

@@ -40,8 +40,19 @@ AUTOMACOES = [
         "MPT-09",
         "CODIGOS_SEM_FALHA",
     ),
+    (
+        "Montagem Segunda Qualidade",
+        "run_montagem_segunda_qualidade.py",
+        "MSQ-10",
+        "CODIGOS_SEM_FALHA",
+    ),
 ]
-_OBS_CARDS_RUNNERS = ("run_ofst.py", "run_orb.py", "run_obs_prioridade_carregamento.py")
+_OBS_CARDS_RUNNERS = (
+    "run_ofst.py",
+    "run_orb.py",
+    "run_obs_prioridade_carregamento.py",
+    "run_montagem_segunda_qualidade.py",
+)
 PASTAS = [a[0] for a in AUTOMACOES]
 OBS_CARDS_MOTOR = REPO_ROOT / "lib" / "python" / "obs_cards_runner.py"
 

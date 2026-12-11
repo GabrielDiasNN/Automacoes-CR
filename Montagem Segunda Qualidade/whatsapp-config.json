@@ -1,0 +1,22 @@
+{
+  "app": {
+    "enabled": true
+  },
+  "auth": {
+    "clientId": "hub-global"
+  },
+  "_comentario_target": "Grupo Expedicao Tinturaria (OFST_WHATSAPP_TARGET, mesmo grupo da OFST-06 e ORB-07), oficializado em 11/12/2026 sem piloto, por decisao do usuario. contactId e apenas placeholder de schema.",
+  "target": {
+    "enabled": true,
+    "type": "group",
+    "contactIdEnv": "OFST_WHATSAPP_TARGET",
+    "contactId": "550000000000-0000000000@g.us"
+  },
+  "message": {
+    "textFile": "message.txt",
+    "sendAttachment": true
+  },
+  "paths": {
+    "attachmentPath": "card.png"
+  }
+}

@@ -57,7 +57,8 @@ $script:SkipPathFragments = @(
     "OBs Fluxo Sem Tingimento\message.txt",
     "OBs Restricao Branco\message.txt",
     "OBs Prioridade Carregamento\message.txt",
-    "Mix Programacoes Tingimento\message.txt"
+    "Mix Programacoes Tingimento\message.txt",
+    "Montagem Segunda Qualidade\message.txt"
 )
 
 function Convert-ToRelativePath {
