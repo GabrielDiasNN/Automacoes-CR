@@ -5,7 +5,7 @@ TIPO: Auditoria/Sentinela
 GRÃO: 1 linha por grupo de contratipo (CHAVE_GRUPO = 'CT:' || TRIM(ITENS_ESTOQUE.NOME_DETALHADO2) ou 'ID:' || CD_REDUZIDO quando sem contratipo), no deposito de tinturaria (PARAMETROS.DEPOSITO) com estoque somado ao deposito reserva (PARAMETROS.DEPOSITO_RESERVA).
       Entregas pendentes e receitas pendentes sao agregadas antes da consolidacao (sem multiplicacao de quantidades).
 PARÂMETROS / BINDS: CTE PARAMETROS (valores literais; ajustar antes de executar).
-TABELAS PRINCIPAIS: SGTPRD.GERAMOVIMENTOESTOQUE, SGTPRD.GERAPARAMSISTFILIAL, SGTPRD.AR_ESTOQUE_QUIMICO (view - pendencia conhecida), SGTPRD.MOVTO_RECEITA, SGTPRD.OB, SGTPRD.OB_FASES, SGTPRD.OB_PRODUTO, SGTPRD.UP_ORDEM_MVTO, SGTPRD.UNIDADE_PROGRAMACAO, SGTPRD.CADASTRO_RECEITAS, SGTPRD.LIGA_CADREC_ITEMREC, SGTPRD.ITENS_CADASTRO_RECEI, SGTPRD.MAQUINA, SGTPRD.PEDIDOCOMERCIAL, SGTPRD.ITENSPEDIDOCOMERCIAL, SGTPRD.ENGEITEMESTOCOR, SGTPRD.ITENSPEDIDOGRADE, SGTPRD.ITENSPEDIDOQTDES, SGTPRD.OFPEDIDO, SGTPRD.OFORDENS, SGTPRD.PEDPRODUCAO, SGTPRD.PEDPRODUCAOOB, SGTPRD.ENTREGAS_PEDIDO_COMP, SGTPRD.ITENS_PEDIDO_COMPRA, SGTPRD.ESTOQUE_FILIAIS, SGTPRD.ITENS_ESTOQUE, SGTPRD.UNIDADE_MEDIDA
+TABELAS PRINCIPAIS: SGTPRD.GERAMOVIMENTOESTOQUE, SGTPRD.GERAPARAMSISTFILIAL, SGTPRD.AR_ESTOQUE_QUIMICO (view - pendencia conhecida), SGTPRD.MOVTO_RECEITA, SGTPRD.OB, SGTPRD.OB_FASES, SGTPRD.OB_PRODUTO, SGTPRD.UP_ORDEM_MVTO, SGTPRD.UNIDADE_PROGRAMACAO, SGTPRD.CADASTRO_RECEITAS, SGTPRD.LIGA_CADREC_ITEMREC, SGTPRD.ITENS_CADASTRO_RECEI, SGTPRD.MAQUINA, SGTPRD.PEDIDOCOMERCIAL, SGTPRD.ITENSPEDIDOCOMERCIAL, SGTPRD.ENGEITEMESTOCOR, SGTPRD.ITENSPEDIDOGRADE, SGTPRD.ITENSPEDIDOQTDES, SGTPRD.OFPEDIDO, SGTPRD.OFORDENS, SGTPRD.PEDPRODUCAO, SGTPRD.PEDPRODUCAOOB, SGTPRD.ENTREGAS_PEDIDO_COMP, SGTPRD.ITENS_PEDIDO_COMPRA, SGTPRD.SOLICITACAO, SGTPRD.SOLICITACAO_ENTREGA, SGTPRD.ESTOQUE_FILIAIS, SGTPRD.ITENS_ESTOQUE, SGTPRD.UNIDADE_MEDIDA
 CUIDADOS OPERACIONAIS: Somente leitura. Regras de negocio em consultas/REGRAS_NEGOCIO.md (secao Quimicos). Mapeamento completo em docs/oracle-schema/quimicos/mapeamento_regras_consumo_quimicos.md.
 FONTES (validadas no Oracle SGTPRD):
   - GERAPARAMSISTFILIAL      data de fechamento de estoque (DATA_FECHAMENTO_EST) por filial
@@ -18,6 +18,9 @@ FONTES (validadas no Oracle SGTPRD):
   - PEDIDOCOMERCIAL / ITENSPEDIDOCOMERCIAL / ENGEITEMESTOCOR / ITENSPEDIDOGRADE / ITENSPEDIDOQTDES / OFPEDIDO / OFORDENS / PEDPRODUCAO / PEDPRODUCAOOB  carteira comercial aberta e rateio de OBs vinculadas
   - ENTREGAS_PEDIDO_COMP     entregas de pedidos de compra abertos (QTDPEDIDA, QTDRECEBIDA, DATAENTREGA yyyymmdd)
   - ITENS_PEDIDO_COMPRA      liga item de compra ao insumo (CODINSREDUZIDO), status (PEDIDOENCERRADO=0) e prazo (PRAZOENTREGA)
+  - SOLICITACAO / SOLICITACAO_ENTREGA  solicitacoes de compra ainda sem pedido (STATUS 3 = aprovada aguardando pedido,
+                             4 = em cotacao/aguardando aprovacao; 5 e 9 = canceladas, com motivo em SUPRSOLICANCOBSE;
+                             7 e 8 = ja convertidas em pedido, com SOLICITACAO_ENTREGA.IDITENSPEDIDOCOMPRAS preenchido)
   - ESTOQUE_FILIAIS          prazo medio de entrega (PRAZOMEDIOENTREGA), estoque de seguranca e minimo no deposito
   - ITENS_ESTOQUE            descricao, grupo de contratipo (NOME_DETALHADO2) e unidade (IDUNIDADEMEDIDA -> UNIDADE_MEDIDA.DSSIGLA)
 
@@ -47,8 +50,13 @@ REGRAS:
                       descontando KG_EM_OB rateado proporcionalmente ao SALDO_PENDENTE por NUMEROOB.
   Demanda comprometida = PREVISTO_CONFIRMADO_KG + KG_OB_SEM_REC.
   Emitido nao confirmado = subconjunto de PREVISTO com MOVCONFIRMADO = 0. Mostrado separado para visibilidade.
-  Entrada futura    = QTDPEDIDA - QTDRECEBIDA (nunca negativo) de pedidos abertos (PEDIDOENCERRADO = 0)
+  Entrada pedido    = QTDPEDIDA - QTDRECEBIDA (nunca negativo) de pedidos abertos (PEDIDOENCERRADO = 0)
                       com DATAENTREGA >= hoje - :TOLERANCIA_ATRASO_DIAS (inclui atrasos recentes de ate 7 dias).
+  Entrada solicitacao = SOLICITACAO_ENTREGA.QUANTIDADE de solicitacoes STATUS IN (3, 4) ainda sem pedido
+                      (IDITENSPEDIDOCOMPRAS IS NULL e NUMEROPEDIDO = 0), na mesma unidade do item e com
+                      DATA_DA_ENTREGA >= hoje - :TOLERANCIA_ATRASO_DIAS. Sem dupla contagem: ao virar pedido a
+                      solicitacao passa a STATUS 7/8 e a quantidade entra apenas por ENTREGAS_PEDIDO_COMP.
+  Entrada futura    = entrada pedido + entrada solicitacao (as duas parcelas sao expostas em colunas proprias).
   Entrada atrasada  = mesma conta com PEDIDOENCERRADO = 0 e DATAENTREGA < hoje. Mostrada separada para validacao com compras.
   Prazo de reposicao = COALESCE(media ponderada PRAZOENTREGA > 0, MAX(ESTOQUE_FILIAIS.PRAZOMEDIOENTREGA > 0), :PRAZO_PADRAO_DIAS).
   Seguranca efetiva  = GREATEST(MAX(ESTOQUE_FILIAIS.ESTOQUE_SEGURANCA), MAX(ESTOQUE_FILIAIS.ESTOQUE_MINIMO), :SEGURANCA_KG).
@@ -493,6 +501,27 @@ ENTREGA_PENDENTE AS (
        AND I.CODINSREDUZIDO IN (SELECT U.CD_REDUZIDO FROM UNIVERSO U)
      GROUP BY I.CODINSREDUZIDO
 ),
+SOLICITACAO_PENDENTE AS (
+    -- Solicitacoes de compra ainda nao convertidas em pedido (STATUS 3 = aprovada aguardando pedido,
+    -- 4 = em cotacao/aguardando aprovacao). STATUS 5/9 sao canceladas e 7/8 ja viraram pedido
+    -- (contadas em ENTREGA_PENDENTE); a trava IDITENSPEDIDOCOMPRAS IS NULL impede dupla contagem.
+    -- A unidade da solicitacao precisa ser a do item em estoque (sem conversao de unidade).
+    SELECT S.CODINSREDUZIDO AS CD_REDUZIDO,
+           SUM(GREATEST(NVL(SE.QUANTIDADE, 0), 0)) AS ENTRADA_SOLICITACAO_KG,
+           MIN(TO_DATE(TO_CHAR(SE.DATA_DA_ENTREGA) DEFAULT NULL ON CONVERSION ERROR, 'YYYYMMDD')) AS PROXIMA_ENTREGA_SOLIC
+      FROM SGTPRD.SOLICITACAO S
+      JOIN SGTPRD.SOLICITACAO_ENTREGA SE ON SE.NUMERO_SOLICITACAO = S.NUMERO_SOLICITACAO
+      JOIN SGTPRD.ITENS_ESTOQUE ITE      ON ITE.CODIGO_REDUZIDO = S.CODINSREDUZIDO
+     CROSS JOIN PARAMETROS P
+     WHERE S.STATUS IN (3, 4)
+       AND SE.IDITENSPEDIDOCOMPRAS IS NULL
+       AND NVL(SE.NUMEROPEDIDO, 0) = 0
+       AND NVL(SE.QUANTIDADE, 0) > 0
+       AND S.IDUNIDADEMEDIDA = ITE.IDUNIDADEMEDIDA
+       AND SE.DATA_DA_ENTREGA >= TO_NUMBER(TO_CHAR(P.HOJE - P.TOLERANCIA_ATRASO_DIAS, 'YYYYMMDD'))
+       AND S.CODINSREDUZIDO IN (SELECT U.CD_REDUZIDO FROM UNIVERSO U)
+     GROUP BY S.CODINSREDUZIDO
+),
 DETALHE_CT AS (
     -- Lista os contratipos com saldo disponivel > 0 quando o grupo possui 2+ codigos com estoque.
     SELECT U.CHAVE_GRUPO,
@@ -518,7 +547,7 @@ CONSOLIDADO AS (
            MAX(U.CD_REDUZIDO) KEEP (
                DENSE_RANK LAST ORDER BY
                    NVL(SAL.ESTOQUE_DISPONIVEL_KG, 0),
-                   NVL(EP.ENTRADA_FUTURA_KG, 0),
+                   NVL(EP.ENTRADA_FUTURA_KG, 0) + NVL(SP.ENTRADA_SOLICITACAO_KG, 0),
                    NVL(CR.CONSUMO_REAL_KG, 0),
                    -U.CD_REDUZIDO
            ) AS CD_REDUZIDO,
@@ -536,9 +565,13 @@ CONSOLIDADO AS (
            ROUND(SUM(CI.SOMA_PRAZO) / NULLIF(SUM(CI.QT_PRAZO), 0), 1) AS PRAZO_COMPRA_DIAS,
            MAX(EFP.PRAZO_EF_DIAS)                    AS PRAZO_EF_DIAS,
            MAX(NVL(EFP.SEGURANCA_EF_KG, 0))          AS SEGURANCA_EF_KG,
-           SUM(NVL(EP.ENTRADA_FUTURA_KG, 0))         AS ENTRADA_FUTURA_KG,
+           SUM(NVL(EP.ENTRADA_FUTURA_KG, 0))         AS ENTRADA_PEDIDO_KG,
+           SUM(NVL(SP.ENTRADA_SOLICITACAO_KG, 0))    AS ENTRADA_SOLICITACAO_KG,
+           SUM(NVL(EP.ENTRADA_FUTURA_KG, 0))
+             + SUM(NVL(SP.ENTRADA_SOLICITACAO_KG, 0)) AS ENTRADA_FUTURA_KG,
            SUM(NVL(EP.ENTRADA_ATRASADA_KG, 0))       AS ENTRADA_ATRASADA_KG,
-           MIN(EP.PROXIMA_ENTREGA)                   AS PROXIMA_ENTREGA,
+           LEAST(NVL(MIN(EP.PROXIMA_ENTREGA), MIN(SP.PROXIMA_ENTREGA_SOLIC)),
+                 NVL(MIN(SP.PROXIMA_ENTREGA_SOLIC), MIN(EP.PROXIMA_ENTREGA))) AS PROXIMA_ENTREGA,
            MAX(DCT.DETALHE_CONTRATIPOS)              AS DETALHE_CONTRATIPOS
       FROM UNIVERSO U
       LEFT JOIN SALDO SAL           ON SAL.CD_REDUZIDO = U.CD_REDUZIDO
@@ -549,6 +582,7 @@ CONSOLIDADO AS (
       LEFT JOIN COMPRA_ITEM CI      ON CI.CD_REDUZIDO  = U.CD_REDUZIDO
       LEFT JOIN EF_PARAM EFP        ON EFP.CD_REDUZIDO = U.CD_REDUZIDO
       LEFT JOIN ENTREGA_PENDENTE EP ON EP.CD_REDUZIDO = U.CD_REDUZIDO
+      LEFT JOIN SOLICITACAO_PENDENTE SP ON SP.CD_REDUZIDO = U.CD_REDUZIDO
       LEFT JOIN DETALHE_CT DCT      ON DCT.CHAVE_GRUPO = U.CHAVE_GRUPO
      GROUP BY U.CHAVE_GRUPO
 ),
@@ -570,6 +604,8 @@ CALCULO AS (
            COALESCE(B.PRAZO_COMPRA_DIAS, B.PRAZO_EF_DIAS, P.PRAZO_PADRAO_DIAS) AS PRAZO_REPOSICAO_DIAS,
            GREATEST(B.SEGURANCA_EF_KG, P.SEGURANCA_KG)                         AS SEGURANCA_EFETIVA_KG,
            B.ENTRADA_FUTURA_KG,
+           B.ENTRADA_PEDIDO_KG,
+           B.ENTRADA_SOLICITACAO_KG,
            B.ENTRADA_ATRASADA_KG,
            B.PROXIMA_ENTREGA,
            B.DETALHE_CONTRATIPOS,
@@ -621,6 +657,8 @@ PROJECAO AS (
            C.PRAZO_REPOSICAO_DIAS,
            C.SEGURANCA_EFETIVA_KG,
            C.ENTRADA_FUTURA_KG,
+           C.ENTRADA_PEDIDO_KG,
+           C.ENTRADA_SOLICITACAO_KG,
            C.ENTRADA_ATRASADA_KG,
            C.PROXIMA_ENTREGA,
            C.DETALHE_CONTRATIPOS,
@@ -658,6 +696,8 @@ CLASSIFICACAO AS (
            PJ.CONSUMO_MEDIO_DIA_KG,
            PJ.PRAZO_REPOSICAO_DIAS,
            PJ.ENTRADA_FUTURA_KG,
+           PJ.ENTRADA_PEDIDO_KG,
+           PJ.ENTRADA_SOLICITACAO_KG,
            PJ.ENTRADA_ATRASADA_KG,
            PJ.PROXIMA_ENTREGA,
            PJ.DIAS_COBERTURA,
@@ -713,6 +753,7 @@ CLASSIFICACAO AS (
                WHEN PJ.QT_PARTIDAS < P.MIN_PARTIDAS_ATIVAS AND PJ.DEMANDA_COMPROMETIDA_KG = 0 THEN 'Consumo pontual (< 2 partidas na janela): fora do alerta'
                WHEN PJ.PRAZO_REPOSICAO_DIAS IS NULL THEN 'Sem prazo de reposicao cadastrado em compras/filial'
                WHEN PJ.ENTRADA_ATRASADA_KG > 0      THEN 'Entrega atrasada pendente: validar com compras'
+               WHEN PJ.ENTRADA_SOLICITACAO_KG > 0   THEN 'Entrada futura inclui solicitacao de compra sem pedido: acompanhar aprovacao'
                ELSE 'Dados suficientes'
            END AS OBSERVACAO_DADOS,
            PJ.KG_OB_SEM_REC,
@@ -739,6 +780,8 @@ SELECT CL.CHAVE_GRUPO,
        CL.CONSUMO_MEDIO_DIA_KG,
        CL.PRAZO_REPOSICAO_DIAS,
        CL.ENTRADA_FUTURA_KG,
+       CL.ENTRADA_PEDIDO_KG,
+       CL.ENTRADA_SOLICITACAO_KG,
        CL.ENTRADA_ATRASADA_KG,
        CL.PROXIMA_ENTREGA,
        CL.DIAS_COBERTURA,
