@@ -13,8 +13,8 @@
   },
   "stats": {
     "sql_files_with_refs": 248,
-    "core_objects": 218,
-    "fk_edges_among_core_objects": 291,
+    "core_objects": 220,
+    "fk_edges_among_core_objects": 294,
     "logical_edges_among_core_objects": 17,
     "unknown_references": 2
   },
@@ -100,6 +100,8 @@
       "PEDIDOCOMERCIAL",
       "PEDPRODUCAO",
       "PEDPRODUCAOOB",
+      "SOLICITACAO",
+      "SOLICITACAO_ENTREGA",
       "UNIDADE_MEDIDA",
       "UNIDADE_PROGRAMACAO",
       "UP_ORDEM_MVTO"
@@ -9778,6 +9780,70 @@
       ]
     },
     {
+      "id": "SOLICITACAO",
+      "type": "TABLE",
+      "domain": "outros",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "num_rows": 69394,
+      "description": "Solicitacao",
+      "columns": [
+        "NUMERO_SOLICITACAO:NUMBER",
+        "ID_TIPO_COMPRA:NUMBER",
+        "CODINSREDUZIDO:NUMBER",
+        "DATA_DA_SOLICITACAO:NUMBER",
+        "HORA_DA_SOLICITACAO:NUMBER",
+        "GERAR_COTACAO:VARCHAR2",
+        "COTACAO_MATRIZ:VARCHAR2",
+        "QTDADE_COMPRAR:FLOAT",
+        "STATUS:NUMBER",
+        "AUTORIZANTE:VARCHAR2",
+        "RESPONSAVELLIBERACAO:VARCHAR2",
+        "SOLICITANTE:VARCHAR2",
+        "DATA_APROVACAO:NUMBER",
+        "HORA_APROVACAO:NUMBER",
+        "NUMERO_CONTRATO:NUMBER",
+        "STATUS_INTEGRACAO:NUMBER",
+        "DATAEMBARQUE:NUMBER",
+        "NUMEROLISTA:VARCHAR2",
+        "ULTIMOALTERADOR:NUMBER",
+        "IDOPERADOR:NUMBER",
+        "CDFILIAL:NUMBER",
+        "STIMPRESSA:VARCHAR2",
+        "STLIBERACAO:NUMBER",
+        "IDUNIDADEMEDIDA:NUMBER",
+        "STGERAAUTO:VARCHAR2",
+        "IDPRIORIDADE:NUMBER",
+        "IDGERANATUREZAFINANC:NUMBER",
+        "STGRUPDESP:NUMBER",
+        "CDCANACOMP:NUMBER"
+      ]
+    },
+    {
+      "id": "SOLICITACAO_ENTREGA",
+      "type": "TABLE",
+      "domain": "outros",
+      "usage_count": 1,
+      "volume_tier": "pequena",
+      "num_rows": 69393,
+      "description": "Solicitacao Entrega",
+      "columns": [
+        "ID:NUMBER",
+        "NUMERO_SOLICITACAO:NUMBER",
+        "DATA_DA_ENTREGA:NUMBER",
+        "QUANTIDADE:FLOAT",
+        "OBSERVACAO:VARCHAR2",
+        "TIPOPEDIDO:NUMBER",
+        "NUMEROPEDIDO:NUMBER",
+        "IDPESSOAFJ:NUMBER",
+        "DATAPEDIDO:NUMBER",
+        "SEQUENCIAPEDIDO:NUMBER",
+        "CDFILIAL:NUMBER",
+        "QTDORIGINAL:FLOAT",
+        "IDITENSPEDIDOCOMPRAS:NUMBER"
+      ]
+    },
+    {
       "id": "SUBGRUPO_INSUMO",
       "type": "TABLE",
       "domain": "estoque_quimicos",
@@ -13447,6 +13513,30 @@
       "fk_name": "FK_ROMA_SQ_IDOPERAD",
       "columns": [
         "IDOPERADOR"
+      ]
+    },
+    {
+      "from": "SOLICITACAO",
+      "to": "ITENS_ESTOQUE",
+      "fk_name": "FKSOLIITENESTO",
+      "columns": [
+        "CODINSREDUZIDO"
+      ]
+    },
+    {
+      "from": "SOLICITACAO",
+      "to": "UNIDADE_MEDIDA",
+      "fk_name": "FKSOLIUNIDMED",
+      "columns": [
+        "IDUNIDADEMEDIDA"
+      ]
+    },
+    {
+      "from": "SOLICITACAO_ENTREGA",
+      "to": "ITENS_PEDIDO_COMPRA",
+      "fk_name": "FKITENSPEDIDO_COMPRA",
+      "columns": [
+        "IDITENSPEDIDOCOMPRAS"
       ]
     },
     {

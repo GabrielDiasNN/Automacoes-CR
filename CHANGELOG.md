@@ -2,6 +2,15 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.142] - 11/12/2026
+
+Controle de Químicos (CP-04) passa a contar solicitações de compra ainda sem pedido como entrada futura.
+
+### Corrigido
+
+- **Solicitação de compra ignorada (`Consultas Promovidas/quimicos-ruptura-compra/consulta.sql`):** a entrada futura só lia pedidos (`ENTREGAS_PEDIDO_COMP`). A solicitação 81793 (reduzido 22730, 200 kg, gerada em 10/12/2026 e ainda em cotação) ficava de fora e o item saía `CRITICO` com `Entr. fut. 0 kg`. A nova CTE `SOLICITACAO_PENDENTE` soma `SOLICITACAO_ENTREGA.QUANTIDADE` das solicitações `STATUS IN (3, 4)` sem pedido vinculado (`IDITENSPEDIDOCOMPRAS IS NULL`, `NUMEROPEDIDO = 0`), na unidade do item e dentro da tolerância de 7 dias. Status 5/9 (cancelada) e 7/8 (já pedido) ficam de fora, o que impede dupla contagem. Significado dos status confirmado no Oracle em 11/12/2026: 5 e 9 têm motivo de cancelamento em `SUPRSOLICANCOBSE`, 7 e 8 têm item de pedido em todas as entregas de 2026, 3 e 4 nunca têm.
+- **Parcelas visíveis:** `ENTRADA_FUTURA_KG` = `ENTRADA_PEDIDO_KG` + `ENTRADA_SOLICITACAO_KG`; as duas parcelas entram no painel e `OBSERVACAO_DADOS` avisa quando a entrada depende de solicitação. O card WhatsApp continua mostrando o total em `Entr. fut.`.
+
 ## [1.3.141] - 10/12/2026
 
 Correções da revisão dos PRs #111 a #113 (supervisor do daemon WhatsApp e ferramentas do catálogo Oracle).
