@@ -255,6 +255,17 @@ Mix Programacoes Tingimento/card.png
 Mix Programacoes Tingimento/message.txt
 Mix Programacoes Tingimento/card_preview_*.png
 Mix Programacoes Tingimento/Logs/
+Montagem Segunda Qualidade/msq_result.json
+Montagem Segunda Qualidade/msq_state.json
+Montagem Segunda Qualidade/msq_state.json.tmp
+Montagem Segunda Qualidade/msq_state.json.backup-*
+Montagem Segunda Qualidade/card.png
+Montagem Segunda Qualidade/card_*.png
+Montagem Segunda Qualidade/cards_manifest.json
+Montagem Segunda Qualidade/message.txt
+Montagem Segunda Qualidade/batch_input.json
+Montagem Segunda Qualidade/batch_result.json
+Montagem Segunda Qualidade/Logs/
 
 # Caches locais adicionais
 .npm-cache-codex/

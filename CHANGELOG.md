@@ -2,6 +2,20 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.143] - 11/12/2026
+
+Nova automação MSQ-10 (Montagem Segunda Qualidade), alertando no grupo Expedição Tinturaria do WhatsApp.
+
+### Adicionado
+
+- **`Montagem Segunda Qualidade/` (MSQ-10):** confere as OBs montadas (`PEDPRODUCAOOB.OBMONTADA = '1'`, `OB.DT_PROGRAMACAO` nos últimos 30 dias, OB não encerrada) com peça crua de 2ª qualidade (`GERAPECASPRODUTO.PADRAO_QUALIDADE_SIN = 2`). Acusa: peça de 2ª em programação sem sufixo `-S` (`PEDIDOCOMERCIAL.PEDIDOCLIENTE`), peça de 1ª em OB `-S`, peça de 2ª sem defeito em `GERAPECAREVISAO`, observação da OB sem itens `N-DEFEITO` legíveis e defeito/quantidade montados diferentes do pedido na observação. Nomes comparados sem acento, maiúsculas e stopwords; `config.json` mapeia `FALHA DE PLATINA` = `RISCO PLATINA`.
+- **Aviso até resolver:** a OB errada volta no card a cada ciclo enquanto o erro persistir; `msq_state.json` guarda primeiro aviso e contador (`Pendente desde dd/mm HH:MM · Nº aviso`) e a OB corrigida sai do state.
+- **Card (layout B, bloco por OB):** artigo cru, programação, selo do erro, colunas pedido × montado (verde confere, vermelho diverge ou falta), números das peças erradas; até 20 OBs por card, paginado. Motor comum `lib/python/obs_cards_runner.py`.
+- **Agenda e destino:** a cada 30 min, 05:00–23:00, todos os dias (`*/30 5-22 * * *` e `0 23 * * *`), grupo Expedição Tinturaria (`OFST_WHATSAPP_TARGET`, o mesmo da OFST-06 e ORB-07). O piloto no grupo de alertas foi dispensado pelo usuário depois de validar o card e o dry-run. Cadastrada no Orchestrator como `id=19`; a primeira execução (11/12/2026 17:43) avisou a OB 196939 (pede 2 FALHA ELASTANO, montada com 1 FALHA DE ELASTANO + 1 FALHA DE AGULHA).
+- **Legenda enxuta e horário da montagem:** a pedido do usuário, a legenda do WhatsApp traz só `OB N · montada dd/mm HH:MM`, uma OB por linha; o detalhe fica no card, que também ganhou o horário na linha da OB. Fonte: fim da UP de montagem (`UNIDADE_PROGRAMACAO.SETOR = 5`, `EXCLUIDA = 0`, fase 10 em `OB_FASES`, `UNIDADE_PROGR_PROD.DATA_HORA_FINAL`), conferido no Oracle em 11/12/2026 (OB 196939 montada às 17:28).
+- **Separadores da observação:** além de ` - `, o parser aceita `+`, `;`, `,` e ` E ` antes da quantidade. Ao corrigir a OB 196935, a observação foi regravada como `2-FALHA ELASTANO + 1-FALHA AGULHA`, que antes virava um item só e mantinha o falso erro.
+- **Governança:** pasta incluída em ruff/bandit do CI, `Test-PythonGovernance.ps1`, `AplicarPoliticaRetencao.ps1`, `Test-SourceEncoding.ps1`, testes de contrato (`test_run_ps1_bootstrap_unit.py`, `test_automation_manifests_consistency.py`, `test_sql_producao_so_tabelas_unit.py`) e `Orchestrator/tests/test_msq.py`. Validado no Oracle em 11/12/2026: OB 196923 confere; OB 196935 (pede 3 FALHA ELASTANO, montada com 2 + 1 FALHA DE AGULHA) é acusada.
+
 ## [1.3.142] - 11/12/2026
 
 Controle de Químicos (CP-04) passa a contar solicitações de compra ainda sem pedido como entrada futura.

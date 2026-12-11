@@ -1,0 +1,33 @@
+{
+  "id": "MSQ-10",
+  "name": "Montagem Segunda Qualidade",
+  "slug": "montagem-segunda-qualidade",
+  "criticality": "medium",
+  "sla_minutes": 30,
+  "owner_area": "PCP / Expedicao Tinturaria",
+  "entrypoint": "run.ps1",
+  "runtime": "powershell",
+  "channels": [
+    "whatsapp"
+  ],
+  "queue_group": "oracle",
+  "max_runtime_minutes": 10,
+  "max_retries": 0,
+  "schedule_summary": "A cada 30 minutos, das 05:00 as 23:00, todos os dias (seg-dom)",
+  "schedule": "{\"schedule_version\":2,\"schedule_type\":\"cron\",\"cron_expression\":[\"*/30 5-22 * * *\",\"0 23 * * *\"],\"timezone\":\"America/Sao_Paulo\"}",
+  "runbook_path": "docs/runbooks/montagem-segunda-qualidade-runbook.md",
+  "context_path": "Montagem Segunda Qualidade/CONTEXT.md",
+  "readme_path": "Montagem Segunda Qualidade/README.md",
+  "orchestrator": {
+    "script_path": "./Montagem Segunda Qualidade/run.ps1"
+  },
+  "dependencies": {
+    "oracle": true,
+    "outlook": false,
+    "whatsapp": true
+  },
+  "smoke_tests": [
+    "Orchestrator/tests/test_montagem-segunda-qualidade.py",
+    "Orchestrator/tests/test_msq.py"
+  ]
+}

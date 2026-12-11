@@ -1,0 +1,8 @@
+{
+  "_comentario": "Parametros de negocio da MSQ-10. Equivalencias: chave = como a observacao da OB escreve; valor = descricao cadastrada em TIPO_DEFEITO_QUALIDA. A comparacao ja ignora acento, caixa e as palavras DE/DA/DO/DAS/DOS/E.",
+  "janela_dias": 30,
+  "max_obs_por_card": 20,
+  "equivalencias_defeito": {
+    "FALHA DE PLATINA": "RISCO PLATINA"
+  }
+}

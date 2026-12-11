@@ -21,6 +21,7 @@ _AUTOMATION_DIRS = [
     "OBs Restricao Branco",
     "OBs Prioridade Carregamento",
     "Mix Programacoes Tingimento",
+    "Montagem Segunda Qualidade",
 ]
 
 

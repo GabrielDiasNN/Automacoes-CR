@@ -197,6 +197,7 @@ jobs:
           # já tinha linha acima do limite de 100 colunas.
           # `OBs Restricao Branco` incluído em 25/08/2026: é um novo domínio
           # produtivo Oracle/WhatsApp e deve nascer coberto pelo gate bloqueante.
+          # `Montagem Segunda Qualidade` (MSQ-10) incluído em 11/12/2026 pelo mesmo motivo.
           # `Receitas Bloqueadas`, `Montagem de Terceirizados`, `Receitas Emitidas`,
           # `OBs Paradas Fase` e `OBs Fluxo Sem Tingimento` incluídas em 26/08/2026:
           # eram as 5 automações de domínio mais antigas do repositório e, por não
@@ -222,7 +223,7 @@ jobs:
           # acervo de consultas traz um `.py` executável
           # (`verificar_equivalencia_vw_sql_px015.py`) que nasceu fora de todo gate.
           # Violações corrigidas antes da inclusão (ver `ci-gates`).
-          python -m ruff check Orchestrator/app Orchestrator/worker.py lib/python "Produção Beneficimento/src" docs/oracle-schema/consultas "OBs Restricao Branco" "Receitas Bloqueadas" "Montagem de Terceirizados" "Receitas Emitidas" "OBs Paradas Fase" "OBs Fluxo Sem Tingimento" "OBs Prioridade Carregamento" "Mix Programacoes Tingimento" _Template .claude/skills Tools docs/templates Orchestrator/tests Orchestrator/migrations "Produção Beneficimento/snapshots" "Produção Beneficimento/analise_producao_diaria_beneficiamento.py"
+          python -m ruff check Orchestrator/app Orchestrator/worker.py lib/python "Produção Beneficimento/src" docs/oracle-schema/consultas "OBs Restricao Branco" "Receitas Bloqueadas" "Montagem de Terceirizados" "Receitas Emitidas" "OBs Paradas Fase" "OBs Fluxo Sem Tingimento" "OBs Prioridade Carregamento" "Mix Programacoes Tingimento" "Montagem Segunda Qualidade" _Template .claude/skills Tools docs/templates Orchestrator/tests Orchestrator/migrations "Produção Beneficimento/snapshots" "Produção Beneficimento/analise_producao_diaria_beneficiamento.py"
 
       - name: Validar Estilo Python (Black & Isort)
         shell: pwsh
@@ -263,7 +264,7 @@ jobs:
           # gate). `Tools/log_event_validator.py` não tem nenhum finding.
           # `docs/templates` incluído em 08/09/2026 junto com o ruff: mesma
           # lacuna de inventário (ver comentário do ruff acima). Sem finding.
-          python -m bandit -r Orchestrator/app Orchestrator/worker.py lib/python "Produção Beneficimento/src" docs/oracle-schema/consultas "OBs Restricao Branco" "Receitas Bloqueadas" "Montagem de Terceirizados" "Receitas Emitidas" "OBs Paradas Fase" "OBs Fluxo Sem Tingimento" "OBs Prioridade Carregamento" "Mix Programacoes Tingimento" _Template .claude/skills Tools docs/templates Orchestrator/tests Orchestrator/migrations "Produção Beneficimento/snapshots" "Produção Beneficimento/analise_producao_diaria_beneficiamento.py" -ll
+          python -m bandit -r Orchestrator/app Orchestrator/worker.py lib/python "Produção Beneficimento/src" docs/oracle-schema/consultas "OBs Restricao Branco" "Receitas Bloqueadas" "Montagem de Terceirizados" "Receitas Emitidas" "OBs Paradas Fase" "OBs Fluxo Sem Tingimento" "OBs Prioridade Carregamento" "Mix Programacoes Tingimento" "Montagem Segunda Qualidade" _Template .claude/skills Tools docs/templates Orchestrator/tests Orchestrator/migrations "Produção Beneficimento/snapshots" "Produção Beneficimento/analise_producao_diaria_beneficiamento.py" -ll
 
       - name: Auditoria de Dependencias (pip-audit)
         continue-on-error: true
