@@ -304,11 +304,14 @@ def test_legenda_pesquisavel_por_ob() -> None:
     segunda = {**_linha_resultado(), "NUMERO_OB": 196939, "MONTADA_EM": None}
     msg = fm.build_message({"rows": [_linha_resultado(), segunda]})
     assert msg.splitlines() == [
-        "🟥 *CORRIGIR · Montagem 2ª qualidade*",
+        "🟥 *Corrigir • Montagem 2ª Qualidade*",
         "",
         "OB 196935 · montada 11/12 17:28",
         "OB 196939",
     ]
+    header = acessar_privado(fm, "_header")([_linha_resultado(), segunda], None, None)
+    assert header.title == "Corrigir • Montagem 2ª Qualidade"
+    assert header.subtitle == "O aviso repete até a OB ficar certa"
 
 
 def test_ajuste_separa_o_que_tirar_do_que_por() -> None:

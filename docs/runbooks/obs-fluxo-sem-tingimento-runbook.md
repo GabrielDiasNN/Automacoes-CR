@@ -27,13 +27,13 @@ A simulação é a ferramenta de diagnóstico principal: ela é somente leitura 
 Desde 13/11/2026 o aviso vai como **card(s) visual(is) em PNG paginado(s)** (`MAX_OBS_PER_PAGE = 15`, sem truncar OBs: `card.png` + `message.txt` em 1 página via `AUTO`, ou `card_01.png`..`card_NN.png` + `cards_manifest.json` via `-Mode BATCH` quando acima de 15 OBs ou do teto de legenda), mantendo todos os números de OB pesquisáveis no WhatsApp:
 
 ```text
-🟦 *MONTAR · Fluxo sem tingimento* · OFST-06 · 2 OBs · 90 pçs
+🟦 *Montar • OBs Fluxo Sem Tingimento*
 
-• *OB 179605* — montar 50 pçs (Art. 489 · Red. 152)
-• *OB 181323* — montar 40 pçs (Art. — · Red. 12345)
+• OB 179605 · Entr. 18/07
+• OB 181323 · Entr. —
 ```
 
-- O card PNG segue o sistema comum dos cards da Expedição Tinturaria (12/12/2026, ver `CHANGELOG.md` [1.3.144]): cabeçalho azul `MONTAR · Fluxo sem tingimento` com a pílula `N OBs · X pçs`; por OB, `OB` + pílula `Art. · Red.`, número de ação à direita (`N pçs`) e sublinha com **Filial destino** (`PESSOASFJ.NOMEFANTASIA`) e **Entr. dd/mm** (`ITENSPEDIDOCOMERCIAL.EXPEDIREM`), com kg programados e saldo do depósito à direita. Sem a pílula `PRONTA`: o título já diz que todas estão prontas. OB sem pedido comercial associado mostra `—` nos dois campos.
+- O card PNG segue o padrão enxuto da Expedição Tinturaria (15/12/2026, ver `CHANGELOG.md` [1.3.146]): cabeçalho azul `Montar • OBs Fluxo Sem Tingimento`, subtítulo `Depósito 95 · Fluxo 204` e pílula `N OBs · X pçs`; por OB, `OB` + pílula `Art. · Red.`, número de ação à direita (`N pçs`) e sublinha com **Filial destino** (`PESSOASFJ.NOMEFANTASIA`) e **Entr. dd/mm** (`ITENSPEDIDOCOMERCIAL.EXPEDIREM`), com kg programados e saldo do depósito à direita. OB sem pedido comercial associado mostra `—` nos dois campos.
 - `Estoque disponível` bruto e `Tempo de consulta` ficam fora do aviso visual (seguem em `ofst_result.json` e nos logs `Logs/Ofst.jsonl`).
 
 ## Priorização e alocação de estoque

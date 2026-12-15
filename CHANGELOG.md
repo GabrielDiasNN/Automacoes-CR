@@ -2,6 +2,18 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.146] - 15/12/2026
+
+Padronização dos títulos, cards e legendas enxutas da Expedição Tinturaria (`ORB-07`, `OFST-06` e `MSQ-10`).
+
+### Alterado
+
+- **`lib/python/card_render.py`:** adicionada `montar_legenda_enxuta` para gerar legendas sem repetir sigla, totais nem dados técnicos já presentes no card PNG (preservando paginação e sanitização de aspas).
+- **ORB-07 (`OBs Restricao Branco/format_message.py`):** título atualizado para `Montar • OBs C/Restrição BRANCO`, subtítulo enxuto `Depósito 95 · ...` (sem repetir sigla), linha 2 padronizada com ` · ` e sem prefixo repetido `Restr.`, e legenda enxuta `• OB N · completa` / `• OB N · parcial`.
+- **OFST-06 (`OBs Fluxo Sem Tingimento/format_message.py`):** título atualizado para `Montar • OBs Fluxo Sem Tingimento`, subtítulo enxuto `Depósito 95 · Fluxo 204` (removido `prontas para montagem` e sigla repetida), separador ` · ` uniforme na linha 2, e legenda enxuta `• OB N · Entr. dd/mm`.
+- **MSQ-10 (`Montagem Segunda Qualidade/format_message.py`):** título atualizado para `Corrigir • Montagem 2ª Qualidade` e subtítulo simplificado para `O aviso repete até a OB ficar certa` (sem repetir sigla nem contagem de OBs da pílula).
+- **Testes e documentação:** atualizados `test_orb.py`, `test_ofst.py`, `test_msq.py`, `test_card_render_expedicao.py`, `OBs Restricao Branco/README.md`, `Montagem Segunda Qualidade/README.md` e os runbooks de `ORB-07` e `OFST-06`.
+
 ## [1.3.145] - 12/12/2026
 
 Design comum também nos cards e nas legendas do grupo de alertas das automações (`AUTOMACAO_ALERT_WHATSAPP`): as 9 Consultas Promovidas (`CP-01`..`CP-03`, `CP-05`..`CP-10`) e o alerta de falha do Orchestrator. O MPT-09 (`*MIX SEMANA NN*`), a CQ-11 (`Controle de Quimicos/`, oficializada a partir da ex-`CP-04` apenas via WhatsApp e fora de `_AUTOMACOES_SPECS` no `/pcp`, com cabeçalho azul `#4472C4` e legenda `*Controle de Químicos* — N item(ns)`) e a OPC-08 (card de 1.140 px e legenda enxuta com datas, filiais e percentuais) mantêm o layout anterior, a pedido do usuário. Definido por consenso estocástico; card e legenda saem do mesmo resumo, então título e números nunca divergem.
