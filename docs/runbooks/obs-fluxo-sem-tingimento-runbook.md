@@ -27,14 +27,13 @@ A simulação é a ferramenta de diagnóstico principal: ela é somente leitura 
 Desde 13/11/2026 o aviso vai como **card(s) visual(is) em PNG paginado(s)** (`MAX_OBS_PER_PAGE = 15`, sem truncar OBs: `card.png` + `message.txt` em 1 página via `AUTO`, ou `card_01.png`..`card_NN.png` + `cards_manifest.json` via `-Mode BATCH` quando acima de 15 OBs ou do teto de legenda), mantendo todos os números de OB pesquisáveis no WhatsApp:
 
 ```text
-🎯 *Depósito 95 - OBs Fluxo Sem Tingimento*
-_2 OBs prontas para montagem_
+🟦 *MONTAR · Fluxo sem tingimento* · OFST-06 · 2 OBs · 90 pçs
 
-• *OB 179605* (Art. 489 · Red. 152) — 50 pçs → pronta p/ montagem
-• *OB 181323* (Art. — · Red. 12345) — 40 pçs → pronta p/ montagem
+• *OB 179605* — montar 50 pçs (Art. 489 · Red. 152)
+• *OB 181323* — montar 40 pçs (Art. — · Red. 12345)
 ```
 
-- O card PNG exibe por OB (`Pillow` com fontes TrueType `Arial`/`DejaVuSans` e fallback proporcional): `OB`, `Art.`, `Red.`, `Fluxo 204 (s/ tingimento)`, ação à direita (`N pçs → pronta p/ montagem`) e sublinha com **Filial destino** (`PESSOASFJ.NOMEFANTASIA`) e **Data de entrega** (`ITENSPEDIDOCOMERCIAL.EXPEDIREM`). OB sem pedido comercial associado mostra `—` nos dois campos.
+- O card PNG segue o sistema comum dos cards da Expedição Tinturaria (12/12/2026, ver `CHANGELOG.md` [1.3.144]): cabeçalho azul `MONTAR · Fluxo sem tingimento` com a pílula `N OBs · X pçs`; por OB, `OB` + pílula `Art. · Red.`, número de ação à direita (`N pçs`) e sublinha com **Filial destino** (`PESSOASFJ.NOMEFANTASIA`) e **Entr. dd/mm** (`ITENSPEDIDOCOMERCIAL.EXPEDIREM`), com kg programados e saldo do depósito à direita. Sem a pílula `PRONTA`: o título já diz que todas estão prontas. OB sem pedido comercial associado mostra `—` nos dois campos.
 - `Estoque disponível` bruto e `Tempo de consulta` ficam fora do aviso visual (seguem em `ofst_result.json` e nos logs `Logs/Ofst.jsonl`).
 
 ## Priorização e alocação de estoque
@@ -48,6 +47,10 @@ Consequência prática: uma OB da matriz só é avisada se sobrar estoque depois
 
 ## Falhas comuns
 
+### ExitCode=1 — Erro fatal no preflight
+
+Falha inesperada durante o preflight antes da aquisição do lock global em `lib/python/obs_cards_runner.py` (`EXIT_ERRO_FATAL_PREFLIGHT`). O runner encerra a telemetria sem enviar nem commitar o state; consulte `OBs Fluxo Sem Tingimento\Logs\Ofst.jsonl` para detalhes.
+
 ### ExitCode=2 — "Nada a notificar"
 
 **Não é falha.** Significa: nenhuma OB de fluxo 204 pendente, ou nenhuma com estoque suficiente, ou todas as elegíveis já foram avisadas. Confirme com a simulação — o relatório diz qual dos três.
@@ -59,6 +62,10 @@ Reparear a sessão `hub-global` (mesma sessão das outras automações — repar
 ```powershell
 node lib\WhatsApp-Core.js manual VISUAL hub-global
 ```
+
+### ExitCode=22 — Envio WhatsApp adiado
+
+**Não é falha.** A sessão `hub-global` estava ocupada por outra automação (lock/cooldown em `lib/Send-WhatsApp.ps1`) ou o daemon WhatsApp não estava pronto (`EXIT_ADIADO`). Nada é enviado e `ofst_state.json` não é commitado — as OBs elegíveis voltam para avaliação no próximo ciclo.
 
 ### ExitCode=3 — Oracle indisponível
 

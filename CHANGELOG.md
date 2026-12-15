@@ -2,6 +2,36 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.145] - 12/12/2026
+
+Design comum também nos cards e nas legendas do grupo de alertas das automações (`AUTOMACAO_ALERT_WHATSAPP`): as 9 Consultas Promovidas (`CP-01`..`CP-03`, `CP-05`..`CP-10`) e o alerta de falha do Orchestrator. O MPT-09 (`*MIX SEMANA NN*`), a CQ-11 (`Controle de Quimicos/`, oficializada a partir da ex-`CP-04` apenas via WhatsApp e fora de `_AUTOMACOES_SPECS` no `/pcp`, com cabeçalho azul `#4472C4` e legenda `*Controle de Químicos* — N item(ns)`) e a OPC-08 (card de 1.140 px e legenda enxuta com datas, filiais e percentuais) mantêm o layout anterior, a pedido do usuário. Definido por consenso estocástico; card e legenda saem do mesmo resumo, então título e números nunca divergem.
+
+### Alterado
+
+- **`lib/python/card_resumo.py` (novo):** `ResumoAlerta` monta a manchete da legenda (`emoji *VERBO* · assunto · totais [· novidades] _(pág. x/y)_`), até 3 destaques, `_+N no card_` e o selo `_sombra → Setor_`, e o título do card (`VERBO · assunto`). Formatadores pt-BR únicos: `fmt_kg`, `fmt_quantidade` (inteiro a partir de 1.000), `fmt_horas`, `fmt_prazo_dias`, `fmt_moeda`, `fmt_pct` (`<1%` em vez de `0%` para parcela positiva) e `fmt_data`. `card_render.py` ganha a terceira natureza, `NATUREZA_PRAZO` (🟧).
+- **Motor das Consultas Promovidas (`lib/python/promovidas/`):** `card.py` reescrito para card claro único de 980 px, ficha para até 3 itens e tabela com faixa de severidade a partir de 4, paginação equilibrada (diferença máxima de 1 item) e teto de 2.200 px por página; o layout legado é preservado em `card_legado.py` (usado pela `CQ-11` via `Controle de Quimicos/config.json`, com `tema: "light"`). `esquema_card.py` (novo) valida colunas tipadas, `severidade`, `ordenar_por`, `kpis_card` e o molde `legenda_destaque`; `apresentacao.py` (novo) formata por tipo, ordena por severidade, leva colunas de valor único para o subtítulo e conta as novidades do ciclo.
+- **`promocao.json` das 9 Consultas Promovidas (`CP-01`..`CP-03`, `CP-05`..`CP-10`):** todas adotam o design comum, ganhando `sigla` (igual ao `id` do manifesto) e, em `excecao`, `natureza`, `verbo`, `assunto`, `setor_destino`, colunas tipadas, severidade e KPIs; saem `tema`, `cor_header`, `legenda_curta` e `colunas_unidade`. Verbos: CP-01 EXPEDIR, CP-02 ABASTECER, CP-03 LIBERAR RECEITA, CP-05 CORRIGIR, CP-06 CONFERIR, CP-07 REPROGRAMAR, CP-08 SINCRONIZAR, CP-09 CORRIGIR PREÇO, CP-10 REGULARIZAR. A antiga `CP-04` (`Consultas Promovidas/quimicos-ruptura-compra/`) foi removida de `Consultas Promovidas/` e oficializada como `CQ-11` (`Controle de Quimicos/config.json`), mantendo `tema: "light"`, `cor_header: "#4472C4"` e `legenda_curta: true` (apenas WhatsApp, fora de `_AUTOMACOES_SPECS`).
+- **OPC-08:** mantido o card anterior de 1.140 px (`*VENDAS PROGRAMADAS · FILIAIS*` / `*CLIENTES · VENDA / TERCEIROS*`), com coluna `Descrição` ampliada para `216 px` (mantendo `Status` em `270 px` para 5 tags), subtotal em pílula ao lado da fase (`Subtotal: N OB(s) · X pçs · Y kg`), sublinha de CQ destacada com conector `└` e badge `CQ · ATENÇÃO` / `CQ · NC`, e legenda enxuta listando apenas cabeçalho e linhas por janela com datas, filiais e percentuais de conclusão.
+- **Alerta de falha (`Orchestrator/app/notifications.py`):** `⬛ *FALHA* · <robô> · exec <id>` + `_ver logs no Dashboard_`; incidente de infraestrutura em `⬛ *INCIDENTE* · <componente>`.
+
+### Verificado
+
+- **SQL contra o Oracle (somente leitura, 3 execuções):** nenhum `consulta.sql` das 9 Consultas Promovidas mudou (paridade com o HEAD por construção). As 9 Consultas Promovidas (`CP-01`..`CP-03`, `CP-05`..`CP-10`) e a `CQ-11` (`Controle de Quimicos/queries/controle_quimicos.sql`, ex-`CP-04`) executam (mediana de 0,4 s a 3,7 s) e todas as colunas que os cards referenciam existem no resultado real. Na ruptura de químicos (`CQ-11`), os 12 itens em `ALERTA` têm `HORARIO_FALTA`; `CRITICO` sem horário é caso documentado no SQL (falta em kg sem UP programada) e aparece como `—`.
+- **Testes:** `Orchestrator/tests/test_cards_grupo_alerta.py` (novo) roda card e legenda de cada consulta real com 1, 5 e 17 linhas sintéticas (≤ 6 linhas e ≤ 600 caracteres na legenda, sem `COLUNA:` cru, PNG de 980 px, cabeçalho na cor da natureza); o OPC ganha o teste de resumo compartilhado.
+
+## [1.3.144] - 12/12/2026
+
+Sistema de design comum nos cards do grupo Expedição Tinturaria (OFST-06, ORB-07 e MSQ-10), definido por consenso estocástico: 4 agentes independentes geraram 54 soluções, e 11 das 16 ideias agrupadas apareceram nos quatro.
+
+### Alterado
+
+- **`lib/python/card_render.py`:** a cor do cabeçalho diz a natureza da mensagem (`NATUREZA_ACAO` azul para montar, `NATUREZA_ERRO` vermelho para corrigir). Os formatadores passam a ser únicos nos três cards: `fmt_artigo` (3 dígitos só quando numérico), `fmt_entrega_curta` (`dd/mm`), `fmt_pcs`, `fmt_obs`, `totais_cabecalho` (`N OBs · complemento`, ou `N de M OBs` paginado), `rodape_tecnico` (`SIGLA` à esquerda, `pág. x/y · dd/mm/aaaa hh:mm` à direita) e `titulo_legenda` (emoji de natureza 🟦/🟥 + verbo + sigla + totais).
+- **Cabeçalho com verbo:** `MONTAR · Fluxo sem tingimento`, `MONTAR C/ RESTRITAS · Branco` e `CORRIGIR · Montagem 2ª qualidade`, com a sigla no subtítulo. A pílula do MSQ volta a mostrar as peças erradas (`2 OBs · 2 pçs erradas`).
+- **Sem informação repetida na linha:** o OFST perde a pílula `PRONTA` e o texto `→ pronta p/ montagem` (vira `N pçs`). O ORB perde a frase `usar…` e o rótulo `30/50 pçs (60%)` da barra, e o número de ação fica `30 restr. + 20 s/ restr.`. O rodapé deixa de repetir os totais do cabeçalho.
+- **MSQ-10:** colunas `Pedido na observação | Montado | Ajuste`. O "faltando" sai de Montado e vira `pôr N DEFEITO`; o que veio não pedido ou a mais vira `tirar N DEFEITO`. O selo `Nº AVISO` fica na linha da OB e escurece com a repetição (neutro, vermelho claro, sólido a partir do 3º). A OB ganha a pílula `Art. · Red.` como nas outras. A legenda continua com uma linha por OB (decisão de 11/12/2026); só o título passou para o molde comum.
+- **Legendas OFST/ORB:** `• *OB N* — montar 10 pçs (Art. · Red.)` e `• *OB N* — usar 30 restr. + 20 s/ restr. (parcial · Art. · Red.)`. O artigo do OFST passa a ter 3 dígitos como os demais (`47` → `047`).
+- **Testes:** `Orchestrator/tests/test_card_render_expedicao.py` (novo), mais ajustes em `test_ofst.py`, `test_orb.py` e `test_msq.py` (coluna Ajuste e selo de aviso).
+
 ## [1.3.143] - 11/12/2026
 
 Nova automação MSQ-10 (Montagem Segunda Qualidade), alertando no grupo Expedição Tinturaria do WhatsApp.

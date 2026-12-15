@@ -151,17 +151,17 @@ _PLAIN_TAGS = frozenset({"NOVA", "AVANÇOU"})
 
 def _build_column_specs(dest_label: str) -> tuple[ColumnSpec, ...]:
     return (
-        ColumnSpec(key="NUMERO_OB", label="OB", x=30, width=66, align="left"),
-        ColumnSpec(key="PLACA_KANBAN", label="Kanban", x=102, width=56, align="left"),
-        ColumnSpec(key="PROGRAMACAO", label="Prog.", x=164, width=54, align="left"),
-        ColumnSpec(key="FILIAL", label=dest_label, x=224, width=132, align="left"),
-        ColumnSpec(key="EXPEDIREM", label="Entrega", x=362, width=52, align="center"),
-        ColumnSpec(key="ALTERNATIVO", label="Alt.", x=420, width=52, align="left"),
-        ColumnSpec(key="DESCRICAO", label="Descrição", x=478, width=160, align="left"),
-        ColumnSpec(key="QT_PECAS", label="Pçs", x=644, width=44, align="right"),
-        ColumnSpec(key="QT_KILOS", label="Kg", x=694, width=70, align="right"),
+        ColumnSpec(key="NUMERO_OB", label="OB", x=30, width=58, align="left"),
+        ColumnSpec(key="PLACA_KANBAN", label="Kanban", x=94, width=50, align="left"),
+        ColumnSpec(key="PROGRAMACAO", label="Prog.", x=150, width=44, align="left"),
+        ColumnSpec(key="FILIAL", label=dest_label, x=200, width=126, align="left"),
+        ColumnSpec(key="EXPEDIREM", label="Entrega", x=332, width=46, align="center"),
+        ColumnSpec(key="ALTERNATIVO", label="Alt.", x=384, width=46, align="left"),
+        ColumnSpec(key="DESCRICAO", label="Descrição", x=436, width=216, align="left"),
+        ColumnSpec(key="QT_PECAS", label="Pçs", x=658, width=40, align="right"),
+        ColumnSpec(key="QT_KILOS", label="Kg", x=704, width=64, align="right"),
         ColumnSpec(
-            key="TEMPO_PARADO_FMT", label="Parado", x=770, width=50, align="right"
+            key="TEMPO_PARADO_FMT", label="Parado", x=774, width=46, align="right"
         ),
         ColumnSpec(key="TAGS", label="Status", x=840, width=270, align="left"),
     )
@@ -587,7 +587,7 @@ def _draw_section_meta(
     sec_meta = (
         f"{len(grupo_janela_rows)} OB(s){sufixo} · "
         f"{sum(_safe_int_nonneg(r.get('QT_PECAS')) for r in grupo_janela_rows)} pçs · "
-        f"{_fmt_kg(sum(_safe_float_nonneg(r.get('QT_KILOS')) for r in grupo_janela_rows))} kg"
+        f"{_fmt_kg_total(sum(_safe_float_nonneg(r.get('QT_KILOS')) for r in grupo_janela_rows))} kg"
     )
     mw = text_width(draw, sec_meta, fonts["section_meta"])
     draw.text(
@@ -695,41 +695,6 @@ def _draw_aligned_totais_cells(
             )
 
 
-def _draw_phase_totals(
-    draw: ImageDraw.ImageDraw,
-    fase_rows: list[dict[str, Any]],
-    col_specs: tuple[ColumnSpec, ...],
-    y_info: tuple[int, int],
-    fonts: dict[str, FontType],
-) -> int:
-    y_ph, h_ph = y_info
-    ph_pcs, ph_kg = _totais_pagina(fase_rows)
-    is_parcial = any(r.get("_FASE_CONT") or r.get("_FASE_PARCIAL") for r in fase_rows)
-    ph_obs_txt = (
-        f"{'Subtotal (pág.):' if is_parcial else 'Subtotal:'} {len(fase_rows)} OB(s)"
-    )
-    subtotal_x = scale_px(col_specs[7].x - 14) - text_width(
-        draw, ph_obs_txt, fonts["phase_meta"]
-    )
-    draw.text(
-        (
-            subtotal_x,
-            center_text_y(draw, ph_obs_txt, fonts["phase_meta"], y_ph, h_ph),
-        ),
-        ph_obs_txt,
-        font=fonts["phase_meta"],
-        fill=LIGHT_TEXT_SECONDARY,
-    )
-    _draw_aligned_totais_cells(
-        draw,
-        (ph_pcs, ph_kg),
-        (col_specs[7], col_specs[8]),
-        (y_ph, h_ph),
-        fonts["phase_meta"],
-    )
-    return subtotal_x
-
-
 def _draw_phase_chrome(
     draw: ImageDraw.ImageDraw, cur_y: int, janela: str
 ) -> tuple[int, int]:
@@ -748,6 +713,54 @@ def _draw_phase_chrome(
     return y_ph, h_ph
 
 
+def _phase_subtotal_text(fase_rows: list[dict[str, Any]]) -> str:
+    ph_pcs, ph_kg = _totais_pagina(fase_rows)
+    is_parcial = any(r.get("_FASE_CONT") or r.get("_FASE_PARCIAL") for r in fase_rows)
+    prefixo = "Subtotal (pág.):" if is_parcial else "Subtotal:"
+    return (
+        f"{prefixo} {len(fase_rows)} OB(s) · {ph_pcs} pçs · {_fmt_kg_total(ph_kg)} kg"
+    )
+
+
+def _draw_phase_label(
+    draw: ImageDraw.ImageDraw,
+    pos: tuple[int, int, int, int],
+    fase_lbl: str,
+    font: FontType,
+) -> int:
+    text_x, y_ph, h_ph, max_w = pos
+    fase_fit = truncate_text(draw, fase_lbl, font, max(0, max_w))
+    if not fase_fit:
+        return 0
+    draw.text(
+        (text_x, center_text_y(draw, fase_fit, font, y_ph, h_ph)),
+        fase_fit,
+        font=font,
+        fill=LIGHT_TEXT_SECTION_TITLE,
+    )
+    return text_width(draw, fase_fit, font)
+
+
+def _draw_phase_subtotal_pill(
+    draw: ImageDraw.ImageDraw,
+    box_ctx: tuple[int, int, int, int],
+    sub_txt: str,
+    font: FontType,
+) -> None:
+    pill_x, y_ph, h_ph, sub_w = box_ctx
+    pill_h = scale_px(18)
+    draw_soft_pill(
+        draw,
+        PillSpec(
+            box=(pill_x, y_ph + (h_ph - pill_h) // 2, sub_w, pill_h),
+            texto=sub_txt,
+            style=((226, 232, 240), (148, 163, 184), (30, 41, 59)),
+            radius=4,
+        ),
+        font,
+    )
+
+
 def _draw_phase_bar(
     draw: ImageDraw.ImageDraw,
     phase_ctx: tuple[str, list[dict[str, Any]], str, int, tuple[ColumnSpec, ...]],
@@ -755,18 +768,26 @@ def _draw_phase_bar(
 ) -> None:
     fase_lbl, fase_rows, janela, cur_y, col_specs = phase_ctx
     y_ph, h_ph = _draw_phase_chrome(draw, cur_y, janela)
-    subtotal_x = _draw_phase_totals(draw, fase_rows, col_specs, (y_ph, h_ph), fonts)
+    sub_txt = _phase_subtotal_text(fase_rows)
     text_x = scale_px(col_specs[0].x)
-    fase_fit = truncate_text(
-        draw, fase_lbl, fonts["phase"], max(0, subtotal_x - text_x - scale_px(8))
+    sub_w = text_width(draw, sub_txt, fonts["phase_meta"]) + scale_px(16)
+    fase_w = _draw_phase_label(
+        draw,
+        (
+            text_x,
+            y_ph,
+            h_ph,
+            scale_px(CARD_W - PAD - 20) - text_x - sub_w - scale_px(12),
+        ),
+        fase_lbl,
+        fonts["phase"],
     )
-    if fase_fit:
-        draw.text(
-            (text_x, center_text_y(draw, fase_fit, fonts["phase"], y_ph, h_ph)),
-            fase_fit,
-            font=fonts["phase"],
-            fill=LIGHT_TEXT_SECTION_TITLE,
-        )
+    _draw_phase_subtotal_pill(
+        draw,
+        (text_x + fase_w + scale_px(14), y_ph, h_ph, sub_w),
+        sub_txt,
+        fonts["phase_meta"],
+    )
 
 
 def _cell_style(
@@ -938,12 +959,12 @@ def _draw_row_tags(
         )
 
 
-def _draw_cq_subrow(
+def _draw_cq_subrow_chrome(
     draw: ImageDraw.ImageDraw,
-    sub_ctx: tuple[str, int, RGB, tuple[ColumnSpec, ...]],
-    fonts: dict[str, FontType],
-) -> int:
-    cq_detalhe, cur_y, sec_accent, col_specs = sub_ctx
+    cur_y: int,
+    sec_accent: RGB,
+    col_specs: tuple[ColumnSpec, ...],
+) -> tuple[int, int, int, int]:
     x_px, x_end_px = scale_px(PAD), scale_px(CARD_W - PAD)
     y_sub, h_sub = scale_px(cur_y), scale_px(SUBROW_CQ_H)
     draw.rectangle((x_px, y_sub, x_end_px, y_sub + h_sub), fill=LIGHT_BG_CANVAS)
@@ -953,25 +974,67 @@ def _draw_cq_subrow(
         fill=LIGHT_BORDER_GRID,
         width=1,
     )
-    kanban_x = col_specs[1].x
+    lx = scale_px(col_specs[0].x + 8)
+    ly_mid = y_sub + h_sub // 2
+    draw.line(
+        [(lx, y_sub + scale_px(2)), (lx, ly_mid), (lx + scale_px(10), ly_mid)],
+        fill=(148, 163, 184),
+        width=1,
+    )
+    return x_end_px, y_sub, h_sub, lx + scale_px(14)
+
+
+def _draw_cq_badge(
+    draw: ImageDraw.ImageDraw,
+    pos: tuple[int, int, int],
+    is_nc: bool,
+    font_tag: FontType,
+) -> int:
+    bx, y_sub, h_sub = pos
+    badge_txt = "CQ · NC" if is_nc else "CQ · ATENÇÃO"
+    bw = text_width(draw, badge_txt, font_tag) + scale_px(12)
+    bh = scale_px(16)
+    style = (
+        ((185, 28, 28), (185, 28, 28), TEXT_WHITE)
+        if is_nc
+        else ((180, 83, 9), (180, 83, 9), TEXT_WHITE)
+    )
+    draw_soft_pill(
+        draw,
+        PillSpec(
+            box=(bx, y_sub + (h_sub - bh) // 2, bw, bh),
+            texto=badge_txt,
+            style=style,
+            radius=3,
+        ),
+        font_tag,
+    )
+    return bx + bw + scale_px(8)
+
+
+def _draw_cq_subrow(
+    draw: ImageDraw.ImageDraw,
+    sub_ctx: tuple[str, int, RGB, tuple[ColumnSpec, ...]],
+    fonts: dict[str, FontType],
+) -> int:
+    cq_detalhe, cur_y, sec_accent, col_specs = sub_ctx
+    cq_detalhe = sanitize_text(cq_detalhe, default="")
+    x_end_px, y_sub, h_sub, bx = _draw_cq_subrow_chrome(
+        draw, cur_y, sec_accent, col_specs
+    )
+    is_nc = cq_detalhe.startswith("NC:")
+    tx = _draw_cq_badge(draw, (bx, y_sub, h_sub), is_nc, fonts["tag"])
     sub_txt = truncate_text(
         draw,
-        f"CQ: {cq_detalhe}",
-        fonts["cq_sub"],
-        scale_px(CARD_W - PAD - kanban_x - 8),
+        cq_detalhe,
+        fonts["phase"],
+        x_end_px - tx - scale_px(8),
     )
     draw.text(
-        (
-            scale_px(kanban_x),
-            center_text_y(draw, sub_txt, fonts["cq_sub"], y_sub, h_sub) - 1,
-        ),
+        (tx, center_text_y(draw, sub_txt, fonts["phase"], y_sub, h_sub) - 1),
         sub_txt,
-        font=fonts["cq_sub"],
-        fill=(
-            TEXT_URGENT_RED
-            if cq_detalhe.startswith("NC:")
-            else LIGHT_TEXT_SECTION_TITLE
-        ),
+        font=fonts["phase"],
+        fill=TEXT_URGENT_RED if is_nc else (120, 53, 15),
     )
     return cur_y + SUBROW_CQ_H
 
@@ -1029,7 +1092,7 @@ def _draw_ob_row(
     x_px, x_end_px = scale_px(PAD), scale_px(CARD_W - PAD)
     y_row, h_row = scale_px(cur_y), scale_px(ROW_H)
 
-    cq_detalhe = str(row.get("CQ_DETALHE") or "").strip()
+    cq_detalhe = sanitize_text(row.get("CQ_DETALHE"), default="")
     draw.rectangle((x_px, y_row, x_end_px, y_row + h_row), fill=LIGHT_BG_CANVAS)
     if not cq_detalhe:
         draw.line(
@@ -1119,7 +1182,7 @@ def _compute_layout_y(
         if placar_rows
         else PAD + HEADER_H + SECTION_GAP
     )
-    cq_subrows = sum(1 for r in rows if str(r.get("CQ_DETALHE") or "").strip())
+    cq_subrows = sum(1 for r in rows if sanitize_text(r.get("CQ_DETALHE"), default=""))
     body_h = (
         (
             len(arvore) * SECTION_H
@@ -1176,7 +1239,7 @@ def _build_footer_texts(
     agora_str = datetime.now().strftime("%d/%m/%Y %H:%M")
     footer_left = (
         f"OPC-08 · {escopo_footer} · Exibindo {len(rows)} de {tot_exib} OBs · "
-        f"Total página: {soma_pecas} pçs · {_fmt_kg(soma_kg)} kg"
+        f"Total página: {soma_pecas} pçs · {_fmt_kg_total(soma_kg)} kg"
     )
     footer_right = (
         f"Card {page_info[0]}/{page_info[1]} · {agora_str}" if page_info else agora_str

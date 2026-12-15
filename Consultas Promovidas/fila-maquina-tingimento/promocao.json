@@ -1,5 +1,6 @@
 {
   "slug": "fila-maquina-tingimento",
+  "sigla": "CP-07",
   "nome": "Fila Maquina Tingimento",
   "consulta": "consulta.sql",
   "modo": "sombra",
@@ -34,7 +35,14 @@
   },
   "excecao": {
     "titulo_alerta": "Fila Programada por Máquina de Tingimento (Atrasos)",
-    "cor_header": "#38BDF8",
+    "natureza": "acao",
+    "verbo": "REPROGRAMAR",
+    "assunto": "Fila de tingimento",
+    "itens": [
+      "máquina",
+      "máquinas"
+    ],
+    "setor_destino": "PCP",
     "condicoes": [
       {
         "coluna": "QT_ATRASADAS",
@@ -44,12 +52,80 @@
     ],
     "renotificar_apos_horas": 12,
     "colunas_card": [
-      "MQ",
-      "NOME_MAQUINA",
-      "QT_UPS_FILA",
-      "QT_ATRASADAS",
-      "KG_FILA",
-      "HORAS_FILA"
-    ]
+      {
+        "col": "MQ",
+        "rotulo": "Máq.",
+        "tipo": "id"
+      },
+      {
+        "col": "NOME_MAQUINA",
+        "rotulo": "Máquina",
+        "tipo": "texto"
+      },
+      {
+        "col": "QT_ATRASADAS",
+        "rotulo": "Atrasadas",
+        "tipo": "numero"
+      },
+      {
+        "col": "QT_UPS_FILA",
+        "rotulo": "UPs na fila",
+        "tipo": "numero"
+      },
+      {
+        "col": "KG_FILA",
+        "rotulo": "Kg na fila",
+        "tipo": "kg"
+      },
+      {
+        "col": "HORAS_FILA",
+        "rotulo": "Horas de fila",
+        "tipo": "horas"
+      },
+      {
+        "col": "PRIMEIRA_PROG",
+        "rotulo": "1ª prog.",
+        "tipo": "data"
+      }
+    ],
+    "severidade": [
+      {
+        "coluna": "QT_ATRASADAS",
+        "op": "gte",
+        "valor": 5,
+        "nivel": "vermelho"
+      },
+      {
+        "coluna": "QT_ATRASADAS",
+        "op": "gt",
+        "valor": 0,
+        "nivel": "ambar"
+      }
+    ],
+    "ordenar_por": [
+      {
+        "coluna": "QT_ATRASADAS",
+        "desc": true
+      }
+    ],
+    "kpis_card": [
+      {
+        "agg": "sum:QT_ATRASADAS",
+        "rotulo": "{v} UP atrasada|{v} UPs atrasadas",
+        "tipo": "numero",
+        "manchete": true
+      },
+      {
+        "agg": "sum:KG_FILA",
+        "rotulo": "Na fila",
+        "tipo": "kg"
+      },
+      {
+        "agg": "sum:HORAS_FILA",
+        "rotulo": "Horas de fila",
+        "tipo": "horas"
+      }
+    ],
+    "max_destaques": 0
   }
 }

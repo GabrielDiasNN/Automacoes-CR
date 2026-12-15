@@ -1,0 +1,33 @@
+{
+  "id": "CQ-11",
+  "name": "Controle de Químicos",
+  "slug": "controle-quimicos",
+  "criticality": "high",
+  "sla_minutes": 180,
+  "owner_area": "PCP / Compras / Tinturaria",
+  "entrypoint": "run.ps1",
+  "runtime": "powershell",
+  "channels": [
+    "whatsapp"
+  ],
+  "queue_group": "oracle",
+  "max_runtime_minutes": 15,
+  "max_retries": 0,
+  "schedule_summary": "Seg-Sex as 08:18",
+  "schedule": "{\"schedule_version\":2,\"schedule_type\":\"cron\",\"cron_expression\":[\"18 8 * * 0-4\"],\"timezone\":\"America/Sao_Paulo\"}",
+  "runbook_path": "docs/runbooks/controle-quimicos-runbook.md",
+  "context_path": "Controle de Quimicos/CONTEXT.md",
+  "readme_path": "Controle de Quimicos/README.md",
+  "orchestrator": {
+    "script_path": "./Controle de Quimicos/run.ps1"
+  },
+  "dependencies": {
+    "oracle": true,
+    "outlook": false,
+    "whatsapp": true
+  },
+  "smoke_tests": [
+    "Orchestrator/tests/test_controle-quimicos.py",
+    "Orchestrator/tests/test_cq.py"
+  ]
+}

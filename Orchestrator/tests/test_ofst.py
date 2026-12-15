@@ -816,8 +816,10 @@ def test_build_message_monta_o_template_do_grupo() -> None:
     msg = module.build_message(
         {"rows": [_row_mensagem()], "resumo": {"tempo_consulta_ms": 1200}}
     )
-    assert "Depósito 95 - OBs Fluxo Sem Tingimento" in msg
-    assert "• *OB 1001* (Art. 489 · Red. 12345) — 50 pçs → pronta p/ montagem" in msg
+    assert msg.startswith(
+        "🟦 *MONTAR · Fluxo sem tingimento* · OFST-06 · 1 OB · 50 pçs"
+    )
+    assert "• *OB 1001* — montar 50 pçs (Art. 489 · Red. 12345)" in msg
     for campo_cortado in (
         "Estoque disponível:",
         "Quantidade necessária:",
@@ -892,7 +894,7 @@ def test_build_message_agrega_multiplas_obs_na_ordem_recebida() -> None:
             "resumo": {"tempo_consulta_ms": 10},
         }
     )
-    assert "2 OBs prontas" in msg
+    assert "· OFST-06 · 2 OBs · 100 pçs" in msg
     assert msg.index("*OB 2*") < msg.index("*OB 1*")
 
 
@@ -1004,7 +1006,7 @@ def test_format_message_anti_colisao_horizontal_e_centralizacao(
     scale = module.SCALE
     with Image.new("RGB", (module.CARD_W * scale, 160)) as probe:
         draw = module.ImageDraw.Draw(probe)
-        acao_item = next(item for item in desenhos if "pronta p/ montagem" in item[2])
+        acao_item = next(item for item in desenhos if item[2] == "120 pçs")
         ob_item = next(item for item in desenhos if item[2].startswith("OB "))
         assert not any(item[2].strip() in {"·  …", "· …"} for item in desenhos)
 
@@ -1017,11 +1019,14 @@ def test_format_message_anti_colisao_horizontal_e_centralizacao(
             )
             assert det_bbox[2] <= acao_item[0] - module.COL_GAP * scale
 
-        header_item = next(item for item in desenhos if "Depósito 95" in item[2])
+        header_item = next(item for item in desenhos if "MONTAR" in item[2])
         hb = draw.textbbox(
             (header_item[0], header_item[1]), header_item[2], font=header_item[3]
         )
-        assert hb[1] >= 0 and hb[3] <= module.HEADER_H * scale
+        assert (
+            hb[1] >= module.PAD * scale
+            and hb[3] <= (module.PAD + module.HEADER_H) * scale
+        )
 
 
 def test_format_message_teto_altura_legenda_e_sanitizacao(tmp_path: Path) -> None:
@@ -1300,3 +1305,19 @@ def test_card_render_sanitize_text_e_monkeypatch_max_chars(
     msg = module.build_message({"rows": rows})
     assert len(msg) <= 260
     assert "… e mais" in msg
+
+
+def test_format_message_aceita_rows_none(tmp_path: Path) -> None:
+    """Payload com `rows: None` nao deve falhar em legenda, card nem render_caption."""
+    module = _load_module("format_message", AUTOMATION_DIR / "format_message.py")
+    payload: dict[str, Any] = {"rows": None}
+
+    msg = module.build_message(payload)
+    assert "OFST-06" in msg
+
+    caption = acessar_privado(module, "_render_caption_ofst")(payload, None, None)
+    assert caption == msg
+
+    out_path = tmp_path / "card_rows_none.png"
+    module.build_card_image(payload, str(out_path))
+    assert out_path.exists() and out_path.stat().st_size > 0

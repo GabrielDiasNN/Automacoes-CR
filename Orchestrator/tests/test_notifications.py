@@ -2,8 +2,10 @@
 Testes unitários focados na resiliência sintática e throttling do Hub de Notificações (notifications.py).
 """
 
+import html
 import os
 import subprocess
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -19,6 +21,7 @@ def clean_cooldown() -> None:
     """Limpa o estado de throttle antes de cada teste."""
     acessar_privado(notifications, "_alert_state").clear()
     acessar_privado(notifications, "_infra_alert_state").clear()
+    acessar_privado(notifications, "_in_flight").clear()
 
 
 def test_is_throttled_behavior() -> None:
@@ -62,7 +65,10 @@ def test_send_whatsapp_alert_success(mock_exists: Any, mock_run: Any) -> None:
     assert "-Phone" in cmd
     assert "554700000000@c.us" in cmd
     # Verifica se a mensagem foi construída corretamente
-    assert "*Robo:* Robo WhatsApp" in cmd[-1]
+    # Molde de manchete do grupo de alertas (consenso de 12/12/2026)
+    assert cmd[-1].startswith("⬛ *FALHA* · Robo WhatsApp · exec ")
+    assert cmd[-1].endswith("\n_ver logs no Dashboard_")
+    assert len(cmd[-1].splitlines()) == 2
 
 
 def test_send_whatsapp_alert_sem_env_configurado_retorna_false(
@@ -95,13 +101,16 @@ def test_send_email_alert_success(mock_exists: Any, mock_run: Any) -> None:
     mock_run.assert_called_once()
 
     args, kwargs = mock_run.call_args
-    # O comando powershell usa $env:ALERT_TO, $env:ALERT_SUBJECT e $env:ALERT_HTML_BODY
+    # O comando powershell usa $env:ALERT_TO, $env:ALERT_SUBJECT,
+    # $env:ALERT_HTML_BODY e $env:ALERT_EXEC_ID
     cmd = args[0]
     assert "powershell.exe" in cmd
     assert "-Command" in cmd
     assert "$env:ALERT_TO" in cmd[-1]
     assert "$env:ALERT_SUBJECT" in cmd[-1]
     assert "$env:ALERT_HTML_BODY" in cmd[-1]
+    assert "-ExecId $env:ALERT_EXEC_ID" in cmd[-1]
+    assert "EXEC-EMAIL-456" not in cmd[-1]
 
     # As variáveis reais devem estar seguras no kwargs['env']
     env = kwargs.get("env")
@@ -109,6 +118,53 @@ def test_send_email_alert_success(mock_exists: Any, mock_run: Any) -> None:
     assert env["ALERT_TO"] == "alertas@example.com"
     assert "Montagem de Terceirizados" in env["ALERT_SUBJECT"]
     assert "EXEC-EMAIL-456" in env["ALERT_HTML_BODY"]
+    assert env["ALERT_EXEC_ID"] == "EXEC-EMAIL-456"
+
+
+@patch("app.notifications.subprocess.run")
+@patch("app.notifications.os.path.exists")
+@patch.dict(
+    os.environ,
+    {
+        "AUTOMACAO_ALERT_EMAIL": "alertas@example.com",
+        "TEMP": "C:\\Temp",
+        "ORCHESTRATOR_API_KEY": "valor-teste",
+    },
+)
+def test_send_email_alert_exec_id_no_env_sem_interpolacao_e_escape_html(
+    mock_exists: Any, mock_run: Any
+) -> None:
+    """Passa exec_id via env sem interpolar no PS e escapa HTML no corpo."""
+    mock_exists.return_value = True
+    mock_proc = MagicMock()
+    mock_proc.returncode = 0
+    mock_run.return_value = mock_proc
+
+    malicious_task = '<script>alert("xss")</script> & robo'
+    malicious_exec = "EXEC'; Remove-Item C:\\x; '<tag>"
+
+    success = notifications.send_email_alert(
+        task_name=malicious_task, exec_id=malicious_exec
+    )
+
+    assert success is True
+    mock_run.assert_called_once()
+    args, kwargs = mock_run.call_args
+    ps_command = args[0][-1]
+    assert "-ExecId $env:ALERT_EXEC_ID" in ps_command
+    assert malicious_exec not in ps_command
+    assert "Remove-Item" not in ps_command
+
+    env = kwargs.get("env")
+    assert env is not None
+    assert env["ALERT_EXEC_ID"] == malicious_exec
+    assert env["TEMP"] == "C:\\Temp"
+    assert "ORCHESTRATOR_API_KEY" not in env
+    assert env["ALERT_SUBJECT"].startswith(f"[FALHA] Automação '{malicious_task}'")
+    assert "<script>" not in env["ALERT_HTML_BODY"]
+    assert "<tag>" not in env["ALERT_HTML_BODY"]
+    assert html.escape(malicious_task) in env["ALERT_HTML_BODY"]
+    assert html.escape(malicious_exec) in env["ALERT_HTML_BODY"]
 
 
 @patch("app.notifications.subprocess.run")
@@ -304,6 +360,197 @@ def test_dispatch_alerts_apenas_email() -> None:
     mock_wa.assert_not_called()
 
 
+def test_dispatch_alerts_falha_de_todos_os_canais_nao_marca_throttle() -> None:
+    @dataclass
+    class MockAutomation:
+        id: int = 505
+        name: str = "Robo Falha Canais"
+        notification_channels: str = "whatsapp,email"
+
+    @dataclass
+    class MockExecution:
+        id: str = "EXEC-FAIL-ALL"
+
+    auto = MockAutomation()
+    exec_ = MockExecution()
+
+    with (
+        patch("app.notifications.send_whatsapp_alert", return_value=False) as mock_wa,
+        patch("app.notifications.send_email_alert", return_value=False) as mock_email,
+    ):
+        notifications.dispatch_alerts(auto, exec_)
+        assert 505 not in acessar_privado(notifications, "_alert_state")
+        notifications.dispatch_alerts(auto, exec_)
+
+    assert mock_wa.call_count == 2
+    assert mock_email.call_count == 2
+    assert 505 not in acessar_privado(notifications, "_alert_state")
+
+
+def test_dispatch_alerts_sucesso_parcial_de_canal_marca_throttle() -> None:
+    @dataclass
+    class MockAutomation:
+        id: int = 506
+        name: str = "Robo Sucesso Parcial"
+        notification_channels: str = "whatsapp,email"
+
+    @dataclass
+    class MockExecution:
+        id: str = "EXEC-PARTIAL"
+
+    auto = MockAutomation()
+    exec_ = MockExecution()
+
+    with (
+        patch("app.notifications.send_whatsapp_alert", return_value=False) as mock_wa,
+        patch("app.notifications.send_email_alert", return_value=True) as mock_email,
+    ):
+        notifications.dispatch_alerts(auto, exec_)
+        notifications.dispatch_alerts(auto, exec_)
+
+    assert mock_wa.call_count == 1
+    assert mock_email.call_count == 1
+    assert acessar_privado(notifications, "_alert_state")[506]["count"] == 1
+
+
+def test_dispatch_alerts_protege_contra_corrida_toctou() -> None:
+    @dataclass
+    class MockAutomation:
+        id: int = 601
+        name: str = "Robo Concorrente"
+        notification_channels: str = "whatsapp"
+
+    @dataclass
+    class MockOtherAutomation:
+        id: int = 602
+        name: str = "Robo Independente"
+        notification_channels: str = "email"
+
+    @dataclass
+    class MockExecution:
+        id: str
+
+    started = threading.Event()
+    release = threading.Event()
+    calls: list[str] = []
+
+    def slow_whatsapp(_task_name: str, exec_id: str) -> bool:
+        calls.append(exec_id)
+        started.set()
+        assert release.wait(timeout=2.0)
+        return True
+
+    auto = MockAutomation()
+    other_auto = MockOtherAutomation()
+
+    with (
+        patch("app.notifications.send_whatsapp_alert", side_effect=slow_whatsapp),
+        patch("app.notifications.send_email_alert", return_value=True) as mock_email,
+    ):
+        t1 = threading.Thread(
+            target=notifications.dispatch_alerts,
+            args=(auto, MockExecution(id="EXEC-1")),
+        )
+        t2 = threading.Thread(
+            target=notifications.dispatch_alerts,
+            args=(auto, MockExecution(id="EXEC-2")),
+        )
+        t3 = threading.Thread(
+            target=notifications.dispatch_alerts,
+            args=(other_auto, MockExecution(id="EXEC-OTHER")),
+        )
+
+        try:
+            t1.start()
+            assert started.wait(timeout=2.0)
+            t2.start()
+
+            # Outras automacoes e metricas nao ficam bloqueadas durante o I/O de 601.
+            assert notifications.count_active_throttles() == 0
+
+            t3.start()
+            t3.join(timeout=5)
+            assert not t3.is_alive()
+            mock_email.assert_called_once_with("Robo Independente", "EXEC-OTHER")
+
+            time.sleep(0.05)
+            assert len(calls) == 1
+            assert t2.is_alive()
+
+            release.set()
+            t1.join(timeout=5)
+            t2.join(timeout=5)
+        finally:
+            release.set()
+            for t in (t1, t2, t3):
+                if t.ident is not None:
+                    t.join(timeout=5)
+
+    assert not t1.is_alive()
+    assert not t2.is_alive()
+    assert calls == ["EXEC-1"]
+    assert acessar_privado(notifications, "_alert_state")[601]["count"] == 1
+    assert not acessar_privado(notifications, "_in_flight")
+
+
+def test_dispatch_alerts_toctou_permite_tentativa_seguinte_se_primeira_falha() -> None:
+    @dataclass
+    class MockAutomation:
+        id: int = 603
+        name: str = "Robo Retry Concorrente"
+        notification_channels: str = "whatsapp"
+
+    @dataclass
+    class MockExecution:
+        id: str
+
+    started = threading.Event()
+    release = threading.Event()
+    calls: list[str] = []
+
+    def flaky_whatsapp(_task_name: str, exec_id: str) -> bool:
+        calls.append(exec_id)
+        if len(calls) == 1:
+            started.set()
+            assert release.wait(timeout=2.0)
+            return False
+        return True
+
+    auto = MockAutomation()
+
+    with patch("app.notifications.send_whatsapp_alert", side_effect=flaky_whatsapp):
+        t1 = threading.Thread(
+            target=notifications.dispatch_alerts,
+            args=(auto, MockExecution(id="EXEC-1")),
+        )
+        t2 = threading.Thread(
+            target=notifications.dispatch_alerts,
+            args=(auto, MockExecution(id="EXEC-2")),
+        )
+
+        try:
+            t1.start()
+            assert started.wait(timeout=2.0)
+            t2.start()
+            time.sleep(0.05)
+            assert len(calls) == 1
+
+            release.set()
+            t1.join(timeout=5)
+            t2.join(timeout=5)
+        finally:
+            release.set()
+            for t in (t1, t2):
+                if t.ident is not None:
+                    t.join(timeout=5)
+
+    assert not t1.is_alive()
+    assert not t2.is_alive()
+    assert calls == ["EXEC-1", "EXEC-2"]
+    assert acessar_privado(notifications, "_alert_state")[603]["count"] == 1
+    assert not acessar_privado(notifications, "_in_flight")
+
+
 # ---------------------------------------------------------------------------
 # _dispatch_infra_whatsapp (isolado de send_infra_alert por conta do limite
 # de variáveis locais do pylint)
@@ -383,6 +630,39 @@ def test_send_infra_alert_envia_whatsapp(
     assert "-Phone" in cmd
     assert "worker_offline" in cmd[-1]
     assert "worker_offline" in acessar_privado(notifications, "_infra_alert_state")
+
+
+@patch("app.notifications.subprocess.run")
+@patch("app.notifications.os.path.exists")
+@patch.dict(os.environ, {"AUTOMACAO_ALERT_EMAIL": "alertas@example.com"})
+def test_send_infra_alert_email_escapa_html_em_component_e_message(
+    mock_exists: Any, mock_run: Any, monkeypatch: Any
+) -> None:
+    """Garante escape HTML de component e message no corpo de alerta de infra."""
+    monkeypatch.delenv("AUTOMACAO_ALERT_WHATSAPP", raising=False)
+    mock_exists.return_value = True
+    mock_proc = MagicMock()
+    mock_proc.returncode = 0
+    mock_run.return_value = mock_proc
+
+    malicious_component = 'worker_<offline> & "primario"'
+    malicious_message = "Erro 'critico' com <script>alert(1)</script> & falha"
+
+    notifications.send_infra_alert(malicious_component, malicious_message)
+
+    mock_run.assert_called_once()
+    args, kwargs = mock_run.call_args
+    ps_command = args[0][-1]
+    assert "$env:ALERT_HTML_BODY" in ps_command
+    assert "-ExecId 'INFRA'" in ps_command
+
+    env = kwargs.get("env")
+    assert env is not None
+    assert "<script>" not in env["ALERT_HTML_BODY"]
+    assert "<offline>" not in env["ALERT_HTML_BODY"]
+    assert html.escape(malicious_component) in env["ALERT_HTML_BODY"]
+    assert html.escape(malicious_message) in env["ALERT_HTML_BODY"]
+    assert malicious_component in acessar_privado(notifications, "_infra_alert_state")
 
 
 @patch("app.notifications.subprocess.run")

@@ -317,6 +317,79 @@ def fmt_entrega(valor: Any) -> str:
         return "—"
 
 
+# --- Sistema comum dos cards do grupo Expedição Tinturaria (OFST-06, ORB-07, MSQ-10) ---
+# Consenso de 12/12/2026: a cor do cabeçalho diz a natureza da mensagem (azul =
+# oportunidade de montar, vermelho = erro a corrigir), o título começa pelo verbo
+# da ação e os campos comuns saem destes formatadores, nunca de cópias locais.
+NATUREZA_ACAO: RGB = LIGHT_BG_HEADER_BOX
+NATUREZA_ERRO: RGB = (185, 28, 28)
+EMOJI_ACAO = "🟦"
+EMOJI_ERRO = "🟥"
+# Grupo de alertas (consenso de 12/12/2026): terceira natureza, risco de prazo.
+NATUREZA_PRAZO: RGB = (194, 65, 12)
+EMOJI_PRAZO = "🟧"
+
+
+def fmt_artigo(valor: Any) -> str:
+    """Artigo cru: só dígitos ASCII ganham 3 casas (``00489`` → ``489``, ``47`` → ``047``).
+
+    Alfanumérico (``0A231``) e dígitos não ASCII saem como vieram, sem truncar.
+    """
+    texto = sanitize_text(valor, default="")
+    if not texto:
+        return "—"
+    if texto.isascii() and texto.isdigit():
+        return f"{int(texto):03d}"
+    return texto
+
+
+def fmt_entrega_curta(valor: Any) -> str:
+    """Data ISO → ``dd/mm`` (formato curto comum da linha de OB) ou '—'."""
+    texto = "" if valor is None else str(valor).strip()
+    try:
+        return datetime.fromisoformat(texto).strftime("%d/%m") if texto else "—"
+    except ValueError:
+        return "—"
+
+
+def fmt_pcs(qtd: int) -> str:
+    """Quantidade de peças com a unidade única dos cards (``1 pç`` / ``N pçs``)."""
+    return f"{qtd} pç" if qtd == 1 else f"{qtd} pçs"
+
+
+def fmt_obs(qtd: int) -> str:
+    """``1 OB`` / ``N OBs``."""
+    return f"{qtd} OB" if qtd == 1 else f"{qtd} OBs"
+
+
+def totais_cabecalho(
+    n_pagina: int, total_geral: int | None, complemento: str, paginado: bool
+) -> str:
+    """Pílula de totais na forma fixa ``N OBs · complemento`` (``4 de 12 OBs`` se paginado)."""
+    geral = total_geral if total_geral is not None else n_pagina
+    obs = f"{n_pagina} de {fmt_obs(geral)}" if paginado else fmt_obs(n_pagina)
+    return f"{obs} · {complemento}" if complemento else obs
+
+
+def rodape_tecnico(
+    sigla: str, page_info: tuple[int, int] | None, agora: datetime | None = None
+) -> tuple[str, str]:
+    """Rodapé idêntico nos cards: sigla à esquerda, ``pág x/y · dd/mm/aaaa hh:mm`` à direita."""
+    quando = (agora or datetime.now()).strftime("%d/%m/%Y %H:%M")
+    direita = f"pág. {page_info[0]}/{page_info[1]} · {quando}" if page_info else quando
+    return sigla, direita
+
+
+def titulo_legenda(
+    emoji: str, assunto: str, verbo: str, totais: str, page_info: tuple[int, int] | None
+) -> str:
+    """1ª linha da legenda, no mesmo vocabulário do cabeçalho do card."""
+    titulo = f"{emoji} *{verbo}* · {assunto} · {totais}"
+    if page_info:
+        titulo += f" _(pág. {page_info[0]}/{page_info[1]})_"
+    return titulo
+
+
 def _clamp_single_line_message(resumo: str, max_chars: int) -> str:
     if len(resumo) <= max_chars:
         return resumo

@@ -143,28 +143,43 @@ PREVISTO AS (
 ),
 OBS_SEM_REC AS (
     -- OBs ativas na fase 40 (tinturaria) ainda sem receita emitida em MOVTO_RECEITA.
+    -- Deduplicada por NUMERO_OB (menor SEQUENCIA) para manter cardinalidade 1:1 com OB_PESO.
     SELECT /*+ MATERIALIZE */
-           OBF.NUMERO_OB,
-           OBF.SEQUENCIA,
-           OBF.CODIGO_FASE * 10 + OBF.TIPO_PROCESSO AS PROCESSO_INDUSTRIAL,
-           OBF.CODIGO_COR_DESENHO                   AS COR,
-           OBF.ESPECIFICACAO_PRODUT                 AS EP,
-           OBF.PROCESSO_ESPECIFICO                  AS PE,
-           OBF.NUMERO_MAQUINA
-      FROM SGTPRD.OB OB
-      JOIN SGTPRD.OB_FASES OBF
-        ON OBF.NUMERO_OB = OB.NUMERO_OB
-     CROSS JOIN PARAMETROS P
-     WHERE OB.STATUS <> 0
-       AND OBF.CODIGO_FASE = 40
-       AND OBF.STATUS <> 4
-       AND NOT EXISTS (
-           SELECT 1
-             FROM SGTPRD.MOVTO_RECEITA MR
-            WHERE MR.NUMEROORDEM = OBF.NUMEROORDEMMOVIMENTO
-              AND MR.SEQUENCIAFASEOB = OBF.SEQUENCIAORDEMMOVIME
-              AND MR.DEPOSITO = P.DEPOSITO
-       )
+           OSR.NUMERO_OB,
+           OSR.SEQUENCIA,
+           OSR.PROCESSO_INDUSTRIAL,
+           OSR.COR,
+           OSR.EP,
+           OSR.PE,
+           OSR.NUMERO_MAQUINA
+      FROM (
+          SELECT OBF.NUMERO_OB,
+                 OBF.SEQUENCIA,
+                 OBF.CODIGO_FASE * 10 + OBF.TIPO_PROCESSO AS PROCESSO_INDUSTRIAL,
+                 OBF.CODIGO_COR_DESENHO                   AS COR,
+                 OBF.ESPECIFICACAO_PRODUT                 AS EP,
+                 OBF.PROCESSO_ESPECIFICO                  AS PE,
+                 OBF.NUMERO_MAQUINA,
+                 ROW_NUMBER() OVER (
+                     PARTITION BY OBF.NUMERO_OB
+                     ORDER BY OBF.SEQUENCIA
+                 ) AS RN
+            FROM SGTPRD.OB OB
+            JOIN SGTPRD.OB_FASES OBF
+              ON OBF.NUMERO_OB = OB.NUMERO_OB
+           CROSS JOIN PARAMETROS P
+           WHERE OB.STATUS <> 0
+             AND OBF.CODIGO_FASE = 40
+             AND OBF.STATUS <> 4
+             AND NOT EXISTS (
+                 SELECT 1
+                   FROM SGTPRD.MOVTO_RECEITA MR
+                  WHERE MR.NUMEROORDEM = OBF.NUMEROORDEMMOVIMENTO
+                    AND MR.SEQUENCIAFASEOB = OBF.SEQUENCIAORDEMMOVIME
+                    AND MR.DEPOSITO = P.DEPOSITO
+             )
+      ) OSR
+     WHERE OSR.RN = 1
 ),
 OB_PESO AS (
     SELECT /*+ MATERIALIZE */

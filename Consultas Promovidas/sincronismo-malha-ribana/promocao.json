@@ -1,5 +1,6 @@
 {
   "slug": "sincronismo-malha-ribana",
+  "sigla": "CP-08",
   "nome": "Sincronismo Malha Ribana",
   "consulta": "consulta.sql",
   "modo": "sombra",
@@ -32,7 +33,14 @@
   },
   "excecao": {
     "titulo_alerta": "Descasamento Crítico Malha x Ribana",
-    "cor_header": "#A78BFA",
+    "natureza": "prazo",
+    "verbo": "SINCRONIZAR",
+    "assunto": "Malha × ribana",
+    "itens": [
+      "pedido",
+      "pedidos"
+    ],
+    "setor_destino": "PCP",
     "condicoes": [
       {
         "coluna": "ORDEM_PRIORIDADE",
@@ -42,11 +50,73 @@
     ],
     "renotificar_apos_horas": 24,
     "colunas_card": [
-      "CODIGO_GRUPO",
-      "NOME_LOJA",
-      "PEDIDO",
-      "DIAS_ATE_ENTREGA",
-      "STATUS_CONTROLE_ACAO"
-    ]
+      {
+        "col": "PEDIDO",
+        "rotulo": "Pedido",
+        "tipo": "id"
+      },
+      {
+        "col": "CODIGO_GRUPO",
+        "rotulo": "Grupo",
+        "tipo": "id"
+      },
+      {
+        "col": "NOME_LOJA",
+        "rotulo": "Loja",
+        "tipo": "texto"
+      },
+      {
+        "col": "DIAS_ATE_ENTREGA",
+        "rotulo": "Entrega",
+        "tipo": "prazo_dias"
+      },
+      {
+        "col": "STATUS_CONTROLE_ACAO",
+        "rotulo": "Situação",
+        "tipo": "status"
+      },
+      {
+        "col": "FASE_RIBANA",
+        "rotulo": "Fase ribana",
+        "tipo": "texto"
+      }
+    ],
+    "severidade": [
+      {
+        "coluna": "ORDEM_PRIORIDADE",
+        "op": "eq",
+        "valor": 1,
+        "nivel": "vermelho"
+      },
+      {
+        "coluna": "ORDEM_PRIORIDADE",
+        "op": "eq",
+        "valor": 2,
+        "nivel": "ambar"
+      }
+    ],
+    "ordenar_por": [
+      {
+        "coluna": "ORDEM_PRIORIDADE",
+        "desc": false
+      },
+      {
+        "coluna": "DIAS_ATE_ENTREGA",
+        "desc": false
+      }
+    ],
+    "kpis_card": [
+      {
+        "agg": "sum:KG_PROG_MALHA",
+        "rotulo": "Malha prog.",
+        "tipo": "kg"
+      },
+      {
+        "agg": "sum:KG_PROG_RIBANA",
+        "rotulo": "Ribana prog.",
+        "tipo": "kg"
+      }
+    ],
+    "legenda_destaque": "{PEDIDO} · {NOME_LOJA} · {DIAS_ATE_ENTREGA} · {STATUS_CONTROLE_ACAO|status}"
   }
 }

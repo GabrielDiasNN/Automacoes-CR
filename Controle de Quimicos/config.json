@@ -1,14 +1,14 @@
 {
-  "slug": "quimicos-ruptura-compra",
+  "slug": "controle-quimicos",
+  "sigla": "CQ-11",
   "nome": "Controle de Químicos",
-  "consulta": "consulta.sql",
-  "modo": "sombra",
+  "consulta": "queries/controle_quimicos.sql",
+  "modo": "producao",
   "chave": [
     "CHAVE_GRUPO"
   ],
   "destinos": [
-    "whatsapp",
-    "dashboard"
+    "whatsapp"
   ],
   "painel": {
     "titulo": "Controle de Químicos",
@@ -25,18 +25,7 @@
       "DEMANDA_OBS_KG",
       "FALTA_KG",
       "HORARIO_FALTA",
-      "PREVISTO_CONFIRMADO_KG",
-      "CONSUMO_MEDIO_DIA_KG",
-      "DIAS_COBERTURA",
-      "DATA_RUPTURA_PROJETADA",
-      "ENTRADA_FUTURA_KG",
-      "ENTRADA_PEDIDO_KG",
-      "ENTRADA_SOLICITACAO_KG",
-      "KG_OB_SEM_REC",
-      "KG_CARTEIRA_SEM_OB",
-      "PROXIMO_TINGIMENTO",
-      "OBSERVACAO_DADOS",
-      "DETALHE_CONTRATIPOS"
+      "ENTRADA_FUTURA_KG"
     ]
   },
   "excecao": {

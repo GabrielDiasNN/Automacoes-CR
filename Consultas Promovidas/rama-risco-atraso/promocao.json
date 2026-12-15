@@ -1,5 +1,6 @@
 {
   "slug": "rama-risco-atraso",
+  "sigla": "CP-01",
   "nome": "Risco Atraso Ramas",
   "consulta": "consulta.sql",
   "modo": "sombra",
@@ -30,7 +31,14 @@
   },
   "excecao": {
     "titulo_alerta": "Risco de Atraso de Pedidos nas Ramas",
-    "cor_header": "#F59E0B",
+    "natureza": "prazo",
+    "verbo": "EXPEDIR",
+    "assunto": "Ramas · OBs vencidas",
+    "itens": [
+      "OB",
+      "OBs"
+    ],
+    "setor_destino": "PCP",
     "condicoes": [
       {
         "coluna": "CLASSIFICACAO_RISCO",
@@ -40,11 +48,65 @@
     ],
     "renotificar_apos_horas": 24,
     "colunas_card": [
-      "NUMERO_OB",
-      "RAMA",
-      "CLIENTE",
-      "DIAS_ATE_EXPEDICAO",
-      "KG_OB"
-    ]
+      {
+        "col": "NUMERO_OB",
+        "rotulo": "OB",
+        "tipo": "id"
+      },
+      {
+        "col": "RAMA",
+        "rotulo": "Rama",
+        "tipo": "id"
+      },
+      {
+        "col": "CLIENTE",
+        "rotulo": "Cliente",
+        "tipo": "texto"
+      },
+      {
+        "col": "DATA_EXPEDICAO_PROMETIDA",
+        "rotulo": "Prometida",
+        "tipo": "data"
+      },
+      {
+        "col": "DIAS_ATE_EXPEDICAO",
+        "rotulo": "Prazo",
+        "tipo": "prazo_dias"
+      },
+      {
+        "col": "KG_OB",
+        "rotulo": "Kg",
+        "tipo": "kg"
+      }
+    ],
+    "severidade": [
+      {
+        "coluna": "DIAS_ATE_EXPEDICAO",
+        "op": "lt",
+        "valor": -7,
+        "nivel": "vermelho"
+      },
+      {
+        "coluna": "DIAS_ATE_EXPEDICAO",
+        "op": "lt",
+        "valor": 0,
+        "nivel": "ambar"
+      }
+    ],
+    "ordenar_por": [
+      {
+        "coluna": "DIAS_ATE_EXPEDICAO",
+        "desc": false
+      }
+    ],
+    "kpis_card": [
+      {
+        "agg": "sum:KG_OB",
+        "rotulo": "{v}",
+        "tipo": "kg",
+        "manchete": true
+      }
+    ],
+    "legenda_destaque": "{NUMERO_OB} · {RAMA} · {DIAS_ATE_EXPEDICAO} · {KG_OB}"
   }
 }

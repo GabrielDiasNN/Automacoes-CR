@@ -11,7 +11,7 @@ OB ser corrigida ou encerrada.
 | Motor            | `lib/python/obs_cards_runner.py` (o mesmo da OFST-06, ORB-07 e OPC-08)                  |
 | Canal            | WhatsApp — grupo Expedição Tinturaria (`OFST_WHATSAPP_TARGET`), como OFST-06 e ORB-07  |
 | Agenda           | A cada 30 min, 05:00–23:00, todos os dias (`*/30 5-22 * * *` + `0 23 * * *`)            |
-| Estado           | Criada em 11/12/2026; ainda não cadastrada no Orchestrator                              |
+| Estado           | Criada em 11/12/2026; cadastrada e ativa no Orchestrator (`id=19`)                      |
 
 ## Regras
 
@@ -35,11 +35,14 @@ ignora acento, caixa e as palavras `DE/DA/DO/DAS/DOS/E` (`FALHA ELASTANO` =
 Exemplo real: a OB 196935 (prog. `2552-S`) pede `3-FALHA ELASTANO` e foi montada
 com 2 peças de falha de elastano e 1 de falha de agulha (peça 14158238).
 
-## Card (layout B, aprovado em 11/12/2026)
+## Card (layout B, aprovado em 11/12/2026; sistema comum em 12/12/2026)
 
-Um bloco por OB: número, programação, artigo e horário da montagem; selo do tipo de erro; "Pedido na observação" x "Montado" (o que
-confere em verde, o que diverge em vermelho); números das peças erradas
-(`IDPECASPRODUTO`); "Pendente desde dd/mm HH:MM · Nº aviso". Até 20 OBs por card;
+Cabeçalho vermelho `CORRIGIR · Montagem 2ª qualidade` com a pílula `N OBs · X pçs erradas`.
+Um bloco por OB: número e pílula `Art. · Red.`; selo do tipo de erro e selo `Nº AVISO`
+(neutro no 1º, vermelho claro no 2º, sólido do 3º em diante); programação, horário da
+montagem e "pendente desde"; três colunas — "Pedido na observação", "Montado" (o que
+confere em verde, o que diverge em vermelho) e "Ajuste" (`tirar` o que veio não pedido
+ou a mais, `pôr` o que falta) —; números das peças erradas (`IDPECASPRODUTO`). Até 20 OBs por card;
 mais que isso vai em lote paginado. A legenda é enxuta: uma linha por OB, só
 `OB 196939 · montada 11/12 17:28`. O horário é o fim da UP de montagem (setor 5,
 fase 10: `UNIDADE_PROGR_PROD.DATA_HORA_FINAL`).

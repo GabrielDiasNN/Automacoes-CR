@@ -36,7 +36,7 @@ def test_manifesto_aceita_canal_dashboard_e_descobre_consultas_promovidas() -> N
     root = Path(__file__).resolve().parents[2]
     entries = load_catalog_manifests(root, include_template=False)
     ids = {entry.manifest.id for entry in entries}
-    assert {"CP-01", "CP-02", "CP-03", "CP-04", "CP-05", "CP-06"}.issubset(ids)
+    assert {"CP-01", "CP-02", "CP-03", "CP-05", "CP-06"}.issubset(ids)
 
     cp01 = next(e for e in entries if e.manifest.id == "CP-01")
     assert cp01.manifest.directory_name == "Consultas Promovidas/rama-risco-atraso"
