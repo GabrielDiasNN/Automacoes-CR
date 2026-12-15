@@ -1,5 +1,5 @@
 # {
-#   "version": "3.0.0",
+#   "version": "4.0.0",
 #   "contract": "exit-0=cards-e-manifesto-gerados, exit-2=nada-a-enviar, exit-1=erro",
 #   "description": "Le orb_result.json e gera card(s) PNG 2x e cards_manifest.json"
 # }
@@ -12,7 +12,6 @@ com legenda pesquisavel no WhatsApp e grava `cards_manifest.json`.
 
 import os
 import sys
-from datetime import datetime
 from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
@@ -34,7 +33,6 @@ from card_render import (
     LIGHT_BAR_FILL,
     LIGHT_BAR_TRACK,
     LIGHT_BG_CANVAS,
-    LIGHT_BG_HEADER_BOX,
     LIGHT_BG_SECTION_TITLE,
     LIGHT_BORDER_GRID,
     LIGHT_BORDER_PANEL,
@@ -170,20 +168,45 @@ def _is_parcial(row: dict[str, Any]) -> bool:
     return faltantes > 0
 
 
+SIGLA = "ORB-07"
+VERBO = "MONTAR C/ RESTRITAS"
+TITULO = f"{VERBO} · Branco"
+
+
+def _fmt_composicao(restr: int, sem_restr: int) -> str:
+    """``30 restr. + 20 s/ restr.`` (parcial) ou ``50 restr.`` (completa)."""
+    if sem_restr > 0:
+        return f"{restr} restr. + {sem_restr} s/ restr."
+    return f"{restr} restr."
+
+
 def _fmt_acao_pecas(row: dict[str, Any]) -> str:
-    """Resume a ação de separação em uma linha direta para a Montagem."""
-    total, alocadas, faltantes = _pecas_alocadas_e_faltantes(row)
-    if faltantes > 0:
-        return f"{total} pçs → usar {alocadas} restr. + {faltantes} s/ restr."
-    return f"{total} pçs → usar {total} restr. (Completa)"
+    """Número de ação da linha: quantas peças restritas (e sem restrição) usar."""
+    _, alocadas, faltantes = _pecas_alocadas_e_faltantes(row)
+    return _fmt_composicao(alocadas, faltantes)
 
 
 def _bloco_ob(row: dict[str, Any]) -> str:
-    artigo = _fmt_codigo(row.get("CODIGO_ARTIGO_CRU"), 3)
+    artigo = cr.fmt_artigo(row.get("CODIGO_ARTIGO_CRU"))
     reduzido = _fmt_reduzido(row)
     numero_ob = _fmt_numero_ob(row)
+    status = "parcial" if _is_parcial(row) else "completa"
     return (
-        f"• *OB {numero_ob}* (Art. {artigo} · Red. {reduzido}) — {_fmt_acao_pecas(row)}"
+        f"• *OB {numero_ob}* — usar {_fmt_acao_pecas(row)} ({status} · "
+        f"Art. {artigo} · Red. {reduzido})"
+    )
+
+
+def _totais(
+    rows: list[dict[str, Any]],
+    page_info: tuple[int, int] | None,
+    total_batch_obs: int | None,
+) -> str:
+    return cr.totais_cabecalho(
+        len(rows),
+        total_batch_obs,
+        _fmt_composicao(*_totais_pecas(rows)),
+        page_info is not None,
     )
 
 
@@ -192,35 +215,13 @@ def _build_message_header(
     page_info: tuple[int, int] | None = None,
     total_batch_obs: int | None = None,
 ) -> str:
-    parciais = len([row for row in rows if _is_parcial(row)])
-    completas = len(rows) - parciais
-    if page_info is not None:
-        page_idx, total_pages = page_info
-        total_geral = total_batch_obs if total_batch_obs is not None else len(rows)
-        ob_label = "OB" if len(rows) == 1 else "OBs"
-        titulo = f"🎯 *Depósito 95 - OBs Restrição Branco* _(Página {page_idx}/{total_pages})_"
-        if parciais:
-            return (
-                f"{titulo}\n_{len(rows)} {ob_label} nesta página "
-                f"({completas} completa{'s' if completas != 1 else ''}, "
-                f"{parciais} parcia{'is' if parciais != 1 else 'l'}) · "
-                f"{total_geral} no total_"
-            )
-        return (
-            f"{titulo}\n_{len(rows)} {ob_label} pronta{'s' if len(rows) != 1 else ''} "
-            f"nesta página · {total_geral} no total_"
-        )
-
-    titulo = "🎯 *Depósito 95 - OBs Restrição Branco*"
-    if len(rows) <= 1:
-        return titulo
-    if parciais:
-        return (
-            f"{titulo}\n_{len(rows)} OBs com peças restritas disponíveis "
-            f"({completas} completa{'s' if completas != 1 else ''}, "
-            f"{parciais} parcia{'is' if parciais != 1 else 'l'})_"
-        )
-    return f"{titulo}\n_{len(rows)} OBs prontas para montagem_"
+    return cr.titulo_legenda(
+        cr.EMOJI_ACAO,
+        SIGLA,
+        TITULO,
+        _totais(rows, page_info, total_batch_obs),
+        page_info,
+    )
 
 
 def build_message(
@@ -231,7 +232,7 @@ def build_message(
     truncate: bool = True,
 ) -> str:
     """Monta a legenda enxuta enviada junto com o card PNG. Funcao pura."""
-    rows: list[dict[str, Any]] = payload.get("rows", [])
+    rows: list[dict[str, Any]] = payload.get("rows") or []
     titulo = _build_message_header(rows, page_info, total_batch_obs)
 
     linhas = [_bloco_ob(row) for row in rows]
@@ -257,36 +258,19 @@ def _build_header_spec(
     page_info: tuple[int, int] | None,
     total_batch_obs: int | None,
 ) -> CardHeaderSpec:
-    total_obs = len(rows)
     parciais = len([row for row in rows if _is_parcial(row)])
-    completas = total_obs - parciais
-    if parciais:
-        subtitle = (
-            f"Peças restritas disponíveis · {completas} completa{'s' if completas != 1 else ''}, "
-            f"{parciais} parcia{'is' if parciais != 1 else 'l'}"
-        )
-    else:
-        subtitle = "Peças restritas disponíveis · todas completas"
-
-    if page_info is not None:
-        total_geral = total_batch_obs if total_batch_obs is not None else total_obs
-        right_text = (
-            f"Pág. {page_info[0]}/{page_info[1]} · {total_obs} de {total_geral} OBs"
-        )
-    else:
-        right_text = f"{total_obs} {'OB' if total_obs == 1 else 'OBs'}"
-
-    total_restr, total_sem_restr = _totais_pecas(rows)
-    right_sub = f"{total_restr} pçs restr."
-    if total_sem_restr > 0:
-        right_sub += f" + {total_sem_restr} s/ restr."
-
+    completas = len(rows) - parciais
+    status = (
+        f"{completas} completa{'s' if completas != 1 else ''}, "
+        f"{parciais} parcia{'is' if parciais != 1 else 'l'}"
+        if parciais
+        else "todas completas"
+    )
     return CardHeaderSpec(
-        title="Depósito 95 · OBs Restrição Branco",
-        subtitle=subtitle,
-        right_text=f"{right_text} · {right_sub}",
-        accent=LIGHT_BG_HEADER_BOX,
-        right_sub=right_sub,
+        title=TITULO,
+        subtitle=f"{SIGLA} · Depósito 95 · {status}",
+        right_text=_totais(rows, page_info, total_batch_obs),
+        accent=cr.NATUREZA_ACAO,
     )
 
 
@@ -300,7 +284,7 @@ def _draw_artigo_reduzido_pill(
     rem_w = max_x - cur_x
     if rem_w < cr.scale_px(48):
         return
-    art_red = f"Art. {_fmt_codigo(row.get('CODIGO_ARTIGO_CRU'), 3)} · Red. {_fmt_reduzido(row)}"
+    art_red = f"Art. {cr.fmt_artigo(row.get('CODIGO_ARTIGO_CRU'))} · Red. {_fmt_reduzido(row)}"
     cod_fit = _truncate_text(draw, art_red, font, rem_w - cr.scale_px(12))
     if not cod_fit:
         return
@@ -384,7 +368,7 @@ def _draw_ob_cliente_restr(
     fonts: dict[str, FontType],
 ) -> None:
     line2_y, left_x, max_left_w = line2_bounds
-    cli_txt = f"{_sanitize_text(row.get('NOME_CLIENTE'))} · Entr. {_fmt_entrega(row.get('DT_ENTREGA'))}"
+    cli_txt = f"{_sanitize_text(row.get('NOME_CLIENTE'))} · Entr. {cr.fmt_entrega_curta(row.get('DT_ENTREGA'))}"
     cli_fit = _truncate_text(draw, cli_txt, fonts["secundaria"], max_left_w)
     if cli_fit:
         draw.text(
@@ -437,19 +421,14 @@ def _draw_composition_bar(
     bar_y: int,
     fonts: dict[str, FontType],
 ) -> int:
-    """Desenha barra de composicao (alocadas/total) a direita e retorna x inicial."""
+    """Desenha a barra de composicao (alocadas/total) a direita e retorna x inicial.
+
+    Sem rótulo próprio: o número de ação acima dela já diz restr. + s/ restr.
+    """
+    del fonts
     total, alocadas, _ = _pecas_alocadas_e_faltantes(row)
     pct = round((alocadas / total) * 100) if total > 0 else 0
-    pct_txt = f"{alocadas}/{total} pçs ({pct}%)"
-    pct_x = right_edge - _text_width(draw, pct_txt, fonts["footer"])
-    draw.text(
-        (pct_x, bar_y - cr.scale_px(2)),
-        pct_txt,
-        font=fonts["footer"],
-        fill=LIGHT_TEXT_SECONDARY,
-    )
-
-    bar_x = pct_x - cr.scale_px(10) - cr.scale_px(140)
+    bar_x = right_edge - cr.scale_px(140)
     _draw_progress_bar(
         draw,
         bar_x,
@@ -524,19 +503,8 @@ def _build_footer_texts(
     rows: list[dict[str, Any]],
     page_info: tuple[int, int] | None,
 ) -> tuple[str, str]:
-    total_restr, total_sem_restr = _totais_pecas(rows)
-    n_obs = len(rows)
-    partes = [
-        "ORB-07",
-        f"{n_obs} {'OB' if n_obs == 1 else 'OBs'}",
-        f"{total_restr} pçs c/ restrição",
-    ]
-    if total_sem_restr > 0:
-        partes.append(f"{total_sem_restr} pçs s/ restrição")
-    agora = datetime.now().strftime("%d/%m/%Y %H:%M")
-    return " · ".join(partes), (
-        f"Pág. {page_info[0]}/{page_info[1]} · {agora}" if page_info else agora
-    )
+    del rows  # os totais ficam só no cabeçalho
+    return cr.rodape_tecnico(SIGLA, page_info)
 
 
 def _load_orb_fonts() -> dict[str, FontType]:
@@ -553,7 +521,7 @@ def build_card_image(
     total_batch_obs: int | None = None,
 ) -> None:
     """Gera o card PNG 2x consolidado das OBs notificadas no ciclo de forma atômica."""
-    rows: list[dict[str, Any]] = payload.get("rows", [])
+    rows: list[dict[str, Any]] = payload.get("rows") or []
     visible_rows = rows[:MAX_CARD_ROWS]
     omitted = len(rows) - len(visible_rows)
     row_h, total_h = cr.whatsapp_safe_layout(
@@ -640,7 +608,7 @@ def _render_caption_orb(
     msg = build_message(
         payload, page_info=page_info, total_batch_obs=total_batch_obs, truncate=False
     )
-    if len(payload.get("rows", [])) <= 1 and len(msg) > MAX_MESSAGE_CHARS:
+    if len(payload.get("rows") or []) <= 1 and len(msg) > MAX_MESSAGE_CHARS:
         return build_message(
             payload, page_info=page_info, total_batch_obs=total_batch_obs, truncate=True
         )

@@ -22,17 +22,24 @@ auditoria separadas para as finalidades 3 e 4. Desde 13/11/2026 o aviso vai em
 lote `-Mode BATCH` quando acima de 15 OBs ou do limite de caracteres da legenda),
 exibindo artigo com três dígitos (`32` → `032`) sem truncar códigos maiores nem
 descartar OBs, e mantendo os números de OB pesquisáveis no WhatsApp.
+Desde 12/12/2026 o card segue o sistema comum da Expedição Tinturaria
+(`CHANGELOG.md` [1.3.144]): cabeçalho azul `MONTAR C/ RESTRITAS · Branco` com a pílula
+`N OBs · X restr. + Y s/ restr.`, número de ação por OB à direita (`30 restr. + 20 s/ restr.`
+ou `50 restr.`) sobre a barra de composição sem rótulo próprio, e `Entr. dd/mm`.
+Legenda: `• *OB N* — usar 30 restr. + 20 s/ restr. (parcial · Art. · Red.)`.
 
 ## Códigos de saída
 
 | Código | Significado                                                                                                                                                                             |
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0      | Envio confirmado e state consolidado                                                                                                                                                    |
+| 1      | Erro fatal inesperado no preflight (exceção antes do lock global)                                                                                                                       |
 | 2      | Nada novo a enviar; state reconciliado                                                                                                                                                  |
 | 3      | Falha definitiva de extração Oracle                                                                                                                                                     |
 | 4      | Falha de mensagem, canal ou orquestração (em envio paginado parcial, `lib/python/hub_whatsapp.py` preserva no state as páginas entregues e remete só as páginas com falha no próximo ciclo) |
 | 9      | Falha de preflight                                                                                                                                                                      |
 | 21     | Sessão WhatsApp requer reautenticação                                                                                                                                                   |
+| 22     | Envio WhatsApp adiado por lock, cooldown da sessão `hub-global` ou daemon ocupado (não é falha; state preservado para o próximo ciclo)                                                  |
 
 ## Promoção
 

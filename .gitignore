@@ -266,6 +266,17 @@ Montagem Segunda Qualidade/message.txt
 Montagem Segunda Qualidade/batch_input.json
 Montagem Segunda Qualidade/batch_result.json
 Montagem Segunda Qualidade/Logs/
+Controle de Quimicos/cq_result.json
+Controle de Quimicos/cq_state.json
+Controle de Quimicos/cq_state.json.tmp
+Controle de Quimicos/cq_state.json.backup-*
+Controle de Quimicos/card.png
+Controle de Quimicos/card_*.png
+Controle de Quimicos/cards_manifest.json
+Controle de Quimicos/message.txt
+Controle de Quimicos/batch_input.json
+Controle de Quimicos/batch_result.json
+Controle de Quimicos/Logs/
 
 # Caches locais adicionais
 .npm-cache-codex/

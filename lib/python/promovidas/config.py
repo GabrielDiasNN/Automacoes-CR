@@ -9,14 +9,39 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Literal, cast
 
+from .esquema_card import (
+    ColunaCard,
+    KpiCard,
+    Ordenacao,
+    RegraSeveridade,
+    parse_colunas_card,
+    parse_kpis_card,
+    parse_ordenacao,
+    parse_severidade,
+    parse_template,
+    rotulo_padrao,
+)
+
 ModoOperacao = Literal["sombra", "producao"]
 OperadorFiltro = Literal["eq", "ne", "in", "not_in", "lt", "lte", "gt", "gte"]
+NaturezaAlerta = Literal["erro", "prazo", "acao"]
+LayoutCard = Literal["padrao", "legado"]
 TemaCard = Literal["dark", "light"]
 
 _MODOS_VALIDOS: Final[frozenset[str]] = frozenset({"sombra", "producao"})
+_NATUREZAS_VALIDAS: Final[frozenset[str]] = frozenset({"erro", "prazo", "acao"})
+_LAYOUTS_VALIDOS: Final[frozenset[str]] = frozenset({"padrao", "legado"})
 _TEMAS_VALIDOS: Final[frozenset[str]] = frozenset({"dark", "light"})
+_TEMA_PARA_LAYOUT: Final[dict[str, LayoutCard]] = {
+    "dark": "padrao",
+    "light": "legado",
+}
+_LAYOUT_PARA_TEMA: Final[dict[str, TemaCard]] = {
+    "padrao": "dark",
+    "legado": "light",
+}
 _SLUG_RE: Final[re.Pattern[str]] = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-_COR_HEX_RE: Final[re.Pattern[str]] = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_SIGLA_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Z]{2,4}-\d{2}$")
 _DESTINOS_VALIDOS: Final[frozenset[str]] = frozenset({"whatsapp", "dashboard"})
 _OPS_VALIDOS: Final[frozenset[str]] = frozenset(
     {"eq", "ne", "in", "not_in", "lt", "lte", "gt", "gte"}
@@ -43,22 +68,66 @@ class ConfigPainel:
 
 @dataclass(frozen=True)
 class ConfigExcecao:  # pylint: disable=too-many-instance-attributes
-    """Regra de excecao para disparo de alerta WhatsApp."""
+    """Regra de excecao para disparo de alerta WhatsApp.
+
+    Desde 12/12/2026 o card é só claro, a cor vem da ``natureza`` e o
+    significado de cada coluna vem de ``colunas_card`` tipadas (ver
+    ``esquema_card``). Nomes de coluna soltos (strings) seguem aceitos.
+    """
 
     condicoes: tuple[CondicaoFiltro, ...]
     renotificar_apos_horas: float
-    colunas_card: tuple[str, ...]
+    colunas_card: tuple[ColunaCard, ...]
     titulo_alerta: str
     destino_whatsapp_env: str = "AUTOMACAO_ALERT_WHATSAPP"
     client_id_whatsapp: str = "hub-global"
     coluna_unidade: str = "UM"
-    colunas_unidade: tuple[str, ...] = ()
-    cor_header: str | None = None
-    legenda: str | None = None
-    legenda_curta: bool = False
     itens_por_pagina: int | None = None
     sublinha_coluna: str | None = None
+    natureza: NaturezaAlerta = "erro"
+    verbo: str = "ALERTA"
+    assunto: str = ""
+    itens: tuple[str, str] = ("item", "itens")
+    severidade: tuple[RegraSeveridade, ...] = ()
+    ordenar_por: tuple[Ordenacao, ...] = ()
+    kpis_card: tuple[KpiCard, ...] = ()
+    legenda_destaque: str | None = None
+    max_destaques: int = 3
+    setor_destino: str | None = None
     tema: TemaCard = "dark"
+    cor_header: str | None = None
+    legenda_curta: bool = False
+    colunas_unidade: tuple[str, ...] = ()
+    layout: LayoutCard = "padrao"
+
+    def __post_init__(self) -> None:
+        normalizadas = tuple(
+            (
+                c
+                if isinstance(c, ColunaCard)
+                else ColunaCard(col=str(c), rotulo=rotulo_padrao(str(c)))
+            )
+            for c in self.colunas_card
+        )
+        object.__setattr__(self, "colunas_card", normalizadas)
+        if not self.assunto:
+            object.__setattr__(self, "assunto", self.titulo_alerta)
+        layout = cast(
+            LayoutCard,
+            _validar_opcao(self.layout, _LAYOUTS_VALIDOS, "excecao.layout"),
+        )
+        tema = cast(
+            TemaCard,
+            _validar_opcao(self.tema, _TEMAS_VALIDOS, "excecao.tema"),
+        )
+        if layout == "legado" and tema == "dark":
+            tema = "light"
+        elif layout == "padrao" and tema == "light":
+            layout = "legado"
+        object.__setattr__(self, "layout", layout)
+        object.__setattr__(self, "tema", tema)
+        if not isinstance(self.legenda_curta, bool):
+            raise ValueError("'excecao.legenda_curta' invalido: esperado booleano.")
 
 
 @dataclass(frozen=True)
@@ -73,6 +142,7 @@ class ConfigPromocao:  # pylint: disable=too-many-instance-attributes
     destinos: tuple[str, ...]
     painel: ConfigPainel
     excecao: ConfigExcecao | None
+    sigla: str = ""
 
 
 def _texto_obrigatorio(dados: dict[str, Any], campo: str, origem: Path) -> str:
@@ -121,21 +191,6 @@ def _parse_condicoes(raw: Any, origem: Path) -> tuple[CondicaoFiltro, ...]:
     return tuple(condicoes)
 
 
-def _parse_tema(raw_tema: Any, origem: Path) -> TemaCard:
-    if raw_tema is None:
-        return "dark"
-    if not isinstance(raw_tema, str):
-        raise ValueError(
-            f"'excecao.tema' invalido em {origem}: esperado 'dark' ou 'light'."
-        )
-    norm = raw_tema.strip().lower()
-    if norm not in _TEMAS_VALIDOS:
-        raise ValueError(
-            f"'excecao.tema' invalido ('{raw_tema}') em {origem}: esperado 'dark' ou 'light'."
-        )
-    return cast(TemaCard, norm)
-
-
 def _parse_renotificar_horas(horas_raw: Any, origem: Path) -> float:
     if isinstance(horas_raw, bool) or horas_raw is None:
         raise ValueError(
@@ -152,19 +207,6 @@ def _parse_renotificar_horas(horas_raw: Any, origem: Path) -> float:
     return horas
 
 
-def _parse_cor_header(cor_header_raw: Any, origem: Path) -> str | None:
-    if cor_header_raw is None:
-        return None
-    cor_txt = str(cor_header_raw).strip()
-    if not cor_txt:
-        return None
-    if not _COR_HEX_RE.match(cor_txt):
-        raise ValueError(
-            f"'excecao.cor_header' invalido em {origem}: esperado #RRGGBB."
-        )
-    return cor_txt.upper()
-
-
 def _parse_itens_por_pagina(itens_pag_raw: Any, origem: Path) -> int | None:
     if itens_pag_raw is None:
         return None
@@ -179,36 +221,48 @@ def _parse_itens_por_pagina(itens_pag_raw: Any, origem: Path) -> int | None:
     return itens_pag_raw
 
 
-def _parse_excecao(
-    bruto: dict[str, Any], titulo_padrao: str, origem: Path
-) -> ConfigExcecao | None:
-    raw = bruto.get("excecao")
+def _texto_opcional(raw: Any, campo: str, origem: Path) -> str | None:
     if raw is None:
         return None
-    if not isinstance(raw, dict):
-        raise ValueError(f"Campo 'excecao' deve ser um objeto em {origem}.")
-    colunas = _parse_lista_strings(
-        raw.get("colunas_card"), "excecao.colunas_card", origem, padrao=[]
-    )
-    horas = _parse_renotificar_horas(raw.get("renotificar_apos_horas", 24.0), origem)
-    colunas_unidade = _parse_lista_strings(
-        raw.get("colunas_unidade"), "excecao.colunas_unidade", origem, padrao=[]
-    )
-    legenda_raw = raw.get("legenda")
-    if legenda_raw is not None and not isinstance(legenda_raw, str):
-        raise ValueError(f"'excecao.legenda' invalido em {origem}: esperado string.")
-    legenda = legenda_raw.strip() if legenda_raw is not None else None
-    legenda_curta_raw = raw.get("legenda_curta", False)
-    if not isinstance(legenda_curta_raw, bool):
+    if not isinstance(raw, str):
+        raise ValueError(f"'{campo}' invalido em {origem}: esperado string.")
+    return raw.strip() or None
+
+
+def _parse_natureza(raw: Any, origem: Path) -> NaturezaAlerta:
+    norm = str(raw or "erro").strip().lower()
+    if norm not in _NATUREZAS_VALIDAS:
         raise ValueError(
-            f"'excecao.legenda_curta' invalido em {origem}: esperado booleano."
+            f"'excecao.natureza' invalido ('{raw}') em {origem}: use erro, prazo ou acao."
         )
-    sublinha_raw = raw.get("sublinha_coluna")
-    if sublinha_raw is not None and not isinstance(sublinha_raw, str):
+    return cast(NaturezaAlerta, norm)
+
+
+def _parse_itens(raw: Any, origem: Path) -> tuple[str, str]:
+    if raw is None:
+        return ("item", "itens")
+    if (
+        not isinstance(raw, list)
+        or len(raw) != 2
+        or not all(isinstance(x, str) and x.strip() for x in raw)
+    ):
         raise ValueError(
-            f"'excecao.sublinha_coluna' invalido em {origem}: esperado string."
+            f"'excecao.itens' invalido em {origem}: esperado [singular, plural]."
         )
-    sublinha_coluna = sublinha_raw.strip() or None if sublinha_raw is not None else None
+    return (raw[0].strip(), raw[1].strip())
+
+
+def _parse_max_destaques(raw: Any, origem: Path) -> int:
+    if raw is None:
+        return 3
+    if isinstance(raw, bool) or not isinstance(raw, int) or not 0 <= raw <= 3:
+        raise ValueError(
+            f"'excecao.max_destaques' invalido em {origem}: esperado inteiro de 0 a 3."
+        )
+    return raw
+
+
+def _destino_e_cliente(raw: dict[str, Any], bruto: dict[str, Any]) -> tuple[str, str]:
     destino_env = (
         str(raw.get("destino_whatsapp_env") or "").strip()
         or str(bruto.get("destino_whatsapp_env") or "").strip()
@@ -219,21 +273,114 @@ def _parse_excecao(
         or str(bruto.get("client_id_whatsapp") or "").strip()
         or "hub-global"
     )
+    return destino_env, client_id
+
+
+def _parse_bool(raw: Any, campo: str, origem: Path, *, padrao: bool = False) -> bool:
+    if raw is None:
+        return padrao
+    if not isinstance(raw, bool):
+        raise ValueError(f"'{campo}' invalido em {origem}: esperado booleano.")
+    return raw
+
+
+def _validar_opcao(
+    raw: Any, validos: frozenset[str], campo: str, origem: Path | None = None
+) -> str:
+    onde = f" em {origem}" if origem is not None else ""
+    opcoes = ", ".join(sorted(validos))
+    if not isinstance(raw, str):
+        raise ValueError(f"'{campo}' invalido{onde}: esperado ({opcoes}).")
+    norm = raw.strip().lower()
+    if norm not in validos:
+        raise ValueError(f"'{campo}' invalido ('{raw}'){onde}: esperado ({opcoes}).")
+    return norm
+
+
+def _parse_layout_e_tema(
+    raw: dict[str, Any], origem: Path
+) -> tuple[LayoutCard, TemaCard]:
+    layout_raw = raw.get("layout")
+    tema_raw = raw.get("tema")
+    layout = (
+        cast(
+            LayoutCard,
+            _validar_opcao(layout_raw, _LAYOUTS_VALIDOS, "excecao.layout", origem),
+        )
+        if layout_raw is not None
+        else None
+    )
+    tema = (
+        cast(
+            TemaCard,
+            _validar_opcao(tema_raw, _TEMAS_VALIDOS, "excecao.tema", origem),
+        )
+        if tema_raw is not None
+        else None
+    )
+    if layout is not None and tema is not None:
+        if _TEMA_PARA_LAYOUT[tema] != layout:
+            raise ValueError(
+                f"Conflito entre 'excecao.layout' ('{layout}') e "
+                f"'excecao.tema' ('{tema}') em {origem}."
+            )
+        return layout, tema
+    if layout is not None:
+        return layout, _LAYOUT_PARA_TEMA[layout]
+    if tema is not None:
+        return _TEMA_PARA_LAYOUT[tema], tema
+    return "padrao", "dark"
+
+
+def _parse_excecao(
+    bruto: dict[str, Any], titulo_padrao: str, origem: Path
+) -> ConfigExcecao | None:
+    raw = bruto.get("excecao")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError(f"Campo 'excecao' deve ser um objeto em {origem}.")
+    destino_env, client_id = _destino_e_cliente(raw, bruto)
+    titulo = str(raw.get("titulo_alerta") or "").strip() or titulo_padrao
+    layout, tema = _parse_layout_e_tema(raw, origem)
     return ConfigExcecao(
         condicoes=_parse_condicoes(raw.get("condicoes"), origem),
-        renotificar_apos_horas=horas,
-        colunas_card=colunas,
-        titulo_alerta=str(raw.get("titulo_alerta") or "").strip() or titulo_padrao,
+        renotificar_apos_horas=_parse_renotificar_horas(
+            raw.get("renotificar_apos_horas", 24.0), origem
+        ),
+        colunas_card=parse_colunas_card(raw.get("colunas_card"), origem),
+        titulo_alerta=titulo,
         destino_whatsapp_env=destino_env,
         client_id_whatsapp=client_id,
         coluna_unidade=str(raw.get("coluna_unidade") or "").strip() or "UM",
-        colunas_unidade=colunas_unidade,
-        cor_header=_parse_cor_header(raw.get("cor_header"), origem),
-        legenda=legenda or None,
-        legenda_curta=legenda_curta_raw,
         itens_por_pagina=_parse_itens_por_pagina(raw.get("itens_por_pagina"), origem),
-        sublinha_coluna=sublinha_coluna,
-        tema=_parse_tema(raw.get("tema"), origem),
+        sublinha_coluna=_texto_opcional(
+            raw.get("sublinha_coluna"), "excecao.sublinha_coluna", origem
+        ),
+        natureza=_parse_natureza(raw.get("natureza"), origem),
+        verbo=_texto_opcional(raw.get("verbo"), "excecao.verbo", origem) or "ALERTA",
+        assunto=_texto_opcional(raw.get("assunto"), "excecao.assunto", origem)
+        or titulo,
+        itens=_parse_itens(raw.get("itens"), origem),
+        severidade=parse_severidade(raw.get("severidade"), origem),
+        ordenar_por=parse_ordenacao(raw.get("ordenar_por"), origem),
+        kpis_card=parse_kpis_card(raw.get("kpis_card"), origem),
+        legenda_destaque=parse_template(
+            raw.get("legenda_destaque"), "excecao.legenda_destaque", origem
+        ),
+        max_destaques=_parse_max_destaques(raw.get("max_destaques"), origem),
+        setor_destino=_texto_opcional(
+            raw.get("setor_destino"), "excecao.setor_destino", origem
+        ),
+        tema=tema,
+        cor_header=_texto_opcional(raw.get("cor_header"), "excecao.cor_header", origem),
+        legenda_curta=_parse_bool(
+            raw.get("legenda_curta"), "excecao.legenda_curta", origem
+        ),
+        colunas_unidade=_parse_lista_strings(
+            raw.get("colunas_unidade"), "excecao.colunas_unidade", origem, padrao=[]
+        ),
+        layout=layout,
     )
 
 
@@ -321,6 +468,9 @@ def carregar_config(caminho: Path) -> ConfigPromocao:
         raise ValueError(f"'destinos' invalido em {caminho}: {destinos_raw}.")
 
     painel = _parse_painel(bruto, caminho)
+    sigla = str(bruto.get("sigla") or "").strip().upper()
+    if sigla and not _SIGLA_RE.match(sigla):
+        raise ValueError(f"'sigla' invalida ('{sigla}') em {caminho}: use CP-01.")
     return ConfigPromocao(
         slug=slug,
         nome=nome,
@@ -330,4 +480,5 @@ def carregar_config(caminho: Path) -> ConfigPromocao:
         destinos=destinos,
         painel=painel,
         excecao=_parse_excecao(bruto, painel.titulo, caminho),
+        sigla=sigla,
     )

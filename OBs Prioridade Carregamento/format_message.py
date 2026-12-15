@@ -41,7 +41,6 @@ from card_render import (  # noqa: E402
     resolve_manifest_path,
 )
 from opc.caption import (  # noqa: E402
-    _build_foco_line,
     _montar_linha_janela,
     _truncar_bloco_base,
     build_message,
@@ -86,7 +85,6 @@ __all__ = [
     "LIGHT_TEXT_MUTED",
     "TINT_TEAL",
     "ImageDraw",
-    "_build_foco_line",
     "_filtrar_placar_relevante",
     "_fmt_kg",
     "_fmt_kg_int",

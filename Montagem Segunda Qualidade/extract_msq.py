@@ -45,12 +45,12 @@ from oracle_extract import (  # noqa: E402
 from oracle_retry import CircuitBreakerError, make_oracle_retry  # noqa: E402
 
 ensure_utf8_streams()
-load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"), override=True)
 
 log = make_logger("MSQ-EXTRACT")
 _oracle_retry = make_oracle_retry()
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+ENV_FILE = os.path.join(SCRIPT_DIR, "..", ".env")
 SQL_FILE = os.path.join(SCRIPT_DIR, "queries", "montagem_segunda_qualidade.sql")
 CONFIG_FILE = os.path.join(SCRIPT_DIR, "config.json")
 RESULT_FILE = os.path.join(SCRIPT_DIR, "msq_result.json")
@@ -119,6 +119,7 @@ def linha_resultado(div: Divergencia, estado: dict[str, Any]) -> dict[str, Any]:
         "CODIGO_REDUZIDO_CRU": ob.reduzido,
         "OBSERVACAO": ob.observacao,
         "MONTADA_EM": ob.montada_em,
+        "OPERADOR": ob.operador,
         "ERROS": list(div.erros),
         "PEDIDO": [{"qtd": i.quantidade, "rotulo": i.rotulo} for i in div.pedido],
         "MONTADO": [
@@ -161,17 +162,39 @@ def _gravar_state_tmp(notified: dict[str, dict[str, Any]], agora: datetime) -> N
     )
 
 
+def _serializar_linhas(colunas: list[str], linhas: list[Any]) -> list[dict[str, Any]]:
+    """Serializa linhas Oracle preservando ``OBSERVACAO`` sem ``.strip()``."""
+    registros = serialize_rows(colunas, linhas)
+    if "OBSERVACAO" not in colunas:
+        return registros
+    idx_obs = colunas.index("OBSERVACAO")
+    for registro, linha_bruta in zip(registros, linhas, strict=True):
+        valor_obs = linha_bruta[idx_obs]
+        if isinstance(valor_obs, str):
+            registro["OBSERVACAO"] = valor_obs
+    return registros
+
+
+def _ler_janela_dias(config: dict[str, Any]) -> int:
+    bruto = config.get("janela_dias")
+    if bruto is None:
+        return JANELA_PADRAO_DIAS
+    if isinstance(bruto, bool) or not isinstance(bruto, int) or bruto < 0:
+        raise ValueError(f"janela_dias inválido em config.json: {bruto!r}")
+    return bruto
+
+
 def _conferir_ciclo(
     creds: OracleCredentials, exec_id: str
 ) -> tuple[list[Divergencia], int, int]:
     """Consulta o Oracle e devolve (divergências, OBs conferidas, janela em dias)."""
     config = carregar_config()
     equivalencias = config.get("equivalencias_defeito") or {}
-    dias = int(config.get("janela_dias") or JANELA_PADRAO_DIAS)
+    dias = _ler_janela_dias(config)
     with open(SQL_FILE, encoding="utf-8") as f:
         sql = f.read()
     colunas, linhas = _fetch(creds, sql, exec_id, {"dias": dias})
-    obs = montar_obs(serialize_rows(colunas, linhas))
+    obs = montar_obs(_serializar_linhas(colunas, linhas))
     divergencias = [
         d for d in (conferir(ob, equivalencias) for ob in obs) if d is not None
     ]
@@ -202,6 +225,7 @@ def _gravar_resultado(
 
 def extract() -> None:
     """Executa a conferência do ciclo e sai com 0 (há erro), 2 (nada) ou falha."""
+    load_dotenv(ENV_FILE, override=False)
     exec_id = sys.argv[1] if len(sys.argv) > 1 else "manual"
     creds = resolve_oracle_credentials(log, exec_id)
     if creds is None:

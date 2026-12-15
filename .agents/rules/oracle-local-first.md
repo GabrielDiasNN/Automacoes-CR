@@ -1,11 +1,6 @@
 ---
 trigger: glob
-globs:
-  - "**/*.sql"
-  - "**/*oracle*.py"
-  - "**/extract_*.py"
-  - "**/contracts/_queries*.py"
-  - "docs/oracle-schema/**"
+globs: "**/*.sql,**/*oracle*.py,**/extract_*.py,**/contracts/_queries*.py,docs/oracle-schema/**"
 ---
 
 # Regra de Workspace: Oracle SGTPRD Local-First

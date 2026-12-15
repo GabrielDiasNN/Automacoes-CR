@@ -1,5 +1,6 @@
 {
   "slug": "quimicos-atributo-4",
+  "sigla": "CP-10",
   "nome": "Quimicos Atributo 4",
   "consulta": "consulta.sql",
   "modo": "sombra",
@@ -32,7 +33,14 @@
   },
   "excecao": {
     "titulo_alerta": "Químico com Atributo 4 (Dep. 20)",
-    "cor_header": "#14B8AD",
+    "natureza": "erro",
+    "verbo": "REGULARIZAR",
+    "assunto": "Químicos · atributo 4 no dep. 20",
+    "itens": [
+      "químico",
+      "químicos"
+    ],
+    "setor_destino": "Almoxarifado",
     "condicoes": [
       {
         "coluna": "QUANTIDADE",
@@ -42,16 +50,51 @@
     ],
     "renotificar_apos_horas": 1,
     "colunas_card": [
-      "NF",
-      "DEPOSITO",
-      "REDUZIDO",
-      "DESCRICAO",
-      "QUANTIDADE",
-      "RESERVA_RECEITAS"
+      {
+        "col": "REDUZIDO",
+        "rotulo": "Reduzido",
+        "tipo": "id"
+      },
+      {
+        "col": "DESCRICAO",
+        "rotulo": "Químico",
+        "tipo": "texto"
+      },
+      {
+        "col": "QUANTIDADE",
+        "rotulo": "Qtde",
+        "tipo": "quantidade"
+      },
+      {
+        "col": "RESERVA_RECEITAS",
+        "rotulo": "Reservado",
+        "tipo": "quantidade"
+      },
+      {
+        "col": "NF",
+        "rotulo": "NF",
+        "tipo": "id"
+      },
+      {
+        "col": "DT_ULTIMA_ENTRADA",
+        "rotulo": "Últ. entrada",
+        "tipo": "data"
+      }
     ],
-    "colunas_unidade": [
-      "QUANTIDADE",
-      "RESERVA_RECEITAS"
-    ]
+    "severidade": [
+      {
+        "coluna": "RESERVA_RECEITAS",
+        "op": "gt",
+        "valor": 0,
+        "nivel": "vermelho"
+      }
+    ],
+    "ordenar_por": [
+      {
+        "coluna": "RESERVA_RECEITAS",
+        "desc": true
+      }
+    ],
+    "legenda_destaque": "{REDUZIDO} · {DESCRICAO} · {QUANTIDADE} · NF {NF}"
   }
 }

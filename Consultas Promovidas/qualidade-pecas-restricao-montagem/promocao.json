@@ -1,5 +1,6 @@
 {
   "slug": "qualidade-pecas-restricao-montagem",
+  "sigla": "CP-06",
   "nome": "Pecas Restricao Montagem",
   "consulta": "consulta.sql",
   "modo": "sombra",
@@ -31,7 +32,14 @@
   },
   "excecao": {
     "titulo_alerta": "Conferência de Peças com Restrição na Montagem",
-    "cor_header": "#F97316",
+    "natureza": "erro",
+    "verbo": "CONFERIR",
+    "assunto": "Montagem · peças com restrição",
+    "itens": [
+      "OB",
+      "OBs"
+    ],
+    "setor_destino": "Qualidade",
     "condicoes": [
       {
         "coluna": "PECAS_COM_RESTRICAO",
@@ -41,11 +49,65 @@
     ],
     "renotificar_apos_horas": 24,
     "colunas_card": [
-      "NUMERO_OB",
-      "ARTIGO",
-      "PECAS_COM_RESTRICAO",
-      "FASE_ATUAL",
-      "OPERADOR"
-    ]
+      {
+        "col": "NUMERO_OB",
+        "rotulo": "OB",
+        "tipo": "id"
+      },
+      {
+        "col": "ARTIGO",
+        "rotulo": "Artigo",
+        "tipo": "texto"
+      },
+      {
+        "col": "PECAS_COM_RESTRICAO",
+        "rotulo": "Com restrição",
+        "tipo": "pecas"
+      },
+      {
+        "col": "PECAS_CONFIRMADAS",
+        "rotulo": "Confirmadas",
+        "tipo": "pecas"
+      },
+      {
+        "col": "FASE_ATUAL",
+        "rotulo": "Fase",
+        "tipo": "texto"
+      },
+      {
+        "col": "OPERADOR",
+        "rotulo": "Operador",
+        "tipo": "texto"
+      }
+    ],
+    "severidade": [
+      {
+        "coluna": "PECAS_COM_RESTRICAO",
+        "op": "gte",
+        "valor": 10,
+        "nivel": "vermelho"
+      },
+      {
+        "coluna": "PECAS_COM_RESTRICAO",
+        "op": "gt",
+        "valor": 0,
+        "nivel": "ambar"
+      }
+    ],
+    "ordenar_por": [
+      {
+        "coluna": "PECAS_COM_RESTRICAO",
+        "desc": true
+      }
+    ],
+    "kpis_card": [
+      {
+        "agg": "sum:PECAS_COM_RESTRICAO",
+        "rotulo": "{v} c/ restrição",
+        "tipo": "pecas",
+        "manchete": true
+      }
+    ],
+    "legenda_destaque": "{NUMERO_OB} · art. {ARTIGO} · {PECAS_COM_RESTRICAO} c/ restrição · {OPERADOR}"
   }
 }

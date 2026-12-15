@@ -22,6 +22,7 @@ _AUTOMATION_DIRS = [
     "OBs Prioridade Carregamento",
     "Mix Programacoes Tingimento",
     "Montagem Segunda Qualidade",
+    "Controle de Quimicos",
 ]
 
 

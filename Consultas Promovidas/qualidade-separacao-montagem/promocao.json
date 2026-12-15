@@ -1,5 +1,6 @@
 {
   "slug": "qualidade-separacao-montagem",
+  "sigla": "CP-05",
   "nome": "Qualidade Separacao Montagem",
   "consulta": "consulta.sql",
   "modo": "sombra",
@@ -29,16 +30,59 @@
   },
   "excecao": {
     "titulo_alerta": "OBs Montadas Fora da Regra de Separação",
-    "cor_header": "#F97316",
+    "natureza": "erro",
+    "verbo": "CORRIGIR",
+    "assunto": "Montagem · fora da regra de separação",
+    "itens": [
+      "OB",
+      "OBs"
+    ],
+    "setor_destino": "Qualidade",
     "condicoes": [],
     "renotificar_apos_horas": 24,
     "colunas_card": [
-      "NUMERO_OB",
-      "ARTIGO",
-      "REGRAS_VIOLADAS",
-      "FASE_ATUAL",
-      "OPERADOR",
-      "HORARIO_CONFIRMADO"
-    ]
+      {
+        "col": "NUMERO_OB",
+        "rotulo": "OB",
+        "tipo": "id"
+      },
+      {
+        "col": "ARTIGO",
+        "rotulo": "Artigo",
+        "tipo": "texto"
+      },
+      {
+        "col": "COR",
+        "rotulo": "Cor",
+        "tipo": "texto"
+      },
+      {
+        "col": "REGRAS_VIOLADAS",
+        "rotulo": "Regra violada",
+        "tipo": "status"
+      },
+      {
+        "col": "FASE_ATUAL",
+        "rotulo": "Fase",
+        "tipo": "texto"
+      },
+      {
+        "col": "OPERADOR",
+        "rotulo": "Operador",
+        "tipo": "texto"
+      },
+      {
+        "col": "HORARIO_CONFIRMADO",
+        "rotulo": "Confirmada",
+        "tipo": "hora"
+      }
+    ],
+    "ordenar_por": [
+      {
+        "coluna": "HORARIO_CONFIRMADO",
+        "desc": true
+      }
+    ],
+    "legenda_destaque": "{NUMERO_OB} · art. {ARTIGO} · {REGRAS_VIOLADAS} · {OPERADOR}"
   }
 }

@@ -15,6 +15,7 @@ import re
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 
 STOPWORDS: frozenset[str] = frozenset({"DE", "DA", "DO", "DAS", "DOS", "E"})
 LARGURA_LINHA_OBSERVACAO = 64
@@ -22,7 +23,8 @@ LARGURA_LINHA_OBSERVACAO = 64
 # Itens separados por " - ", "+", ";", "," ou " E " antes da quantidade
 # (ex.: "2-FALHA ELASTANO + 1-FALHA AGULHA", visto na OB 196935 em 11/12/2026).
 _SEPARADOR_ITENS = re.compile(
-    r"\s+-+\s*(?=\d)|\s+-+\s+|\s*[+;,]\s*(?=\d)|\s+\+\s+|\s+E\s+(?=\d)", re.IGNORECASE
+    r"\s+-+\s*(?=\d)|(?<!\d)\s+-+\s+|\s*[+;,]\s*(?=\d)|\s+\+\s+|\s+E\s+(?=\d)",
+    re.IGNORECASE,
 )
 _ITEM = re.compile(r"^\s*(\d+)\s*-+\s*(.+?)\s*$")
 _NAO_ALFANUM = re.compile(r"[^A-Z0-9]+")
@@ -37,6 +39,29 @@ class ItemPedido:
     chave: str
 
 
+def _normalizar_chave(texto: str) -> str:
+    sem_acento = (
+        unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
+    )
+    palavras = _NAO_ALFANUM.sub(" ", sem_acento.upper()).split()
+    return " ".join(p for p in palavras if p not in STOPWORDS)
+
+
+@lru_cache(maxsize=32)
+def _compilar_equivalencias_itens(
+    itens: tuple[tuple[str, str], ...],
+) -> dict[str, str]:
+    return {
+        _normalizar_chave(origem): _normalizar_chave(destino)
+        for origem, destino in itens
+    }
+
+
+def compilar_equivalencias(equivalencias: Mapping[str, str]) -> dict[str, str]:
+    """Pré-compila em nível de módulo o mapa normalizado de equivalências."""
+    return _compilar_equivalencias_itens(tuple(sorted(equivalencias.items())))
+
+
 def normalizar_defeito(
     texto: str, equivalencias: Mapping[str, str] | None = None
 ) -> str:
@@ -47,17 +72,9 @@ def normalizar_defeito(
     Se a chave estiver em ``equivalencias`` (também normalizadas), devolve a
     chave do nome cadastrado equivalente.
     """
-    sem_acento = (
-        unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
-    )
-    palavras = _NAO_ALFANUM.sub(" ", sem_acento.upper()).split()
-    chave = " ".join(p for p in palavras if p not in STOPWORDS)
+    chave = _normalizar_chave(texto)
     if equivalencias:
-        mapa = {
-            normalizar_defeito(origem): normalizar_defeito(destino)
-            for origem, destino in equivalencias.items()
-        }
-        return mapa.get(chave, chave)
+        return compilar_equivalencias(equivalencias).get(chave, chave)
     return chave
 
 

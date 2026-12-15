@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 from apscheduler.triggers.cron import CronTrigger
@@ -17,7 +18,6 @@ _SLUGS = (
     "rama-risco-atraso",
     "rama-pulmao-autonomia",
     "gargalo-receitas-tingimento",
-    "quimicos-ruptura-compra",
     "qualidade-separacao-montagem",
     "qualidade-pecas-restricao-montagem",
     "fila-maquina-tingimento",
@@ -26,7 +26,7 @@ _SLUGS = (
     "quimicos-atributo-4",
 )
 
-_COR_HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_PLACEHOLDER_RE = re.compile(r"\{([A-Z0-9_]+)(?:\|[a-z_]+)?\}")
 _SQL_COMMENT_OR_STR_RE = re.compile(
     r"('(?:''|[^'])*')|(/\*.*?\*/)|(--[^\r\n]*)",
     flags=re.DOTALL,
@@ -62,16 +62,44 @@ def test_consulta_promovida_artefatos_obrigatorios_existem(slug: str) -> None:
     assert (pasta / cfg.consulta).is_file()
 
 
+def _colunas_referenciadas(cfg: Any) -> set[str]:
+    exc = cfg.excecao
+    cols = {c.col for c in exc.colunas_card}
+    cols |= {r.coluna for r in exc.severidade}
+    cols |= {o.coluna for o in exc.ordenar_por}
+    cols |= {k.agg.split(":", 1)[1] for k in exc.kpis_card if ":" in k.agg}
+    cols |= set(_PLACEHOLDER_RE.findall(exc.legenda_destaque or ""))
+    if exc.sublinha_coluna:
+        cols.add(exc.sublinha_coluna)
+    return cols
+
+
 @pytest.mark.unitario
 @pytest.mark.parametrize("slug", _SLUGS)
-def test_consulta_promovida_painel_e_cor_header_validos(slug: str) -> None:
-    cfg = carregar_config(_REPO_ROOT / "Consultas Promovidas" / slug / "promocao.json")
+def test_consulta_promovida_card_declarado_e_coerente_com_sql(slug: str) -> None:
+    """Card do grupo de alertas (12/12/2026): natureza, verbo, sigla e colunas tipadas."""
+    pasta = _REPO_ROOT / "Consultas Promovidas" / slug
+    cfg = carregar_config(pasta / "promocao.json")
+    manifesto = json.loads(
+        (pasta / "automation.manifest.json").read_text(encoding="utf-8-sig")
+    )
     assert len(cfg.painel.colunas) > 0, f"{slug}: painel.colunas vazio"
     assert cfg.excecao is not None, f"{slug}: excecao ausente"
-    assert cfg.excecao.cor_header is not None, f"{slug}: cor_header ausente"
-    assert _COR_HEX_RE.fullmatch(
-        cfg.excecao.cor_header
-    ), f"{slug}: cor_header invalido ({cfg.excecao.cor_header})"
+    assert cfg.sigla == manifesto["id"], f"{slug}: sigla difere do manifesto"
+    assert cfg.excecao.natureza in {"erro", "prazo", "acao"}
+    assert cfg.excecao.verbo != "ALERTA", f"{slug}: verbo não declarado"
+    if cfg.modo == "sombra":
+        assert (
+            cfg.excecao.setor_destino
+        ), f"{slug}: setor_destino ausente (selo de sombra)"
+    assert all(c.tipo != "auto" for c in cfg.excecao.colunas_card), slug
+    sql = _remover_comentarios_sql(
+        (pasta / cfg.consulta).read_text(encoding="utf-8-sig")
+    ).upper()
+    ausentes = sorted(
+        c for c in _colunas_referenciadas(cfg) if not re.search(rf"\b{c}\b", sql)
+    )
+    assert not ausentes, f"{slug}: colunas do card fora da consulta: {ausentes}"
 
 
 @pytest.mark.unitario

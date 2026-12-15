@@ -1,5 +1,6 @@
 {
   "slug": "rama-pulmao-autonomia",
+  "sigla": "CP-02",
   "nome": "Pulmao e Autonomia Ramas",
   "consulta": "consulta.sql",
   "modo": "sombra",
@@ -31,7 +32,14 @@
   },
   "excecao": {
     "titulo_alerta": "Pulmão e Autonomia das Ramas",
-    "cor_header": "#F59E0B",
+    "natureza": "prazo",
+    "verbo": "ABASTECER",
+    "assunto": "Ramas · pulmão baixo",
+    "itens": [
+      "rama",
+      "ramas"
+    ],
+    "setor_destino": "PCP",
     "condicoes": [
       {
         "coluna": "LOCALIZACAO_FISICA_WIP",
@@ -46,11 +54,60 @@
     ],
     "renotificar_apos_horas": 6,
     "colunas_card": [
-      "RAMA",
-      "CODIGO_FASE",
-      "AUTONOMIA_HORAS",
-      "TOTAL_KG",
-      "QTD_OBS"
-    ]
+      {
+        "col": "RAMA",
+        "rotulo": "Rama",
+        "tipo": "id"
+      },
+      {
+        "col": "CODIGO_FASE",
+        "rotulo": "Fase",
+        "tipo": "id"
+      },
+      {
+        "col": "AUTONOMIA_HORAS",
+        "rotulo": "Autonomia",
+        "tipo": "horas"
+      },
+      {
+        "col": "TOTAL_KG",
+        "rotulo": "Kg no pulmão",
+        "tipo": "kg"
+      },
+      {
+        "col": "QTD_OBS",
+        "rotulo": "OBs",
+        "tipo": "numero"
+      }
+    ],
+    "severidade": [
+      {
+        "coluna": "AUTONOMIA_HORAS",
+        "op": "lt",
+        "valor": 3,
+        "nivel": "vermelho"
+      },
+      {
+        "coluna": "AUTONOMIA_HORAS",
+        "op": "lt",
+        "valor": 6,
+        "nivel": "ambar"
+      }
+    ],
+    "ordenar_por": [
+      {
+        "coluna": "AUTONOMIA_HORAS",
+        "desc": false
+      }
+    ],
+    "kpis_card": [
+      {
+        "agg": "min:AUTONOMIA_HORAS",
+        "rotulo": "menor autonomia {v}",
+        "tipo": "horas",
+        "manchete": true
+      }
+    ],
+    "legenda_destaque": "{RAMA} · autonomia {AUTONOMIA_HORAS} · {TOTAL_KG} · OBs {QTD_OBS}"
   }
 }

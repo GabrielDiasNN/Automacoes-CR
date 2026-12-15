@@ -877,7 +877,10 @@ def test_legendas_separadas_filiais_e_clientes() -> None:
     assert "*VENDAS PROGRAMADAS · FILIAIS (1/2)*" in cap1
     assert "🔴 *Atrasado" in cap1
     assert "🟠 *Hoje" in cap1
-    assert "🔎 *OBs (" in cap1
+    assert "CARUARU1/PE (0%)" in cap1
+    assert "SAO PAULO2/SP (0%), APUCARANA1/PR (0%)" in cap1
+    assert "🔎 *OBs (" not in cap1
+    assert "⚠️ *Foco:*" not in cap1
     assert "compl" not in cap1.lower()
 
     cap2 = fmt.build_message(
@@ -949,7 +952,8 @@ def test_legenda_limite_chars_e_estado_corrompido(tmp_path: Path) -> None:
         res_muitas, page_info=(1, 1), all_rows=res_muitas["rows"]
     )
     assert len(legenda) <= fmt.MAX_MESSAGE_CHARS
-    assert "... (+" in legenda
+    assert "🟠 *Hoje (01/12):* 420 OBs" in legenda
+    assert "🔎 *OBs (" not in legenda
 
     state_null = tmp_path / "state_null.json"
     state_null.write_text("null", encoding="utf-8")
@@ -1077,3 +1081,57 @@ def test_fatiar_estado_e_d1_sem_mudanca_por_bloco() -> None:
         )
         is True
     )
+
+
+def test_legenda_normaliza_janela_nula_ou_vazia_para_d0() -> None:
+    _, _, fmt, _ = _carregar_opc()
+    payload: dict[str, Any] = {
+        "data_operacional": "2026-12-01",
+        "placar_filiais": [
+            {
+                "janela": "D0",
+                "filial": "BLUMENAU/SC",
+                "expedirem": "20261201",
+                "prontas": 1,
+                "total": 2,
+            }
+        ],
+        "rows": [
+            {
+                "NUMERO_OB": "195801",
+                "JANELA": None,
+                "FILIAL": "BLUMENAU/SC",
+                "EXPEDIREM": "20261201",
+                "QT_KILOS": 100.0,
+            },
+            {
+                "NUMERO_OB": "195802",
+                "JANELA": "",
+                "FILIAL": "CARUARU1/PE",
+                "EXPEDIREM": "20261201",
+                "QT_KILOS": 50.0,
+            },
+        ],
+    }
+    msg = fmt.build_message(
+        payload,
+        page_info=(1, 1),
+        all_rows=payload["rows"],
+        tipo_card="FILIAL",
+    )
+    assert "🟠 *Hoje (01/12):* 2 OBs · 150 kg — BLUMENAU/SC (50%), CARUARU1/PE" in msg
+
+    payload_cli: dict[str, Any] = {
+        "data_operacional_clientes": "2026-12-01",
+        "placar_clientes": [],
+        "rows": [
+            {
+                "NUMERO_OB": "195803",
+                "CLIENTE": "FIRENZE",
+                "EXPEDIREM": "20261201",
+                "QT_KILOS": 25.0,
+            }
+        ],
+    }
+    msg_cli = fmt.build_message(payload_cli, tipo_card="CLIENTE")
+    assert "🟠 *Hoje (01/12):* 1 OB · 25 kg — FIRENZE" in msg_cli

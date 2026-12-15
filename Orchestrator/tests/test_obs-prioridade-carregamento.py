@@ -796,7 +796,8 @@ def test_card_padrao_claro_mpt_sem_zebra_e_total_geral(
 
     textos = {t for t, _, _, _ in desenhos}
     assert "Total Geral (4 OBs)" in textos
-    assert "CQ: NC: MANCHA (TINTURARIA)" in textos
+    assert "CQ · NC" in textos
+    assert "NC: MANCHA (TINTURARIA)" in textos
     assert "4 OBs em alerta" in textos
     assert not any(t.startswith("Exibindo ") and t.endswith("OB(s)") for t in textos)
     chrome_fn = acessar_privado(card_mod, "_build_opc_chrome")
@@ -817,18 +818,6 @@ def test_card_padrao_claro_mpt_sem_zebra_e_total_geral(
 
 def test_opc_foco_datas_e_valores_nao_finitos(tmp_path: Path) -> None:
     fmt = _load_opc_format()
-    rows_foco = [
-        {
-            "NUMERO_OB": 1000 + i,
-            "JANELA": "ATRASADO",
-            "CQ_DETALHE": "NC: MANCHA" if i < 6 else "",
-        }
-        for i in range(7)
-    ]
-    foco = acessar_privado(fmt, "_build_foco_line")(rows_foco)
-    assert foco is not None
-    assert "7 atrasadas (" in foco and "+2" in foco
-    assert "6 NC CQ (" in foco and "+1" in foco
 
     rows_datas = [
         {"EXPEDIREM": "20261201", "FILIAL": "APUCARANA1/PR", "QT_KILOS": 10.0},
@@ -1074,12 +1063,20 @@ def test_opc_sanitize_default_vazio_tags_plus_n_e_limpeza_exit2(
     textos_borda = [t for t, _, _, _ in desenhos]
     assert any(t.startswith("+") and t[1:].isdigit() for t in textos_borda)
     assert "NAO DEVE APARECER" not in textos_borda
-    assert textos_borda.count("0,0") >= 2
+    assert textos_borda.count("0,0") >= 1
+    assert "2 OB(s) · 0 pçs · 0,0 kg" in textos_borda
+    assert "Subtotal: 2 OB(s) · 0 pçs · 0,0 kg" in textos_borda
+    assert any("Total página: 0 pçs · 0,0 kg" in t for t in textos_borda)
+    assert not any("- kg" in t for t in textos_borda)
 
-    # rows=None nao quebra build_card_image
+    # rows=None nao quebra build_card_image e preserva "0,0 kg" no rodape
+    desenhos.clear()
     fmt.build_card_image(
         {"rows": None, "contagem_janelas": None}, str(tmp_path / "vazio.png")
     )
+    textos_vazio = [t for t, _, _, _ in desenhos]
+    assert any("Total página: 0 pçs · 0,0 kg" in t for t in textos_vazio)
+    assert not any("- kg" in t for t in textos_vazio)
 
     # format_message.main() com exit 2 limpa artefatos obsoletos
     stale_page = tmp_path / "card_01.png"
@@ -1093,3 +1090,99 @@ def test_opc_sanitize_default_vazio_tags_plus_n_e_limpeza_exit2(
     assert not paths["card"].exists()
     assert not paths["message"].exists()
     assert not paths["manifest"].exists()
+
+
+def _cq_row(ob: str, cq_detalhe: Any, *, zero_qtd: bool = False) -> dict[str, Any]:
+    row = _make_card_row(
+        ob=ob,
+        janela="D0",
+        destino="FILIAL",
+        filial="BLUMENAU/SC",
+        expedirem="20261201",
+        fase=160,
+        descr_fase="CDQ-CQ",
+        tags=["NC CQ"] if not zero_qtd else ["NOVA"],
+    )
+    row["CQ_DETALHE"] = cq_detalhe
+    if zero_qtd:
+        row["QT_PECAS"] = 0
+        row["QT_KILOS"] = float("nan")
+    return row
+
+
+def test_opc_cq_detalhe_multilinha_sem_valueerror(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fmt = _load_opc_format()
+    card_mod = sys.modules["opc.card"]
+    desenhos = _spy_draw_texts(fmt, monkeypatch)
+
+    row_multilinha = _cq_row("195950", 'NC: MANCHA\nObs: "REPROCESSO"\r\nURGENTE')
+    out_png = tmp_path / "opc_cq_multilinha.png"
+    fmt.build_card_image(
+        {
+            "data_operacional": "2026-12-01",
+            "contagem_janelas": {"D0": 1},
+            "rows": [row_multilinha],
+        },
+        str(out_png),
+    )
+    assert out_png.is_file()
+    with Image.open(out_png) as img:
+        assert img.format == "PNG"
+    textos = [t for t, _, _, _ in desenhos]
+    assert "CQ · NC" in textos
+    assert "NC: MANCHA Obs: 'REPROCESSO' URGENTE" in textos
+
+    # Resiliencia direta de _draw_cq_subrow contra texto multilinha
+    canvas = Image.new("RGB", (card_mod.CARD_W * card_mod.SCALE, 100))
+    desenhos.clear()
+    next_y = acessar_privado(card_mod, "_draw_cq_subrow")(
+        fmt.ImageDraw.Draw(canvas),
+        (
+            "ATENÇÃO:" + "\nCONFERIR\r\nPESO",
+            10,
+            card_mod.IND_D0,
+            card_mod.COLUMN_SPECS_FILIAL,
+        ),
+        acessar_privado(card_mod, "_load_fonts")(),
+    )
+    assert next_y == 10 + card_mod.SUBROW_CQ_H
+    assert "ATENÇÃO: CONFERIR PESO" in [t for t, _, _, _ in desenhos]
+
+
+def test_opc_cq_detalhe_espacos_e_nan_totais_zero_kg(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fmt = _load_opc_format()
+    card_mod = sys.modules["opc.card"]
+    desenhos = _spy_draw_texts(fmt, monkeypatch)
+
+    rows_vazias = [
+        _cq_row("195951", "  \n\t  ", zero_qtd=True),
+        _cq_row("195952", None, zero_qtd=True),
+    ]
+    rows_misto = [_cq_row("195950", "NC: MANCHA\nURGENTE"), *rows_vazias]
+    layout_misto = acessar_privado(card_mod, "_compute_layout_y")(
+        rows_misto, [], acessar_privado(card_mod, "_agrupar_janela_fase")(rows_misto)
+    )
+    layout_sem_sub = acessar_privado(card_mod, "_compute_layout_y")(
+        rows_vazias, [], acessar_privado(card_mod, "_agrupar_janela_fase")(rows_vazias)
+    )
+    assert layout_misto[2] - layout_sem_sub[2] == card_mod.ROW_H + card_mod.SUBROW_CQ_H
+
+    fmt.build_card_image(
+        {
+            "data_operacional": "2026-12-01",
+            "contagem_janelas": {"D0": 2},
+            "rows": rows_vazias,
+        },
+        str(tmp_path / "opc_cq_vazio.png"),
+    )
+    textos_sem_cq = [t for t, _, _, _ in desenhos]
+    assert "CQ · NC" not in textos_sem_cq
+    assert "CQ · ATENÇÃO" not in textos_sem_cq
+    assert "2 OB(s) · 0 pçs · 0,0 kg" in textos_sem_cq
+    assert "Subtotal: 2 OB(s) · 0 pçs · 0,0 kg" in textos_sem_cq
+    assert any("Total página: 0 pçs · 0,0 kg" in t for t in textos_sem_cq)
+    assert not any("- kg" in t for t in textos_sem_cq)

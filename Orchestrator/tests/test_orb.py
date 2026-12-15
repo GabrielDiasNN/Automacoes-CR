@@ -1627,11 +1627,10 @@ def test_build_message_monta_o_template_do_grupo() -> None:
     msg = module.build_message(
         {"rows": [_row_mensagem()], "resumo": {"tempo_consulta_ms": 1200}}
     )
-    assert "Depósito 95 - OBs Restrição Branco" in msg
-    assert (
-        "• *OB 1001* (Art. 489 · Red. 12345) — 50 pçs → usar 50 restr. (Completa)"
-        in msg
+    assert msg.startswith(
+        "🟦 *MONTAR C/ RESTRITAS · Branco* · ORB-07 · 1 OB · 50 restr."
     )
+    assert "• *OB 1001* — usar 50 restr. (completa · Art. 489 · Red. 12345)" in msg
 
 
 def test_build_message_corta_campos_de_auditoria_e_redundancias() -> None:
@@ -1728,7 +1727,7 @@ def test_build_message_agrega_multiplas_obs_na_ordem_recebida() -> None:
             "resumo": {"tempo_consulta_ms": 10},
         }
     )
-    assert "2 OBs prontas" in msg
+    assert "· ORB-07 · 2 OBs · 100 restr." in msg
     assert msg.index("*OB 2*") < msg.index("*OB 1*")
 
 
@@ -1900,7 +1899,9 @@ def test_format_message_anti_colisao_restricoes_longas_e_centralizacao(
     scale = module.SCALE
     with Image.new("RGB", (module.CARD_W * scale, 160)) as probe:
         draw = module.ImageDraw.Draw(probe)
-        acao_item = next(item for item in desenhos if "usar " in item[2])
+        acao_item = next(
+            item for item in desenhos if re.match(r"^\d+ restr\.", item[2])
+        )
         ob_item = next(item for item in desenhos if item[2].startswith("OB "))
         ob_bbox = draw.textbbox((ob_item[0], ob_item[1]), ob_item[2], font=ob_item[3])
         limite_x = acao_item[0] - module.COL_GAP * scale
@@ -1914,11 +1915,14 @@ def test_format_message_anti_colisao_restricoes_longas_e_centralizacao(
             == ""
         )
 
-        header_item = next(item for item in desenhos if "Depósito 95" in item[2])
+        header_item = next(item for item in desenhos if "MONTAR" in item[2])
         hb = draw.textbbox(
             (header_item[0], header_item[1]), header_item[2], font=header_item[3]
         )
-        assert hb[1] >= 0 and hb[3] <= module.HEADER_H * scale
+        assert (
+            hb[1] >= module.PAD * scale
+            and hb[3] <= (module.PAD + module.HEADER_H) * scale
+        )
 
 
 def test_format_message_teto_altura_e_legenda(tmp_path: Path) -> None:
@@ -2165,7 +2169,7 @@ def test_build_message_status_parcial_explica_o_complemento() -> None:
         }
     )
     assert (
-        "• *OB 185719* (Art. 489 · Red. 26) — 55 pçs → usar 5 restr. + 50 s/ restr."
+        "• *OB 185719* — usar 5 restr. + 50 s/ restr. (parcial · Art. 489 · Red. 26)"
         in msg
     )
     assert "Completa" not in msg
@@ -2185,7 +2189,7 @@ def test_build_message_status_parcial_formata_quantidades_unitarias() -> None:
             ]
         }
     )
-    assert "50 pçs → usar 1 restr. + 49 s/ restr." in msg
+    assert "— usar 1 restr. + 49 s/ restr. (parcial" in msg
 
     unica_faltante = module.build_message(
         {
@@ -2199,7 +2203,7 @@ def test_build_message_status_parcial_formata_quantidades_unitarias() -> None:
             ]
         }
     )
-    assert "50 pçs → usar 49 restr. + 1 s/ restr." in unica_faltante
+    assert "— usar 49 restr. + 1 s/ restr. (parcial" in unica_faltante
 
 
 def test_build_message_status_integral_quando_nada_falta() -> None:
@@ -2213,12 +2217,12 @@ def test_build_message_status_integral_quando_nada_falta() -> None:
             ]
         }
     )
-    assert "50 pçs → usar 50 restr. (Completa)" in msg
+    assert "— usar 50 restr. (completa" in msg
     assert "s/ restr." not in msg
 
 
 def test_build_message_subtitulo_conta_completas_e_parciais() -> None:
-    """Com parcial na lista, '2 OBs prontas para montagem' seria falso."""
+    """Com parcial na lista, cada linha diz o status e nada diz 'prontas'."""
     module = _load_module("format_message", AUTOMATION_DIR / "format_message.py")
     msg = module.build_message(
         {
@@ -2232,7 +2236,10 @@ def test_build_message_subtitulo_conta_completas_e_parciais() -> None:
             ]
         }
     )
-    assert "2 OBs com peças restritas disponíveis (1 completa, 1 parcial)" in msg
+    assert "· ORB-07 · 2 OBs · 55 restr. + 45 s/ restr." in msg
+    assert "*OB 1* — usar 50 restr. (completa" in msg
+    assert "*OB 2* — usar 5 restr. + 45 s/ restr. (parcial" in msg
+    assert "pronta" not in msg
 
 
 # --------------------------------------------------------------------------
@@ -2411,7 +2418,7 @@ def test_build_message_status_parcial_diz_que_o_complemento_existe() -> None:
             ]
         }
     )
-    assert "55 pçs → usar 53 restr. + 2 s/ restr." in msg
+    assert "— usar 53 restr. + 2 s/ restr. (parcial" in msg
 
 
 # --------------------------------------------------------------------------
@@ -2673,3 +2680,19 @@ def test_card_render_sanitize_text_e_monkeypatch_max_chars(
     msg = module.build_message({"rows": rows})
     assert len(msg) <= 260
     assert "… e mais" in msg
+
+
+def test_format_message_aceita_rows_none(tmp_path: Path) -> None:
+    """Payload com `rows: None` nao deve falhar em legenda, card nem render_caption."""
+    module = _load_module("format_message", AUTOMATION_DIR / "format_message.py")
+    payload: dict[str, Any] = {"rows": None}
+
+    msg = module.build_message(payload)
+    assert "ORB-07" in msg
+
+    caption = acessar_privado(module, "_render_caption_orb")(payload, None, None)
+    assert caption == msg
+
+    out_path = tmp_path / "card_rows_none.png"
+    module.build_card_image(payload, str(out_path))
+    assert out_path.exists() and out_path.stat().st_size > 0

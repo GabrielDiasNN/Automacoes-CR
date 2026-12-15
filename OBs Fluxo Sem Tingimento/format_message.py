@@ -1,5 +1,5 @@
 # {
-#   "version": "3.0.0",
+#   "version": "4.0.0",
 #   "contract": "exit-0=cards-e-manifesto-gerados, exit-2=nada-a-enviar, exit-1=erro",
 #   "description": "Le ofst_result.json e gera card(s) PNG 2x e cards_manifest.json"
 # }
@@ -12,7 +12,6 @@ com legenda pesquisavel no WhatsApp e grava `cards_manifest.json`.
 
 import os
 import sys
-from datetime import datetime
 from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
@@ -32,7 +31,6 @@ from card_pagination import (
 )
 from card_render import (
     LIGHT_BG_CANVAS,
-    LIGHT_BG_HEADER_BOX,
     LIGHT_BG_SECTION_TITLE,
     LIGHT_BORDER_GRID,
     LIGHT_BORDER_PANEL,
@@ -44,7 +42,6 @@ from card_render import (
     SCALE,
     SUMMARY_ROW_H,
     TINT_BLUE_LIGHT,
-    TINT_GREEN_LIGHT,
     CardBox,
     CardHeaderSpec,
     FontType,
@@ -115,24 +112,20 @@ def _fmt_numero_ob(row: dict[str, Any]) -> str:
     return _sanitize_text(row.get("NUMERO_OB"))
 
 
-def _fmt_artigo(valor: Any) -> str:
-    """Artigo cru e texto alfanumerico no Oracle ('0A231'); exibe sem truncar.
+SIGLA = "OFST-06"
+VERBO = "MONTAR"
+TITULO = f"{VERBO} · Fluxo sem tingimento"
 
-    Codigo composto apenas por digitos ASCII continua saindo sem os zeros a
-    esquerda, como quando o campo ainda era coagido para int — a mudanca de
-    tipo em `coerce_ob_row` nao deve alterar a mensagem que a Expedicao ja conhece.
-    """
-    texto = _sanitize_text(valor, default="")
-    if not texto:
-        return "—"
-    if texto.isascii() and texto.isdigit():
-        return str(int(texto))
-    return texto
+_fmt_artigo = cr.fmt_artigo
+
+
+def _total_pecas(rows: list[dict[str, Any]]) -> int:
+    return sum(_coerce_nonneg_int(row.get("TOTAL_PECAS")) for row in rows)
 
 
 def _fmt_acao_pecas(row: dict[str, Any]) -> str:
-    total = _coerce_nonneg_int(row.get("TOTAL_PECAS"))
-    return f"{total} pçs → pronta p/ montagem"
+    """Número de ação da linha: o status "pronta" já está no título do card."""
+    return cr.fmt_pcs(_coerce_nonneg_int(row.get("TOTAL_PECAS")))
 
 
 def _bloco_ob(row: dict[str, Any]) -> str:
@@ -140,7 +133,21 @@ def _bloco_ob(row: dict[str, Any]) -> str:
     reduzido = _fmt_reduzido(row)
     numero_ob = _fmt_numero_ob(row)
     return (
-        f"• *OB {numero_ob}* (Art. {artigo} · Red. {reduzido}) — {_fmt_acao_pecas(row)}"
+        f"• *OB {numero_ob}* — montar {_fmt_acao_pecas(row)} "
+        f"(Art. {artigo} · Red. {reduzido})"
+    )
+
+
+def _totais(
+    rows: list[dict[str, Any]],
+    page_info: tuple[int, int] | None,
+    total_batch_obs: int | None,
+) -> str:
+    return cr.totais_cabecalho(
+        len(rows),
+        total_batch_obs,
+        cr.fmt_pcs(_total_pecas(rows)),
+        page_info is not None,
     )
 
 
@@ -149,19 +156,13 @@ def _build_message_header(
     page_info: tuple[int, int] | None = None,
     total_batch_obs: int | None = None,
 ) -> str:
-    if page_info is not None:
-        page_idx, total_pages = page_info
-        total_geral = total_batch_obs if total_batch_obs is not None else len(rows)
-        ob_label = "OB pronta" if len(rows) == 1 else "OBs prontas"
-        return (
-            f"🎯 *Depósito 95 - OBs Fluxo Sem Tingimento* _(Página {page_idx}/{total_pages})_\n"
-            f"_{len(rows)} {ob_label} nesta página · {total_geral} no total_"
-        )
-
-    titulo = "🎯 *Depósito 95 - OBs Fluxo Sem Tingimento*"
-    if len(rows) > 1:
-        titulo += f"\n_{len(rows)} OBs prontas para montagem_"
-    return titulo
+    return cr.titulo_legenda(
+        cr.EMOJI_ACAO,
+        SIGLA,
+        TITULO,
+        _totais(rows, page_info, total_batch_obs),
+        page_info,
+    )
 
 
 def build_message(
@@ -172,7 +173,7 @@ def build_message(
     truncate: bool = True,
 ) -> str:
     """Monta a legenda enxuta enviada junto com o card PNG. Funcao pura."""
-    rows: list[dict[str, Any]] = payload.get("rows", [])
+    rows: list[dict[str, Any]] = payload.get("rows") or []
     titulo = _build_message_header(rows, page_info, total_batch_obs)
 
     linhas = [_bloco_ob(row) for row in rows]
@@ -188,25 +189,11 @@ def _build_header_spec(
     page_info: tuple[int, int] | None,
     total_batch_obs: int | None,
 ) -> CardHeaderSpec:
-    total_obs = len(rows)
-    total_pecas = sum(_coerce_nonneg_int(row.get("TOTAL_PECAS")) for row in rows)
-    if page_info is not None:
-        total_geral = total_batch_obs if total_batch_obs is not None else total_obs
-        right_text = (
-            f"Pág. {page_info[0]}/{page_info[1]} · {total_obs} de {total_geral} OBs"
-        )
-        right_sub = f"{total_pecas} pçs nesta página"
-    else:
-        right_text = (
-            f"{total_obs} OB pronta" if total_obs == 1 else f"{total_obs} OBs prontas"
-        )
-        right_sub = f"{total_pecas} pçs no total"
     return CardHeaderSpec(
-        title="Depósito 95 · OBs Fluxo Sem Tingimento",
-        subtitle="Fluxo 204 sem tingimento · prontas para montagem",
-        right_text=f"{right_text} · {right_sub}",
-        accent=LIGHT_BG_HEADER_BOX,
-        right_sub=right_sub,
+        title=TITULO,
+        subtitle=f"{SIGLA} · Depósito 95 · fluxo 204 · prontas para montagem",
+        right_text=_totais(rows, page_info, total_batch_obs),
+        accent=cr.NATUREZA_ACAO,
     )
 
 
@@ -215,7 +202,7 @@ def _fmt_kg_prog(row: dict[str, Any]) -> str:
     kg = cr.coerce_nonneg_float(raw)
     if kg <= 0:
         return ""
-    return f"{round(kg):,} kg prog.".replace(",", ".")
+    return f"{round(kg):,} kg".replace(",", ".")
 
 
 def _fmt_detalhe_direita(row: dict[str, Any]) -> str:
@@ -225,7 +212,7 @@ def _fmt_detalhe_direita(row: dict[str, Any]) -> str:
         partes.append(kg_txt)
     saldo = _coerce_nonneg_int(row.get("QTD_PECAS_DISPONIVEIS"))
     if saldo > 0:
-        partes.append(f"Saldo dep.: {saldo} pçs")
+        partes.append(f"saldo {cr.fmt_pcs(saldo)}")
     return " · ".join(partes)
 
 
@@ -291,23 +278,7 @@ def _draw_ob_line1(
         return
     draw.text((left_x, line1_y), ob_txt, font=fonts["ob"], fill=LIGHT_TEXT_PRIMARY)
     cur_x = left_x + _text_width(draw, ob_txt, fonts["ob"]) + cr.scale_px(8)
-
-    pill_txt = "PRONTA"
-    pill_w = _text_width(draw, pill_txt, fonts["tag"]) + cr.scale_px(14)
     pill_h = cr.scale_px(19)
-    if cur_x + pill_w <= left_x + max_left_w:
-        cr.draw_soft_pill(
-            draw,
-            PillSpec(
-                box=(cur_x, line1_y + cr.scale_px(1), pill_w, pill_h),
-                texto=pill_txt,
-                style=TINT_GREEN_LIGHT,
-                radius=4,
-            ),
-            fonts["tag"],
-        )
-        cur_x += pill_w + cr.scale_px(8)
-
     _draw_artigo_reduzido_pill(
         draw,
         row,
@@ -370,7 +341,7 @@ def _draw_ob_row(
 
     det_fit = _truncate_text(
         draw,
-        f"{_sanitize_text(row.get('NOME_CLIENTE'))}  ·  Entrega: {_fmt_entrega(row.get('DT_ENTREGA'))}",
+        f"{_sanitize_text(row.get('NOME_CLIENTE'))}  ·  Entr. {cr.fmt_entrega_curta(row.get('DT_ENTREGA'))}",
         fonts["secundaria"],
         max_left_w,
     )
@@ -387,12 +358,8 @@ def _build_footer_texts(
     rows: list[dict[str, Any]],
     page_info: tuple[int, int] | None,
 ) -> tuple[str, str]:
-    n_obs = len(rows)
-    total_pecas = sum(_coerce_nonneg_int(row.get("TOTAL_PECAS")) for row in rows)
-    left = f"OFST-06 · {n_obs} {'OB' if n_obs == 1 else 'OBs'} · {total_pecas} pçs p/ montagem"
-    agora = datetime.now().strftime("%d/%m/%Y %H:%M")
-    right = f"Pág. {page_info[0]}/{page_info[1]} · {agora}" if page_info else agora
-    return left, right
+    del rows  # os totais ficam só no cabeçalho
+    return cr.rodape_tecnico(SIGLA, page_info)
 
 
 def _load_ofst_fonts() -> dict[str, FontType]:
@@ -409,7 +376,7 @@ def build_card_image(
     total_batch_obs: int | None = None,
 ) -> None:
     """Gera o card PNG 2x consolidado das OBs notificadas no ciclo de forma atômica."""
-    rows: list[dict[str, Any]] = payload.get("rows", [])
+    rows: list[dict[str, Any]] = payload.get("rows") or []
     visible_rows = rows[:MAX_CARD_ROWS]
     omitted = len(rows) - len(visible_rows)
     row_h, total_h = cr.whatsapp_safe_layout(
@@ -496,7 +463,7 @@ def _render_caption_ofst(
     msg = build_message(
         payload, page_info=page_info, total_batch_obs=total_batch_obs, truncate=False
     )
-    if len(payload.get("rows", [])) <= 1 and len(msg) > MAX_MESSAGE_CHARS:
+    if len(payload.get("rows") or []) <= 1 and len(msg) > MAX_MESSAGE_CHARS:
         return build_message(
             payload, page_info=page_info, total_batch_obs=total_batch_obs, truncate=True
         )

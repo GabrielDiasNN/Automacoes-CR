@@ -1,5 +1,6 @@
 {
   "slug": "sentinela-preco-zero-pedidos",
+  "sigla": "CP-09",
   "nome": "Sentinela Preco Zero Pedidos",
   "consulta": "consulta.sql",
   "modo": "sombra",
@@ -30,7 +31,14 @@
   },
   "excecao": {
     "titulo_alerta": "Pedido Aberto com Preço R$ 0,01",
-    "cor_header": "#A78BFA",
+    "natureza": "erro",
+    "verbo": "CORRIGIR PREÇO",
+    "assunto": "Pedidos com preço ≤ R$ 0,01",
+    "itens": [
+      "item de pedido",
+      "itens de pedido"
+    ],
+    "setor_destino": "Comercial",
     "condicoes": [
       {
         "coluna": "VLDIGITACAO",
@@ -40,13 +48,48 @@
     ],
     "renotificar_apos_horas": 24,
     "colunas_card": [
-      "CDPEDIDO",
-      "PEDIDOCLIENTE",
-      "NOME_FANTASIA",
-      "CDITEMPEDIDO",
-      "DSPRODUTO",
-      "VLDIGITACAO",
-      "VLPADRAO"
-    ]
+      {
+        "col": "CDPEDIDO",
+        "rotulo": "Pedido",
+        "tipo": "id"
+      },
+      {
+        "col": "CDITEMPEDIDO",
+        "rotulo": "Item",
+        "tipo": "id"
+      },
+      {
+        "col": "PEDIDOCLIENTE",
+        "rotulo": "Ped. cliente",
+        "tipo": "texto"
+      },
+      {
+        "col": "NOME_FANTASIA",
+        "rotulo": "Cliente",
+        "tipo": "texto"
+      },
+      {
+        "col": "DSPRODUTO",
+        "rotulo": "Produto",
+        "tipo": "texto"
+      },
+      {
+        "col": "VLDIGITACAO",
+        "rotulo": "Digitado",
+        "tipo": "moeda"
+      },
+      {
+        "col": "VLPADRAO",
+        "rotulo": "Padrão",
+        "tipo": "moeda"
+      }
+    ],
+    "ordenar_por": [
+      {
+        "coluna": "CDPEDIDO",
+        "desc": false
+      }
+    ],
+    "legenda_destaque": "{CDPEDIDO}/{CDITEMPEDIDO} · {NOME_FANTASIA} · {DSPRODUTO} · {VLDIGITACAO}"
   }
 }

@@ -43,11 +43,16 @@ $script:SkipPathFragments = @(
     "obs_state.json",
     "obs_seen_state.json",
     "mpt_state.json",
+    "msq_state.json",
+    "cq_state.json",
+    "seen_state.json",
     "ofst_result.json",
     "orb_result.json",
     "opc_result.json",
     "obs_result.json",
     "mpt_result.json",
+    "msq_result.json",
+    "cq_result.json",
     "rb_result.json",
     "re_result.json",
     "send_result.json",
@@ -58,7 +63,8 @@ $script:SkipPathFragments = @(
     "OBs Restricao Branco\message.txt",
     "OBs Prioridade Carregamento\message.txt",
     "Mix Programacoes Tingimento\message.txt",
-    "Montagem Segunda Qualidade\message.txt"
+    "Montagem Segunda Qualidade\message.txt",
+    "Controle de Quimicos\message.txt"
 )
 
 function Convert-ToRelativePath {

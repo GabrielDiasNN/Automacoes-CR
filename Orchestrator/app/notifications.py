@@ -12,6 +12,7 @@ Protecoes:
 """
 
 import concurrent.futures
+import html
 import logging
 import os
 import subprocess
@@ -64,6 +65,8 @@ _MAX_TRACKED = 500
 # Estado: {automation_id: {"count": int, "last_sent": float}}
 _alert_state: dict[int, dict[str, Any]] = {}
 _state_lock = threading.Lock()
+_state_cv = threading.Condition(_state_lock)
+_in_flight: set[int] = set()
 
 PROJECT_ROOT = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -101,34 +104,44 @@ def _get_cooldown(fail_count: int) -> int:
     return COOLDOWN_TIERS[0][1]
 
 
+def _is_throttled_unlocked(automation_id: int) -> bool:
+    """Verifica se o alerta esta em cooldown. Requer `_state_lock` adquirido."""
+    state = _alert_state.get(automation_id, {"count": 0, "last_sent": 0.0})
+    cooldown = _get_cooldown(state["count"])
+    elapsed = time.time() - state["last_sent"]
+    if elapsed < cooldown:
+        logger.info(
+            "Alerta suprimido por throttle (cooldown %ds, falhas=%d): automation_id=%d",
+            cooldown,
+            state["count"],
+            automation_id,
+        )
+        return True
+    return False
+
+
 def _is_throttled(automation_id: int) -> bool:
     """Verifica se o alerta esta em cooldown. Thread-safe."""
     with _state_lock:
-        state = _alert_state.get(automation_id, {"count": 0, "last_sent": 0.0})
-        cooldown = _get_cooldown(state["count"])
-        elapsed = time.time() - state["last_sent"]
-        if elapsed < cooldown:
-            logger.info(
-                "Alerta suprimido por throttle (cooldown %ds, falhas=%d): automation_id=%d",
-                cooldown,
-                state["count"],
-                automation_id,
-            )
-            return True
-        return False
+        return _is_throttled_unlocked(automation_id)
+
+
+def _mark_sent_unlocked(automation_id: int) -> None:
+    """Registra envio e incrementa falhas consecutivas. Requer `_state_lock`."""
+    if len(_alert_state) >= _MAX_TRACKED:
+        oldest = min(_alert_state, key=lambda k: _alert_state[k]["last_sent"])
+        del _alert_state[oldest]
+    state = _alert_state.get(automation_id, {"count": 0, "last_sent": 0.0})
+    _alert_state[automation_id] = {
+        "count": state["count"] + 1,
+        "last_sent": time.time(),
+    }
 
 
 def _mark_sent(automation_id: int) -> None:
     """Registra envio e incrementa contador de falhas consecutivas. Thread-safe."""
     with _state_lock:
-        if len(_alert_state) >= _MAX_TRACKED:
-            oldest = min(_alert_state, key=lambda k: _alert_state[k]["last_sent"])
-            del _alert_state[oldest]
-        state = _alert_state.get(automation_id, {"count": 0, "last_sent": 0.0})
-        _alert_state[automation_id] = {
-            "count": state["count"] + 1,
-            "last_sent": time.time(),
-        }
+        _mark_sent_unlocked(automation_id)
 
 
 def reset_alert_state(automation_id: int) -> None:
@@ -166,12 +179,9 @@ def send_whatsapp_alert(task_name: str, exec_id: str, error_msg: str = "") -> bo
         logger.error("Script de WhatsApp nao encontrado na pasta lib.")
         return False
 
-    message = (
-        f"*Hub de Automacoes: FALHA*\n\n"
-        f"*Robo:* {task_name}\n"
-        f"*Exec:* {exec_id}\n"
-        f"*Erro:* Verifique os logs no Dashboard."
-    )
+    # Mesmo molde de manchete dos cards do grupo de alertas (consenso de
+    # 12/12/2026): emoji da natureza, verbo em negrito e assunto em uma linha.
+    message = f"⬛ *FALHA* · {task_name} · exec {exec_id}\n_ver logs no Dashboard_"
 
     try:
         result = subprocess.run(
@@ -227,8 +237,8 @@ def send_email_alert(task_name: str, exec_id: str, error_msg: str = "") -> bool:
     agora = get_now_local().strftime("%d/%m/%Y %H:%M:%S")
     subject = f"[FALHA] Automação '{task_name}' - {agora}"
     html_body = (
-        f"<p><b>Automação:</b> {task_name}<br>"
-        f"<b>ExecId:</b> {exec_id}<br>"
+        f"<p><b>Automação:</b> {html.escape(task_name)}<br>"
+        f"<b>ExecId:</b> {html.escape(exec_id)}<br>"
         f"<b>Horário:</b> {agora}<br>"
         f"<b>Erro:</b> Verifique os logs no Dashboard.</p>"
     )
@@ -238,7 +248,7 @@ def send_email_alert(task_name: str, exec_id: str, error_msg: str = "") -> bool:
         f"Send-OutlookEmail -To $env:ALERT_TO "
         f"-Subject $env:ALERT_SUBJECT "
         f"-HtmlBody $env:ALERT_HTML_BODY "
-        f"-ExecId '{exec_id}' -LogPath 'ALERT'"
+        f"-ExecId $env:ALERT_EXEC_ID -LogPath 'ALERT'"
     )
 
     # Allowlist, nunca os.environ.copy(): o corpo do alerta vai por variável de
@@ -250,6 +260,7 @@ def send_email_alert(task_name: str, exec_id: str, error_msg: str = "") -> bool:
             "ALERT_TO": alert_email,
             "ALERT_SUBJECT": subject,
             "ALERT_HTML_BODY": html_body,
+            "ALERT_EXEC_ID": exec_id,
         }
     )
 
@@ -372,11 +383,7 @@ def send_infra_alert(component: str, message: str) -> None:
         logger.info("Alerta de infraestrutura suprimido por throttle: %s", component)
         return
 
-    full_message = (
-        f"*Hub de Automacoes: INCIDENTE DE INFRAESTRUTURA*\n\n"
-        f"*Componente:* {component}\n"
-        f"*Detalhe:* {message}"
-    )
+    full_message = f"⬛ *INCIDENTE* · {component}\n{message}"
 
     whatsapp_sent = _dispatch_infra_whatsapp(component, full_message)
 
@@ -387,9 +394,9 @@ def send_infra_alert(component: str, message: str) -> None:
         agora = get_now_local().strftime("%d/%m/%Y %H:%M:%S")
         subject = f"[INCIDENTE INFRA] {component} - {agora}"
         html_body = (
-            f"<p><b>Componente:</b> {component}<br>"
+            f"<p><b>Componente:</b> {html.escape(component)}<br>"
             f"<b>Horário:</b> {agora}<br>"
-            f"<b>Detalhe:</b> {message}</p>"
+            f"<b>Detalhe:</b> {html.escape(message)}</p>"
         )
         ps_command = (
             f"Import-Module '{lib_email}' -Force; "
@@ -436,8 +443,14 @@ def dispatch_alerts(automation: AlertAutomation, execution: AlertExecution) -> N
         return
 
     automation_id = int(automation.id)
-    if _is_throttled(automation_id):
-        return
+    # Reserva por automation_id fora do lock durante I/O: evita corrida TOCTOU
+    # entre threads do pool sem segurar `_state_lock` por ate 90s de subprocesso.
+    with _state_cv:
+        while automation_id in _in_flight:
+            _state_cv.wait()
+        if _is_throttled_unlocked(automation_id):
+            return
+        _in_flight.add(automation_id)
 
     # Conversões explícitas: com os modelos reais no lugar de Any (#36), o mypy
     # enxerga os atributos como Column[...] no nível de classe — mesmo padrão
@@ -448,13 +461,21 @@ def dispatch_alerts(automation: AlertAutomation, execution: AlertExecution) -> N
     automation_name = str(automation.name)
     exec_id = str(execution.id)
 
-    if "whatsapp" in channels:
-        send_whatsapp_alert(automation_name, exec_id)
+    sent = False
+    try:
+        if "whatsapp" in channels and send_whatsapp_alert(automation_name, exec_id):
+            sent = True
 
-    if "email" in channels:
-        send_email_alert(automation_name, exec_id)
-
-    _mark_sent(automation_id)
+        if "email" in channels and send_email_alert(automation_name, exec_id):
+            sent = True
+    finally:
+        with _state_cv:
+            try:
+                if sent:
+                    _mark_sent_unlocked(automation_id)
+            finally:
+                _in_flight.discard(automation_id)
+                _state_cv.notify_all()
 
 
 def _log_dispatch_failure(future: "concurrent.futures.Future[None]") -> None:

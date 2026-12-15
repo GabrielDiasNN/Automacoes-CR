@@ -1,0 +1,22 @@
+{
+  "app": {
+    "enabled": true
+  },
+  "auth": {
+    "clientId": "hub-global"
+  },
+  "_comentario_target": "Contato individual Julio Santos (CQ_WHATSAPP_TARGET no .env, nunca versionado). contactId abaixo e apenas placeholder de schema.",
+  "target": {
+    "enabled": true,
+    "type": "contact",
+    "contactIdEnv": "CQ_WHATSAPP_TARGET",
+    "contactId": "550000000000@c.us"
+  },
+  "message": {
+    "textFile": "message.txt",
+    "sendAttachment": true
+  },
+  "paths": {
+    "attachmentPath": "card.png"
+  }
+}

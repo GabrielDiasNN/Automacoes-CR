@@ -26,7 +26,6 @@ from observacao import (
 # Separador das linhas de OBSERVACAO no LISTAGG do SQL (CHR(31)): o texto ja traz \r\n.
 SEPARADOR_LINHAS_SQL = "\x1f"
 QUALIDADE_PRIMEIRA = 1
-QUALIDADE_SEGUNDA = 2
 
 ERRO_SEGUNDA_FORA_S = "2ª fora de -S"
 ERRO_PRIMEIRA_EM_S = "1ª em -S"
@@ -56,6 +55,7 @@ class OBMontada:  # pylint: disable=too-many-instance-attributes
     observacao: str
     pecas: tuple[Peca, ...]
     montada_em: str | None = None
+    operador: str | None = None
 
 
 @dataclass(frozen=True)
@@ -236,6 +236,7 @@ def montar_obs(linhas: Iterable[Mapping[str, object]]) -> list[OBMontada]:
                 ),
                 pecas=tuple(pecas[numero]),
                 montada_em=_texto_ou_none(cab.get("MONTADA_EM")),
+                operador=_texto_ou_none(cab.get("OPERADOR")),
             )
         )
     return resultado

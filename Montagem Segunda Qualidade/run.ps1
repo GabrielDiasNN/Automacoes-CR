@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    TEMPLATE: shim de entrada da automacao. Delega ao runner Python da pasta.
+    Shim de entrada da MSQ-10 (Montagem Segunda Qualidade). Delega ao runner Python da pasta.
 .DESCRIPTION
     A orquestracao (pre-flight, lock global, telemetria, etapas, entrega e commit do
     estado) esta em run_montagem_segunda_qualidade.py, que usa lib/python/hub_runner.py. Este script so
@@ -17,7 +17,7 @@
     Validacao manual: pre-flight e etapas rodam, mas nenhum envio e feito e o estado nao
     e confirmado. Nao use em producao.
 .EXAMPLE
-    powershell.exe -NoProfile -File "montagem-segunda-qualidade\run.ps1" -DryRun
+    powershell.exe -NoProfile -File "Montagem Segunda Qualidade\run.ps1" -DryRun
 .NOTES
     Version: 4.0.0
     Runtime: Windows PowerShell 5.1 (powershell.exe).

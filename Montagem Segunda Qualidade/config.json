@@ -3,6 +3,14 @@
   "janela_dias": 30,
   "max_obs_por_card": 20,
   "equivalencias_defeito": {
-    "FALHA DE PLATINA": "RISCO PLATINA"
+    "FALHA DE PLATINA": "RISCO PLATINA",
+    "F. PLATINA": "RISCO PLATINA",
+    "R. PLATINA": "RISCO PLATINA",
+    "F. ELASTANO": "FALHA DE ELASTANO",
+    "F. AGULHA": "FALHA DE AGULHA",
+    "F. LINGUETA": "FALHA DE LINGUETA",
+    "F. FIO": "FALHA DE FIO",
+    "FURO": "FUROS",
+    "MANCHAS DE OLEO": "MANCHA DE ÓLEO"
   }
 }

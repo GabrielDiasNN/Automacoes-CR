@@ -1,5 +1,6 @@
 {
   "slug": "gargalo-receitas-tingimento",
+  "sigla": "CP-03",
   "nome": "Gargalo Receitas Tingimento",
   "consulta": "consulta.sql",
   "modo": "sombra",
@@ -31,7 +32,14 @@
   },
   "excecao": {
     "titulo_alerta": "Gargalo de Receitas no Tingimento",
-    "cor_header": "#38BDF8",
+    "natureza": "erro",
+    "verbo": "LIBERAR RECEITA",
+    "assunto": "Tingimento · OBs sem receita ativa",
+    "itens": [
+      "OB",
+      "OBs"
+    ],
+    "setor_destino": "Laboratório",
     "condicoes": [
       {
         "coluna": "SITUACAO_RECEITA",
@@ -41,11 +49,65 @@
     ],
     "renotificar_apos_horas": 12,
     "colunas_card": [
-      "NUMERO_OB",
-      "SITUACAO_RECEITA",
-      "DIAS_DESDE_EMISSAO",
-      "COR",
-      "KG_PROGRAMADO"
-    ]
+      {
+        "col": "NUMERO_OB",
+        "rotulo": "OB",
+        "tipo": "id"
+      },
+      {
+        "col": "COR",
+        "rotulo": "Cor",
+        "tipo": "texto"
+      },
+      {
+        "col": "STATUS_OB",
+        "rotulo": "Status OB",
+        "tipo": "status"
+      },
+      {
+        "col": "DIAS_DESDE_EMISSAO",
+        "rotulo": "Desde emissão",
+        "tipo": "dias"
+      },
+      {
+        "col": "KG_PROGRAMADO",
+        "rotulo": "Kg",
+        "tipo": "kg"
+      }
+    ],
+    "severidade": [
+      {
+        "coluna": "DIAS_DESDE_EMISSAO",
+        "op": "gte",
+        "valor": 5,
+        "nivel": "vermelho"
+      },
+      {
+        "coluna": "DIAS_DESDE_EMISSAO",
+        "op": "gte",
+        "valor": 2,
+        "nivel": "ambar"
+      }
+    ],
+    "ordenar_por": [
+      {
+        "coluna": "DIAS_DESDE_EMISSAO",
+        "desc": true
+      }
+    ],
+    "kpis_card": [
+      {
+        "agg": "sum:KG_PROGRAMADO",
+        "rotulo": "{v}",
+        "tipo": "kg",
+        "manchete": true
+      },
+      {
+        "agg": "max:DIAS_DESDE_EMISSAO",
+        "rotulo": "Mais antiga há",
+        "tipo": "dias"
+      }
+    ],
+    "legenda_destaque": "{NUMERO_OB} · cor {COR} · há {DIAS_DESDE_EMISSAO} · {KG_PROGRAMADO}"
   }
 }

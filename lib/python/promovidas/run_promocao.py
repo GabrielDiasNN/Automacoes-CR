@@ -138,21 +138,17 @@ def _despachar_excecoes(  # pylint: disable=too-many-arguments
         )
         return 0
 
-    kpis_card = (
-        kpis
-        if kpis is not None
-        else (
-            regras.calcular_kpis(pendentes, cfg.painel.kpis)
-            if cfg.painel.kpis
-            else None
-        )
+    novas = sum(
+        1
+        for row in pendentes
+        if regras.extrair_chave(row, cfg.chave) not in estado_atual
     )
     hr.start_step(
         ctx, "transform", mensagem=f"Gerando card(s) para {len(pendentes)} excecao(oes)"
     )
     try:
         _, _, manifest_path = card.gerar_artefatos_whatsapp(
-            cfg, pendentes, pasta, kpis=kpis_card
+            cfg, pendentes, pasta, kpis=kpis, novas=novas
         )
     except Exception:
         hr.complete_step(ctx, ok=False)
@@ -234,7 +230,7 @@ def _executar_promocao(
         regras.filtrar_excecoes(rows, cfg.excecao.condicoes) if cfg.excecao else []
     )
     snapshot.gravar_snapshot(ctx.raiz, cfg, rows, kpis, excecoes_count=len(excecoes))
-    return _despachar_excecoes(ctx, cfg, pasta, excecoes, dry_run=dry_run)
+    return _despachar_excecoes(ctx, cfg, pasta, excecoes, kpis=kpis, dry_run=dry_run)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
