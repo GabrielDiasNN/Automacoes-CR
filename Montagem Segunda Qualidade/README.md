@@ -37,7 +37,7 @@ com 2 peças de falha de elastano e 1 de falha de agulha (peça 14158238).
 
 ## Card (layout B, aprovado em 11/12/2026; sistema comum em 12/12/2026)
 
-Cabeçalho vermelho `CORRIGIR · Montagem 2ª qualidade` com a pílula `N OBs · X pçs erradas`.
+Cabeçalho vermelho `Corrigir • Montagem 2ª Qualidade` com subtítulo `O aviso repete até a OB ficar certa` e pílula `N OBs · X pçs erradas`.
 Um bloco por OB: número e pílula `Art. · Red.`; selo do tipo de erro e selo `Nº AVISO`
 (neutro no 1º, vermelho claro no 2º, sólido do 3º em diante); programação, horário da
 montagem e "pendente desde"; três colunas — "Pedido na observação", "Montado" (o que

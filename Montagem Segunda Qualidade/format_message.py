@@ -78,8 +78,8 @@ LABEL_H = 18
 ACCENT_W = 5
 HEADER_ACCENT: cr.RGB = cr.NATUREZA_ERRO
 SIGLA = "MSQ-10"
-VERBO = "CORRIGIR"
-TITULO = f"{VERBO} · Montagem 2ª qualidade"
+VERBO = "Corrigir"
+TITULO = f"{VERBO} • Montagem 2ª Qualidade"
 SUFIXOS_TIRAR = (" (não pedida)", " (a mais)", " (peça de 2ª)")
 ROTULOS_TIRAR_EXATOS = frozenset({"peça de 1ª qualidade", "peças de 1ª qualidade"})
 AVISO_SOLIDO: cr.TintStyle = ((185, 28, 28), (153, 27, 27), (255, 255, 255))
@@ -434,10 +434,9 @@ def _totais(
 def _header(
     rows: list[dict[str, Any]], page_info: tuple[int, int] | None, total: int | None
 ) -> CardHeaderSpec:
-    geral = total if total is not None else len(rows)
     return CardHeaderSpec(
         title=TITULO,
-        subtitle=f"{SIGLA} · {cr.fmt_obs(geral)} com erro de montagem · o aviso repete até a OB ficar certa",
+        subtitle="O aviso repete até a OB ficar certa",
         right_text=_totais(rows, page_info, total),
         accent=HEADER_ACCENT,
     )

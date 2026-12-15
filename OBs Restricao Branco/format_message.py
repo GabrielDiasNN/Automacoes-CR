@@ -102,10 +102,6 @@ _write_atomic_text = write_atomic_text
 _load_validated_payload = cr.load_validated_payload
 
 
-def _truncate_message(titulo: str, linhas: list[str]) -> str:
-    return cr.truncate_message(titulo, linhas, max_chars=MAX_MESSAGE_CHARS)
-
-
 def _resolve_manifest_path() -> str:
     return cr.resolve_manifest_path(CARD_FILE, CARDS_MANIFEST_FILE)
 
@@ -169,8 +165,8 @@ def _is_parcial(row: dict[str, Any]) -> bool:
 
 
 SIGLA = "ORB-07"
-VERBO = "MONTAR C/ RESTRITAS"
-TITULO = f"{VERBO} · Branco"
+VERBO = "Montar"
+TITULO = f"{VERBO} • OBs C/Restrição BRANCO"
 
 
 def _fmt_composicao(restr: int, sem_restr: int) -> str:
@@ -187,14 +183,9 @@ def _fmt_acao_pecas(row: dict[str, Any]) -> str:
 
 
 def _bloco_ob(row: dict[str, Any]) -> str:
-    artigo = cr.fmt_artigo(row.get("CODIGO_ARTIGO_CRU"))
-    reduzido = _fmt_reduzido(row)
     numero_ob = _fmt_numero_ob(row)
     status = "parcial" if _is_parcial(row) else "completa"
-    return (
-        f"• *OB {numero_ob}* — usar {_fmt_acao_pecas(row)} ({status} · "
-        f"Art. {artigo} · Red. {reduzido})"
-    )
+    return f"• OB {numero_ob} · {status}"
 
 
 def _totais(
@@ -210,37 +201,23 @@ def _totais(
     )
 
 
-def _build_message_header(
-    rows: list[dict[str, Any]],
-    page_info: tuple[int, int] | None = None,
-    total_batch_obs: int | None = None,
-) -> str:
-    return cr.titulo_legenda(
-        cr.EMOJI_ACAO,
-        SIGLA,
-        TITULO,
-        _totais(rows, page_info, total_batch_obs),
-        page_info,
-    )
-
-
 def build_message(
     payload: dict[str, Any],
     *,
     page_info: tuple[int, int] | None = None,
-    total_batch_obs: int | None = None,
+    total_batch_obs: int | None = None,  # noqa: ARG001
     truncate: bool = True,
 ) -> str:
     """Monta a legenda enxuta enviada junto com o card PNG. Funcao pura."""
+    del total_batch_obs  # totais ficam só no cabeçalho do card
     rows: list[dict[str, Any]] = payload.get("rows") or []
-    titulo = _build_message_header(rows, page_info, total_batch_obs)
-
-    linhas = [_bloco_ob(row) for row in rows]
-    corpo = "\n".join(linhas)
-    mensagem = f"{titulo}\n\n{corpo}\n".replace('"', "'")
-    if not truncate or len(mensagem) <= MAX_MESSAGE_CHARS:
-        return mensagem
-    return _truncate_message(titulo, linhas)
+    return cr.montar_legenda_enxuta(
+        cr.EMOJI_ACAO,
+        TITULO,
+        [_bloco_ob(row) for row in rows],
+        page_info=page_info,
+        max_chars=MAX_MESSAGE_CHARS if truncate else None,
+    )
 
 
 def _totais_pecas(rows: list[dict[str, Any]]) -> tuple[int, int]:
@@ -268,7 +245,7 @@ def _build_header_spec(
     )
     return CardHeaderSpec(
         title=TITULO,
-        subtitle=f"{SIGLA} · Depósito 95 · {status}",
+        subtitle=f"Depósito 95 · {status}",
         right_text=_totais(rows, page_info, total_batch_obs),
         accent=cr.NATUREZA_ACAO,
     )
@@ -380,7 +357,7 @@ def _draw_ob_cliente_restr(
         cli_w = _text_width(draw, cli_fit, fonts["secundaria"])
         _, restricoes = _fmt_restricoes(row)
         restr_fitted = _fit_prefixed_detail(
-            draw, "  ·  Restr. ", restricoes, fonts["secundaria"], max_left_w - cli_w
+            draw, " · ", restricoes, fonts["secundaria"], max_left_w - cli_w
         )
         if restr_fitted:
             draw.text(

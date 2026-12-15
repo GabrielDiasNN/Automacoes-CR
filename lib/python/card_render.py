@@ -390,6 +390,26 @@ def titulo_legenda(
     return titulo
 
 
+def montar_legenda_enxuta(
+    emoji: str,
+    titulo: str,
+    linhas: list[str],
+    *,
+    page_info: tuple[int, int] | None = None,
+    max_chars: int | None = DEFAULT_MAX_MESSAGE_CHARS,
+) -> str:
+    """Legenda enxuta sem sigla/totais já exibidos no card PNG."""
+    cabecalho = f"{emoji} *{titulo}*"
+    if page_info:
+        cabecalho += f" _(pág. {page_info[0]}/{page_info[1]})_"
+    bloco = "\n".join(linhas)
+    corpo = f"\n\n{bloco}" if bloco else ""
+    resumo = f"{cabecalho}{corpo}\n".replace('"', "'")
+    if max_chars is None or len(resumo) <= max_chars:
+        return resumo
+    return truncate_message(cabecalho, linhas, max_chars=max_chars)
+
+
 def _clamp_single_line_message(resumo: str, max_chars: int) -> str:
     if len(resumo) <= max_chars:
         return resumo

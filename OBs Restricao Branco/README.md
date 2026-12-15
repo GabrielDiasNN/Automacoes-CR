@@ -34,8 +34,8 @@ CLARAS` e `BRANCO`). `COR_FINALIDADE` é consultada apenas para resolver as
   O saldo é consumido por reduzido, evitando prometer a mesma peça para mais de
   uma OB.
 - Cobertura parcial (desde 01/09/2026): basta **uma** peça restrita disponível
-  para a OB ser anunciada. O card e a legenda exibem a ação direta de separação
-  (`N pçs → usar X restr. + Y s/ restr.` ou `N pçs → usar N restr. (Completa)`).
+  para a OB ser anunciada. O card exibe a ação direta de separação
+  (`X restr. + Y s/ restr.` ou `N restr.`) e a legenda enxuta resume `• OB N · completa` / `parcial`.
 - Complemento obrigatório (desde 02/09/2026): a OB parcial só entra se houver
   saldo **sem restrição** do mesmo reduzido para completar o lote — finalidades
   `1` (SEM RESTRIÇÃO) e `8` (FIO C/ RESÍDUO). Sem ele a Montagem não fecharia o

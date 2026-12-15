@@ -72,3 +72,27 @@ def test_titulo_legenda_espelha_o_cabecalho() -> None:
 def test_natureza_azul_para_acao_e_vermelho_para_erro() -> None:
     assert cr.NATUREZA_ACAO == cr.LIGHT_BG_HEADER_BOX
     assert cr.NATUREZA_ERRO == (185, 28, 28)
+
+
+def test_montar_legenda_enxuta_sem_sigla_ou_totais() -> None:
+    assert (
+        cr.montar_legenda_enxuta(
+            cr.EMOJI_ACAO,
+            "Montar • OBs Fluxo Sem Tingimento",
+            ["• OB 1001 · Entr. 20/07"],
+        )
+        == "🟦 *Montar • OBs Fluxo Sem Tingimento*\n\n• OB 1001 · Entr. 20/07\n"
+    )
+    paginada = cr.montar_legenda_enxuta(
+        cr.EMOJI_ACAO,
+        "Montar • OBs C/Restrição BRANCO",
+        ['• OB "1" · completa'],
+        page_info=(1, 2),
+    )
+    assert paginada.startswith("🟦 *Montar • OBs C/Restrição BRANCO* _(pág. 1/2)_")
+    assert '"' not in paginada
+    assert cr.montar_legenda_enxuta(cr.EMOJI_ACAO, "Titulo", []) == "🟦 *Titulo*\n"
+    sem_teto = cr.montar_legenda_enxuta(
+        cr.EMOJI_ACAO, "Titulo", ["A" * 100], max_chars=None
+    )
+    assert "A" * 100 in sem_teto

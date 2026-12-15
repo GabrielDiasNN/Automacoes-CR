@@ -816,11 +816,13 @@ def test_build_message_monta_o_template_do_grupo() -> None:
     msg = module.build_message(
         {"rows": [_row_mensagem()], "resumo": {"tempo_consulta_ms": 1200}}
     )
-    assert msg.startswith(
-        "🟦 *MONTAR · Fluxo sem tingimento* · OFST-06 · 1 OB · 50 pçs"
-    )
-    assert "• *OB 1001* — montar 50 pçs (Art. 489 · Red. 12345)" in msg
+    assert msg.startswith("🟦 *Montar • OBs Fluxo Sem Tingimento*\n")
+    assert "• OB 1001 · Entr. 20/07" in msg
     for campo_cortado in (
+        "OFST-06",
+        "50 pçs",
+        "Art.",
+        "Red.",
         "Estoque disponível:",
         "Quantidade necessária:",
         "Data de entrega:",
@@ -835,20 +837,13 @@ def test_build_message_exibe_artigo_alfanumerico_e_mantem_o_numerico_como_antes(
 ):
     """`codigo_artigo_cru` deixou de ser int (ver coerce_ob_row).
 
-    O texto alfanumérico passa inteiro; o código puramente numérico continua sem
-    os zeros à esquerda, para que a mudança de tipo não altere a mensagem que a
-    Expedição já conhece.
+    No card PNG, o texto alfanumérico passa inteiro e o numérico sai com 3
+    dígitos; na legenda enxuta o detalhe técnico não é repetido.
     """
     module = _load_module("format_message", AUTOMATION_DIR / "format_message.py")
-    assert "Art. 0A231" in module.build_message(
-        {"rows": [_row_mensagem(CODIGO_ARTIGO_CRU="0A231")]}
-    )
-    assert "Art. 489" in module.build_message(
-        {"rows": [_row_mensagem(CODIGO_ARTIGO_CRU="00489")]}
-    )
-    assert "Art. —" in module.build_message(
-        {"rows": [_row_mensagem(CODIGO_ARTIGO_CRU=None)]}
-    )
+    assert module.cr.fmt_artigo("0A231") == "0A231"
+    assert module.cr.fmt_artigo("00489") == "489"
+    assert module.cr.fmt_artigo(None) == "—"
 
 
 def test_build_message_nao_expoe_tempo_de_consulta_nem_grupo() -> None:
@@ -877,7 +872,7 @@ def test_build_message_mostra_travessao_para_campos_nulos() -> None:
             "resumo": {"tempo_consulta_ms": 10},
         }
     )
-    assert "Art. —" in msg
+    assert "• OB 1001 · Entr. —" in msg
     assert acessar_privado(module, "_fmt_entrega")(None) == "—"
 
 
@@ -894,8 +889,9 @@ def test_build_message_agrega_multiplas_obs_na_ordem_recebida() -> None:
             "resumo": {"tempo_consulta_ms": 10},
         }
     )
-    assert "· OFST-06 · 2 OBs · 100 pçs" in msg
-    assert msg.index("*OB 2*") < msg.index("*OB 1*")
+    assert "OFST-06" not in msg
+    assert "100 pçs" not in msg
+    assert msg.index("• OB 2") < msg.index("• OB 1")
 
 
 def test_build_card_image_gera_png_com_dimensoes_esperadas(tmp_path: Path) -> None:
@@ -1019,7 +1015,8 @@ def test_format_message_anti_colisao_horizontal_e_centralizacao(
             )
             assert det_bbox[2] <= acao_item[0] - module.COL_GAP * scale
 
-        header_item = next(item for item in desenhos if "MONTAR" in item[2])
+        header_item = next(item for item in desenhos if "Montar •" in item[2])
+        assert any(item[2] == "Depósito 95 · Fluxo 204" for item in desenhos)
         hb = draw.textbbox(
             (header_item[0], header_item[1]), header_item[2], font=header_item[3]
         )
@@ -1050,15 +1047,14 @@ def test_format_message_teto_altura_legenda_e_sanitizacao(tmp_path: Path) -> Non
 
     rows = [
         _row_mensagem(
-            NUMERO_OB=1000 + i,
+            NUMERO_OB=f'100{i}"',
             NOME_CLIENTE=f'CR-LOJA "TESTE"\nLINHA {i}',
             CODIGO_REDUZIDO_CRU=None if i == 0 else 12345 + i,
         )
-        for i in range(100)
+        for i in range(200)
     ]
     msg = module.build_message({"rows": rows})
     assert '"' not in msg
-    assert "Red. —" in msg
     assert "… e mais " in msg
     assert len(msg) <= module.MAX_MESSAGE_CHARS
 
@@ -1223,8 +1219,8 @@ def test_format_message_divide_pagina_por_limite_de_caracteres(
     module, result_file, _, _, manifest_file = _preparar_format_tmp(
         monkeypatch, tmp_path
     )
-    monkeypatch.setattr(module, "MAX_MESSAGE_CHARS", 420)
-    rows = [_row_mensagem(NUMERO_OB=3001 + i) for i in range(8)]
+    monkeypatch.setattr(module, "MAX_MESSAGE_CHARS", 260)
+    rows = [_row_mensagem(NUMERO_OB=3001 + i) for i in range(12)]
     result_file.write_text(json.dumps({"rows": rows}), encoding="utf-8")
 
     with pytest.raises(SystemExit) as exc:
@@ -1233,9 +1229,9 @@ def test_format_message_divide_pagina_por_limite_de_caracteres(
 
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     assert len(manifest) >= 2
-    assert all(len(entry["caption"]) <= 420 for entry in manifest)
+    assert all(len(entry["caption"]) <= 260 for entry in manifest)
     all_ids = [ob_id for entry in manifest for ob_id in entry["ob_ids"]]
-    assert all_ids == [str(3001 + i) for i in range(8)]
+    assert all_ids == [str(3001 + i) for i in range(12)]
 
 
 def test_format_message_remove_cards_paginados_ao_voltar_para_uma_pagina(
@@ -1300,7 +1296,7 @@ def test_card_render_sanitize_text_e_monkeypatch_max_chars(
     assert card_render.sanitize_text("") == "—"
 
     module = _load_module("format_message", AUTOMATION_DIR / "format_message.py")
-    rows = [_row_mensagem(NUMERO_OB=7001 + i) for i in range(6)]
+    rows = [_row_mensagem(NUMERO_OB=7001 + i) for i in range(12)]
     monkeypatch.setattr(module, "MAX_MESSAGE_CHARS", 260)
     msg = module.build_message({"rows": rows})
     assert len(msg) <= 260
@@ -1313,7 +1309,7 @@ def test_format_message_aceita_rows_none(tmp_path: Path) -> None:
     payload: dict[str, Any] = {"rows": None}
 
     msg = module.build_message(payload)
-    assert "OFST-06" in msg
+    assert "Montar • OBs Fluxo Sem Tingimento" in msg
 
     caption = acessar_privado(module, "_render_caption_ofst")(payload, None, None)
     assert caption == msg

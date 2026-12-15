@@ -1627,17 +1627,19 @@ def test_build_message_monta_o_template_do_grupo() -> None:
     msg = module.build_message(
         {"rows": [_row_mensagem()], "resumo": {"tempo_consulta_ms": 1200}}
     )
-    assert msg.startswith(
-        "🟦 *MONTAR C/ RESTRITAS · Branco* · ORB-07 · 1 OB · 50 restr."
-    )
-    assert "• *OB 1001* — usar 50 restr. (completa · Art. 489 · Red. 12345)" in msg
+    assert msg.startswith("🟦 *Montar • OBs C/Restrição BRANCO*\n")
+    assert "• OB 1001 · completa" in msg
 
 
 def test_build_message_corta_campos_de_auditoria_e_redundancias() -> None:
-    """Legenda do WhatsApp deve ser enxuta (apenas OB, Artigo, Reduzido e ação)."""
+    """Legenda do WhatsApp deve ser enxuta (apenas OB e status, sem repetir o card)."""
     module = _load_module("format_message", AUTOMATION_DIR / "format_message.py")
     msg = module.build_message({"rows": [_row_mensagem()]})
     for campo_cortado in (
+        "ORB-07",
+        "50 restr.",
+        "Art.",
+        "Red.",
         "Fluxo:",
         "Cor programada:",
         "Classificação:",
@@ -1649,25 +1651,14 @@ def test_build_message_corta_campos_de_auditoria_e_redundancias() -> None:
 
 
 def test_build_message_aceita_artigo_alfanumerico_sem_truncar() -> None:
-    """`0A231` é o valor real que fazia a OB ser descartada na coerção."""
+    """`0A231` é o valor real preservado por `cr.fmt_artigo` no card PNG."""
     module = _load_module("format_message", AUTOMATION_DIR / "format_message.py")
-    msg = module.build_message({"rows": [_row_mensagem(CODIGO_ARTIGO_CRU="0A231")]})
-    assert "Art. 0A231" in msg
+    assert module.cr.fmt_artigo("0A231") == "0A231"
 
 
 def test_build_message_normaliza_artigo_para_o_padrao_interno() -> None:
     module = _load_module("format_message", AUTOMATION_DIR / "format_message.py")
-    msg = module.build_message(
-        {
-            "rows": [
-                _row_mensagem(
-                    CODIGO_ARTIGO_CRU=32,
-                    CODIGO_COR_TINGIMENTO="00001",
-                )
-            ]
-        }
-    )
-    assert "Art. 032" in msg
+    assert module.cr.fmt_artigo(32) == "032"
 
 
 def test_fmt_restricoes_mostra_as_duas_finalidades_do_estoque() -> None:
@@ -1710,7 +1701,7 @@ def test_build_message_mostra_travessao_para_campos_nulos() -> None:
             "resumo": {"tempo_consulta_ms": 10},
         }
     )
-    assert "Art. —" in msg
+    assert "• OB 1001 · completa" in msg
     assert acessar_privado(module, "_fmt_entrega")(None) == "—"
 
 
@@ -1727,8 +1718,9 @@ def test_build_message_agrega_multiplas_obs_na_ordem_recebida() -> None:
             "resumo": {"tempo_consulta_ms": 10},
         }
     )
-    assert "· ORB-07 · 2 OBs · 100 restr." in msg
-    assert msg.index("*OB 2*") < msg.index("*OB 1*")
+    assert "ORB-07" not in msg
+    assert "100 restr." not in msg
+    assert msg.index("• OB 2") < msg.index("• OB 1")
 
 
 def test_build_card_image_gera_png_com_dimensoes_esperadas(tmp_path: Path) -> None:
@@ -1831,9 +1823,22 @@ def test_format_message_is_parcial_defensivo_e_formatadores() -> None:
     assert acessar_privado(module, "_fmt_entrega")("data-invalida") == "—"
 
     msg = module.build_message(
-        {"rows": [_row_mensagem(CODIGO_REDUZIDO_CRU=None, NOME_CLIENTE='LOJA "X"\nA')]}
+        {
+            "rows": [
+                _row_mensagem(
+                    NUMERO_OB='1001"',
+                    CODIGO_REDUZIDO_CRU=None,
+                    NOME_CLIENTE='LOJA "X"\nA',
+                )
+            ]
+        }
     )
-    assert "Red. —" in msg
+    assert (
+        acessar_privado(module, "_fmt_reduzido")(
+            _row_mensagem(CODIGO_REDUZIDO_CRU=None)
+        )
+        == "—"
+    )
     assert '"' not in msg
 
 
@@ -1866,8 +1871,8 @@ def _assert_detalhes_orb_sem_colisao(
     desenhos: list[tuple[float, float, str, Any]],
     limite_x: float,
 ) -> None:
-    for r_item in [item for item in desenhos if "Restr." in item[2]]:
-        assert r_item[2].strip() not in {"·  Restr. …", "· Restr. …", "Restr. …"}
+    for r_item in [item for item in desenhos if "BRANCO" in item[2] and "—" in item[2]]:
+        assert r_item[2].strip() not in {"· …", "…"}
         rb = draw.textbbox((r_item[0], r_item[1]), r_item[2], font=r_item[3])
         assert rb[2] <= limite_x
     for art_item in [item for item in desenhos if "Art." in item[2]]:
@@ -1910,12 +1915,15 @@ def test_format_message_anti_colisao_restricoes_longas_e_centralizacao(
 
         assert (
             acessar_privado(module, "_fit_prefixed_detail")(
-                draw, "  ·  Restr. ", "4 — BRANCO", ob_item[3], 65
+                draw, " · ", "4 — BRANCO", ob_item[3], 65
             )
             == ""
         )
 
-        header_item = next(item for item in desenhos if "MONTAR" in item[2])
+        header_item = next(item for item in desenhos if "Montar •" in item[2])
+        assert any(
+            item[2] == "Depósito 95 · 0 completas, 1 parcial" for item in desenhos
+        )
         hb = draw.textbbox(
             (header_item[0], header_item[1]), header_item[2], font=header_item[3]
         )
@@ -1934,7 +1942,7 @@ def test_format_message_teto_altura_e_legenda(tmp_path: Path) -> None:
             QTD_PECAS_ALOCADAS=20,
             QTD_PECAS_FALTANTES=30,
         )
-        for i in range(100)
+        for i in range(200)
     ]
     msg = module.build_message({"rows": rows})
     assert '"' not in msg
@@ -2168,42 +2176,35 @@ def test_build_message_status_parcial_explica_o_complemento() -> None:
             ]
         }
     )
-    assert (
-        "• *OB 185719* — usar 5 restr. + 50 s/ restr. (parcial · Art. 489 · Red. 26)"
-        in msg
-    )
+    assert "• OB 185719 · parcial" in msg
     assert "Completa" not in msg
 
 
 def test_build_message_status_parcial_formata_quantidades_unitarias() -> None:
     module = _load_module("format_message", AUTOMATION_DIR / "format_message.py")
-    msg = module.build_message(
-        {
-            "rows": [
-                _row_mensagem(
-                    TOTAL_PECAS=50,
-                    QTD_PECAS_DISPONIVEIS=1,
-                    QTD_PECAS_ALOCADAS=1,
-                    QTD_PECAS_FALTANTES=49,
-                )
-            ]
-        }
+    assert (
+        acessar_privado(module, "_fmt_acao_pecas")(
+            _row_mensagem(
+                TOTAL_PECAS=50,
+                QTD_PECAS_DISPONIVEIS=1,
+                QTD_PECAS_ALOCADAS=1,
+                QTD_PECAS_FALTANTES=49,
+            )
+        )
+        == "1 restr. + 49 s/ restr."
     )
-    assert "— usar 1 restr. + 49 s/ restr. (parcial" in msg
 
-    unica_faltante = module.build_message(
-        {
-            "rows": [
-                _row_mensagem(
-                    TOTAL_PECAS=50,
-                    QTD_PECAS_DISPONIVEIS=49,
-                    QTD_PECAS_ALOCADAS=49,
-                    QTD_PECAS_FALTANTES=1,
-                )
-            ]
-        }
+    assert (
+        acessar_privado(module, "_fmt_acao_pecas")(
+            _row_mensagem(
+                TOTAL_PECAS=50,
+                QTD_PECAS_DISPONIVEIS=49,
+                QTD_PECAS_ALOCADAS=49,
+                QTD_PECAS_FALTANTES=1,
+            )
+        )
+        == "49 restr. + 1 s/ restr."
     )
-    assert "— usar 49 restr. + 1 s/ restr. (parcial" in unica_faltante
 
 
 def test_build_message_status_integral_quando_nada_falta() -> None:
@@ -2217,28 +2218,23 @@ def test_build_message_status_integral_quando_nada_falta() -> None:
             ]
         }
     )
-    assert "— usar 50 restr. (completa" in msg
+    assert "• OB 1001 · completa" in msg
     assert "s/ restr." not in msg
 
 
 def test_build_message_subtitulo_conta_completas_e_parciais() -> None:
-    """Com parcial na lista, cada linha diz o status e nada diz 'prontas'."""
+    """Com parcial na lista, o subtítulo do card conta completas/parciais e a legenda lista o status."""
     module = _load_module("format_message", AUTOMATION_DIR / "format_message.py")
-    msg = module.build_message(
-        {
-            "rows": [
-                _row_mensagem(
-                    NUMERO_OB=1, QTD_PECAS_ALOCADAS=50, QTD_PECAS_FALTANTES=0
-                ),
-                _row_mensagem(
-                    NUMERO_OB=2, QTD_PECAS_ALOCADAS=5, QTD_PECAS_FALTANTES=45
-                ),
-            ]
-        }
-    )
-    assert "· ORB-07 · 2 OBs · 55 restr. + 45 s/ restr." in msg
-    assert "*OB 1* — usar 50 restr. (completa" in msg
-    assert "*OB 2* — usar 5 restr. + 45 s/ restr. (parcial" in msg
+    rows = [
+        _row_mensagem(NUMERO_OB=1, QTD_PECAS_ALOCADAS=50, QTD_PECAS_FALTANTES=0),
+        _row_mensagem(NUMERO_OB=2, QTD_PECAS_ALOCADAS=5, QTD_PECAS_FALTANTES=45),
+    ]
+    msg = module.build_message({"rows": rows})
+    spec = acessar_privado(module, "_build_header_spec")(rows, None, None)
+    assert spec.subtitle == "Depósito 95 · 1 completa, 1 parcial"
+    assert spec.right_text == "2 OBs · 55 restr. + 45 s/ restr."
+    assert "• OB 1 · completa" in msg
+    assert "• OB 2 · parcial" in msg
     assert "pronta" not in msg
 
 
@@ -2418,7 +2414,19 @@ def test_build_message_status_parcial_diz_que_o_complemento_existe() -> None:
             ]
         }
     )
-    assert "— usar 53 restr. + 2 s/ restr. (parcial" in msg
+    assert "• OB 1001 · parcial" in msg
+    assert (
+        acessar_privado(module, "_fmt_acao_pecas")(
+            _row_mensagem(
+                TOTAL_PECAS=55,
+                QTD_PECAS_DISPONIVEIS=53,
+                QTD_PECAS_ALOCADAS=53,
+                QTD_PECAS_FALTANTES=2,
+                QTD_PECAS_COMPLEMENTO=2,
+            )
+        )
+        == "53 restr. + 2 s/ restr."
+    )
 
 
 # --------------------------------------------------------------------------
@@ -2598,8 +2606,8 @@ def test_format_message_divide_pagina_por_limite_de_caracteres(
     module, result_file, _, _, manifest_file = _preparar_format_tmp(
         monkeypatch, tmp_path
     )
-    monkeypatch.setattr(module, "MAX_MESSAGE_CHARS", 420)
-    rows = [_row_mensagem(NUMERO_OB=3001 + i) for i in range(8)]
+    monkeypatch.setattr(module, "MAX_MESSAGE_CHARS", 240)
+    rows = [_row_mensagem(NUMERO_OB=3001 + i) for i in range(12)]
     result_file.write_text(json.dumps({"rows": rows}), encoding="utf-8")
 
     with pytest.raises(SystemExit) as exc:
@@ -2608,9 +2616,9 @@ def test_format_message_divide_pagina_por_limite_de_caracteres(
 
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     assert len(manifest) >= 2
-    assert all(len(entry["caption"]) <= 420 for entry in manifest)
+    assert all(len(entry["caption"]) <= 240 for entry in manifest)
     all_ids = [ob_id for entry in manifest for ob_id in entry["ob_ids"]]
-    assert all_ids == [str(3001 + i) for i in range(8)]
+    assert all_ids == [str(3001 + i) for i in range(12)]
 
 
 def test_format_message_remove_cards_paginados_ao_voltar_para_uma_pagina(
@@ -2675,10 +2683,10 @@ def test_card_render_sanitize_text_e_monkeypatch_max_chars(
     assert card_render.sanitize_text(None) == "—"
 
     module = _load_module("format_message", AUTOMATION_DIR / "format_message.py")
-    rows = [_row_mensagem(NUMERO_OB=6001 + i) for i in range(6)]
-    monkeypatch.setattr(module, "MAX_MESSAGE_CHARS", 260)
+    rows = [_row_mensagem(NUMERO_OB=6001 + i) for i in range(12)]
+    monkeypatch.setattr(module, "MAX_MESSAGE_CHARS", 240)
     msg = module.build_message({"rows": rows})
-    assert len(msg) <= 260
+    assert len(msg) <= 240
     assert "… e mais" in msg
 
 
@@ -2688,7 +2696,7 @@ def test_format_message_aceita_rows_none(tmp_path: Path) -> None:
     payload: dict[str, Any] = {"rows": None}
 
     msg = module.build_message(payload)
-    assert "ORB-07" in msg
+    assert "Montar • OBs C/Restrição BRANCO" in msg
 
     caption = acessar_privado(module, "_render_caption_orb")(payload, None, None)
     assert caption == msg

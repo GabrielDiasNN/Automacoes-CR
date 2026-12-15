@@ -22,11 +22,12 @@ auditoria separadas para as finalidades 3 e 4. Desde 13/11/2026 o aviso vai em
 lote `-Mode BATCH` quando acima de 15 OBs ou do limite de caracteres da legenda),
 exibindo artigo com três dígitos (`32` → `032`) sem truncar códigos maiores nem
 descartar OBs, e mantendo os números de OB pesquisáveis no WhatsApp.
-Desde 12/12/2026 o card segue o sistema comum da Expedição Tinturaria
-(`CHANGELOG.md` [1.3.144]): cabeçalho azul `MONTAR C/ RESTRITAS · Branco` com a pílula
-`N OBs · X restr. + Y s/ restr.`, número de ação por OB à direita (`30 restr. + 20 s/ restr.`
-ou `50 restr.`) sobre a barra de composição sem rótulo próprio, e `Entr. dd/mm`.
-Legenda: `• *OB N* — usar 30 restr. + 20 s/ restr. (parcial · Art. · Red.)`.
+Desde 15/12/2026 o card e a legenda seguem a padronização enxuta da Expedição Tinturaria
+(`CHANGELOG.md` [1.3.146]): cabeçalho azul `Montar • OBs C/Restrição BRANCO`, subtítulo
+`Depósito 95 · N completa(s), M parcial(is)` e pílula `N OBs · X restr. + Y s/ restr.`,
+número de ação por OB à direita (`30 restr. + 20 s/ restr.` ou `50 restr.`) sobre a
+barra de composição sem rótulo próprio, e `Entr. dd/mm · 4 — BRANCO`.
+Legenda: `• OB N · completa` ou `• OB N · parcial`.
 
 ## Códigos de saída
 

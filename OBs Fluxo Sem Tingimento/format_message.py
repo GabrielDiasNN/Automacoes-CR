@@ -96,10 +96,6 @@ _write_atomic_text = write_atomic_text
 _load_validated_payload = cr.load_validated_payload
 
 
-def _truncate_message(titulo: str, linhas: list[str]) -> str:
-    return cr.truncate_message(titulo, linhas, max_chars=MAX_MESSAGE_CHARS)
-
-
 def _resolve_manifest_path() -> str:
     return cr.resolve_manifest_path(CARD_FILE, CARDS_MANIFEST_FILE)
 
@@ -113,8 +109,8 @@ def _fmt_numero_ob(row: dict[str, Any]) -> str:
 
 
 SIGLA = "OFST-06"
-VERBO = "MONTAR"
-TITULO = f"{VERBO} · Fluxo sem tingimento"
+VERBO = "Montar"
+TITULO = f"{VERBO} • OBs Fluxo Sem Tingimento"
 
 _fmt_artigo = cr.fmt_artigo
 
@@ -129,13 +125,9 @@ def _fmt_acao_pecas(row: dict[str, Any]) -> str:
 
 
 def _bloco_ob(row: dict[str, Any]) -> str:
-    artigo = _fmt_artigo(row.get("CODIGO_ARTIGO_CRU"))
-    reduzido = _fmt_reduzido(row)
     numero_ob = _fmt_numero_ob(row)
-    return (
-        f"• *OB {numero_ob}* — montar {_fmt_acao_pecas(row)} "
-        f"(Art. {artigo} · Red. {reduzido})"
-    )
+    entrega = cr.fmt_entrega_curta(row.get("DT_ENTREGA"))
+    return f"• OB {numero_ob} · Entr. {entrega}"
 
 
 def _totais(
@@ -151,37 +143,23 @@ def _totais(
     )
 
 
-def _build_message_header(
-    rows: list[dict[str, Any]],
-    page_info: tuple[int, int] | None = None,
-    total_batch_obs: int | None = None,
-) -> str:
-    return cr.titulo_legenda(
-        cr.EMOJI_ACAO,
-        SIGLA,
-        TITULO,
-        _totais(rows, page_info, total_batch_obs),
-        page_info,
-    )
-
-
 def build_message(
     payload: dict[str, Any],
     *,
     page_info: tuple[int, int] | None = None,
-    total_batch_obs: int | None = None,
+    total_batch_obs: int | None = None,  # noqa: ARG001
     truncate: bool = True,
 ) -> str:
     """Monta a legenda enxuta enviada junto com o card PNG. Funcao pura."""
+    del total_batch_obs  # totais ficam só no cabeçalho do card
     rows: list[dict[str, Any]] = payload.get("rows") or []
-    titulo = _build_message_header(rows, page_info, total_batch_obs)
-
-    linhas = [_bloco_ob(row) for row in rows]
-    corpo = "\n".join(linhas)
-    mensagem = f"{titulo}\n\n{corpo}\n".replace('"', "'")
-    if not truncate or len(mensagem) <= MAX_MESSAGE_CHARS:
-        return mensagem
-    return _truncate_message(titulo, linhas)
+    return cr.montar_legenda_enxuta(
+        cr.EMOJI_ACAO,
+        TITULO,
+        [_bloco_ob(row) for row in rows],
+        page_info=page_info,
+        max_chars=MAX_MESSAGE_CHARS if truncate else None,
+    )
 
 
 def _build_header_spec(
@@ -191,7 +169,7 @@ def _build_header_spec(
 ) -> CardHeaderSpec:
     return CardHeaderSpec(
         title=TITULO,
-        subtitle=f"{SIGLA} · Depósito 95 · fluxo 204 · prontas para montagem",
+        subtitle="Depósito 95 · Fluxo 204",
         right_text=_totais(rows, page_info, total_batch_obs),
         accent=cr.NATUREZA_ACAO,
     )
@@ -341,7 +319,7 @@ def _draw_ob_row(
 
     det_fit = _truncate_text(
         draw,
-        f"{_sanitize_text(row.get('NOME_CLIENTE'))}  ·  Entr. {cr.fmt_entrega_curta(row.get('DT_ENTREGA'))}",
+        f"{_sanitize_text(row.get('NOME_CLIENTE'))} · Entr. {cr.fmt_entrega_curta(row.get('DT_ENTREGA'))}",
         fonts["secundaria"],
         max_left_w,
     )
