@@ -2,6 +2,22 @@
 
 > **Versões até `[1.3.69]` (03/09/2026) e anteriores estão em [`docs/historico/CHANGELOG.md`](docs/historico/CHANGELOG.md)** — arquivo grande: busque a versão ou o termo (`Grep`) em vez de carregá-lo. Referências como "`CHANGELOG.md` [1.3.57]" em docs e testes apontam para lá.
 
+## [1.3.147] - 15/12/2026
+
+Expansão, fechamento de lacunas e otimização de engenharia de contexto no catálogo de agentes customizados com paridade 1:1 entre Claude Code (`.claude/agents/`), Codex (`.codex/agents/`) e Antigravity (`.agents/agents/`).
+
+### Adicionado
+
+- **Revisores de domínio (somente leitura):** `oracle-sql-reviewer` (SGTPRD, atomicidade, schema físico e promoção), `dashboard-reviewer` (`LiveStatusProvider`, hooks padrão, `sessionStorage` e `jsx-a11y`) e `automation-reviewer` (manifesto, shim `run.ps1`, `hub_runner`, `card_resumo` e crons APScheduler).
+- **Especialistas executores e triagem operacional:** `oracle-sql-specialist`, `automation-builder`, `dashboard-engineer`, `orchestrator-engineer` (backend FastAPI `Orchestrator/`, Alembic WAL e `Produção Beneficimento/src/`), `infra-whatsapp-engineer` (`Infrastructure/*.ps1`, módulos PS/Node WhatsApp em `lib/`, Pester 5.7.1) com `tools:` explícitos de edição, e `ops-triager` (diagnóstico somente leitura sem `Edit`/`Write`).
+- **Paridade nos 3 harnesses:** adicionados `.codex/agents/*.toml` e `.agents/agents/<nome>/agent.json` para todos os 14 agentes (preservando `code-review-agent/`).
+
+### Alterado
+
+- **Engenharia de contexto e economia de tokens (todos os 14 agentes):** prompts `.md` e `.toml` enxugados para `≤ 50` linhas com ponteiros para fonte única, `description` discriminante (*Use para / Não use para*), `sandbox_mode = "read-only"` nos 9 agentes somente leitura do Codex, protocolo explícito de leitura por diff/escopo (`Glob`/`Grep` antes de `Read` por faixas), bloqueio de leitura integral (`CHANGELOG.md`, `CATALOGO_QUERIES.md`, logs, `.venv/`, `node_modules/`, `Dashboard/dist/`, `docs/historico/`), saída telegráfica, `contextPolicy` em cada `agent.json`, escopos e exit codes alinhados às fontes reais (`Orchestrator/app/constants.py`, `lib/WhatsApp-Core.js`, `lib/whatsapp-daemon.js`, `lib/Send-WhatsApp.ps1`), preservando integralmente as regras dos 5 revisores originais.
+- **Gates de governança (`Tools/Test-SourceEncoding.ps1`, `Tools/Test-AgentGuidelines.ps1`, `lib/tests/Test-AgentGuidelines.Tests.ps1`, `.github/workflows/governanca.yml`):** incluída verificação de `.toml` em `UTF-8 sem BOM` no `Test-SourceEncoding.ps1`, checagem estendida no `Test-AgentGuidelines.ps1` (paridade 1:1 nos 3 harnesses ignorando `code-review-agent/`, `tools`/`accessMode` em `agent.json`, `sandbox_mode = "read-only"` no `.toml` quando `read-only` e frases/ajustes proibidos nos agentes) com cobertura Pester, e disparo do job `markdown` no CI quando houver alteração ou remoção em `.codex/agents/` ou `.agents/agents/`.
+- **`AGENTS.md` e `.agents/README.md`:** documentados os 14 agentes (distinção entre revisores/triagem somente leitura e os 5 especialistas executores) e a política de economia de tokens.
+
 ## [1.3.146] - 15/12/2026
 
 Padronização dos títulos, cards e legendas enxutas da Expedição Tinturaria (`ORB-07`, `OFST-06` e `MSQ-10`).

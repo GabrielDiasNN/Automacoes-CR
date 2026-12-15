@@ -99,7 +99,7 @@ jobs:
           else {
             $deletedFiles = @(git -c core.quotepath=false diff --name-only --diff-filter=D $baseSha HEAD)
           }
-          $hasDeletedMd = @($deletedFiles | Where-Object { $_ -match '\.md$' }).Count -gt 0
+          $hasDeletedMd = @($deletedFiles | Where-Object { $_ -match '(\.md$|^\.(claude|codex|agents)/agents/)' }).Count -gt 0
           $summary = ./Tools/Get-GovernanceTargetSummary.ps1 -BasePath "${{ github.workspace }}" -Paths $changedFiles
           $changedFilesJson = if ($changedFiles.Count -gt 0) {
             ConvertTo-Json -InputObject @($changedFiles) -Compress
@@ -679,13 +679,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     needs: preparar-diff
-    # Gatilhos alem de .md alterado: remocao de .md (has_deleted_md), `.gitignore` (o gate confere CLAUDE.local.md e
-    # TASKS.md nele), `.claude/agents/` (o gate exige `tools:` nos subagentes) e o proprio script do gate.
+    # Gatilhos alem de .md alterado: remocao de .md/definicao de agente (has_deleted_md), `.gitignore` (o gate confere CLAUDE.local.md e
+    # TASKS.md nele), `.claude/agents/`, `.codex/agents/`, `.agents/agents/` (paridade, `tools:`, `sandbox_mode`) e o proprio script do gate.
     if: >-
       needs.preparar-diff.outputs.has_md == 'true'
       || needs.preparar-diff.outputs.has_deleted_md == 'true'
       || contains(needs.preparar-diff.outputs.changed_files_json, '.gitignore')
       || contains(needs.preparar-diff.outputs.changed_files_json, '.claude/agents/')
+      || contains(needs.preparar-diff.outputs.changed_files_json, '.codex/agents/')
+      || contains(needs.preparar-diff.outputs.changed_files_json, '.agents/agents/')
       || contains(needs.preparar-diff.outputs.changed_files_json, 'Tools/Test-AgentGuidelines.ps1')
     permissions:
       contents: read

@@ -36,6 +36,21 @@ function Add-GuidelineIssue {
     $issues.Add([pscustomobject]@{ File = $File; Rule = $Rule; Detail = $Detail })
 }
 
+function Test-ForbiddenGuidelineLines {
+    param([string]$File, [string[]]$Lines)
+    foreach ($prose in (Get-ProseLine -Lines $Lines)) {
+        $lower = $prose.Text.ToLowerInvariant()
+        foreach ($phrase in $forbiddenPhrases) {
+            if ($lower.Contains($phrase)) {
+                Add-GuidelineIssue -File $File -Rule "GUIDELINE_THINK_PHRASE" -Detail "linha $($prose.Number): '$phrase' nao deve ser pedido permanente em arquivo de contexto."
+            }
+        }
+        if ($prose.Text -match $sessionSettingRegex) {
+            Add-GuidelineIssue -File $File -Rule "GUIDELINE_SESSION_SETTING" -Detail "linha $($prose.Number): effort, /fast e ultrathink sao ajustes de sessao do usuario, nao de arquivo de contexto."
+        }
+    }
+}
+
 function Get-RelativeName {
     param([string]$FullName)
     return $FullName.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')
@@ -74,17 +89,10 @@ foreach ($path in $scanFiles) {
         Add-GuidelineIssue -File $name -Rule "GUIDELINE_TOO_LONG" -Detail "$($lines.Count) linhas; recomendado ate $maxLines por CLAUDE.md. Mova detalhe de modulo para CLAUDE.md de subpasta."
     }
 
-    foreach ($prose in (Get-ProseLine -Lines $lines)) {
-        $lower = $prose.Text.ToLowerInvariant()
-        foreach ($phrase in $forbiddenPhrases) {
-            if ($lower.Contains($phrase)) {
-                Add-GuidelineIssue -File $name -Rule "GUIDELINE_THINK_PHRASE" -Detail "linha $($prose.Number): '$phrase' nao deve ser pedido permanente em arquivo de contexto."
-            }
-        }
-        if ($prose.Text -match $sessionSettingRegex) {
-            Add-GuidelineIssue -File $name -Rule "GUIDELINE_SESSION_SETTING" -Detail "linha $($prose.Number): effort, /fast e ultrathink sao ajustes de sessao do usuario, nao de arquivo de contexto."
-        }
-        if ($name -like "*CLAUDE*.md") {
+    Test-ForbiddenGuidelineLines -File $name -Lines $lines
+
+    if ($name -like "*CLAUDE*.md") {
+        foreach ($prose in (Get-ProseLine -Lines $lines)) {
             foreach ($m in [regex]::Matches($prose.Text, '(?<![\w/@])@([\w.\-]+(?:/[\w.\-]+)+|[\w\-]+\.[A-Za-z]{2,4})(?![\w@])')) {
                 # Pontuacao final de frase nao faz parte do caminho; "@escopo/pacote" sem extensao e pacote npm, nao import.
                 $importPath = $m.Groups[1].Value.TrimEnd('.', ',', ';', ':', '!', '?')
@@ -99,23 +107,158 @@ foreach ($path in $scanFiles) {
 }
 
 $agentsDir = Join-Path $root ".claude/agents"
+$claudeToolsByName = @{}
 if (Test-Path -LiteralPath $agentsDir -PathType Container) {
     foreach ($agent in (Get-ChildItem -LiteralPath $agentsDir -Filter "*.md" -File)) {
         # Le o tools: dentro do frontmatter (entre os dois '---') e exige valor (inline ou lista YAML).
         $agentLines = @(Get-Content -LiteralPath $agent.FullName -Encoding UTF8)
         $toolsValue = $null
+        $parsedTools = New-Object System.Collections.Generic.List[string]
         if (($agentLines.Count -gt 0) -and ($agentLines[0].TrimStart([char]0xFEFF).Trim() -eq '---')) {
             for ($i = 1; $i -lt $agentLines.Count; $i++) {
                 if ($agentLines[$i].Trim() -eq '---') { break }
                 if ($agentLines[$i] -match '^tools\s*:\s*(.*)$') {
                     $toolsValue = $Matches[1].Trim()
-                    if (-not $toolsValue -and ($i + 1 -lt $agentLines.Count) -and ($agentLines[$i + 1] -match '^\s+-\s+\S')) { $toolsValue = 'lista' }
+                    if ($toolsValue) {
+                        foreach ($t in ($toolsValue -split ',')) {
+                            $trimmed = $t.Trim()
+                            if ($trimmed) { $parsedTools.Add($trimmed) }
+                        }
+                    }
+                    else {
+                        for ($j = $i + 1; $j -lt $agentLines.Count; $j++) {
+                            if ($agentLines[$j].Trim() -eq '---') { break }
+                            if ($agentLines[$j] -match '^\s+-\s+(\S.*)$') {
+                                $toolsValue = 'lista'
+                                $trimmed = $Matches[1].Trim()
+                                if ($trimmed) { $parsedTools.Add($trimmed) }
+                            }
+                            elseif (-not [string]::IsNullOrWhiteSpace($agentLines[$j])) {
+                                break
+                            }
+                        }
+                    }
                     break
                 }
             }
         }
+        $claudeToolsByName[$agent.BaseName] = @($parsedTools)
+        $agentRel = Get-RelativeName -FullName $agent.FullName
         if ([string]::IsNullOrWhiteSpace($toolsValue)) {
-            Add-GuidelineIssue -File (Get-RelativeName -FullName $agent.FullName) -Rule "SUBAGENT_TOOLS_MISSING" -Detail "frontmatter sem 'tools:' preenchido; sem ele o subagente herda todas as ferramentas, inclusive Edit e Write."
+            Add-GuidelineIssue -File $agentRel -Rule "SUBAGENT_TOOLS_MISSING" -Detail "frontmatter sem 'tools:' preenchido; sem ele o subagente herda todas as ferramentas, inclusive Edit e Write."
+        }
+        Test-ForbiddenGuidelineLines -File $agentRel -Lines $agentLines
+    }
+}
+
+$codexAgentsDir = Join-Path $root ".codex/agents"
+$antigravityAgentsDir = Join-Path $root ".agents/agents"
+$hasCodexAgents = Test-Path -LiteralPath $codexAgentsDir -PathType Container
+$hasAntigravityAgents = Test-Path -LiteralPath $antigravityAgentsDir -PathType Container
+
+if ($hasCodexAgents -or $hasAntigravityAgents) {
+    $claudeNames = if (Test-Path -LiteralPath $agentsDir -PathType Container) {
+        @(Get-ChildItem -LiteralPath $agentsDir -Filter "*.md" -File | ForEach-Object { $_.BaseName } | Sort-Object -Unique)
+    } else { @() }
+    $codexNames = if ($hasCodexAgents) {
+        @(Get-ChildItem -LiteralPath $codexAgentsDir -Filter "*.toml" -File | ForEach-Object { $_.BaseName } | Sort-Object -Unique)
+    } else { @() }
+    $antigravityNames = if ($hasAntigravityAgents) {
+        @(Get-ChildItem -LiteralPath $antigravityAgentsDir -Directory |
+            Where-Object { $_.Name -ne "code-review-agent" } |
+            ForEach-Object { $_.Name } | Sort-Object -Unique)
+    } else { @() }
+
+    foreach ($name in $claudeNames) {
+        if ($codexNames -notcontains $name) {
+            Add-GuidelineIssue -File ".codex/agents/$name.toml" -Rule "AGENT_PARITY_MISSING" -Detail "Definicao Codex ausente para o subagente '$name' de .claude/agents/."
+        }
+        if ($antigravityNames -notcontains $name) {
+            Add-GuidelineIssue -File ".agents/agents/$name/agent.json" -Rule "AGENT_PARITY_MISSING" -Detail "Definicao Antigravity ausente para o subagente '$name' de .claude/agents/."
+            continue
+        }
+        $agentJsonPath = Join-Path (Join-Path $antigravityAgentsDir $name) "agent.json"
+        if (-not (Test-Path -LiteralPath $agentJsonPath -PathType Leaf)) {
+            Add-GuidelineIssue -File ".agents/agents/$name/agent.json" -Rule "AGENT_PARITY_MISSING" -Detail "Pasta .agents/agents/$name sem agent.json."
+            continue
+        }
+        $agentJsonRel = ".agents/agents/$name/agent.json"
+        $agentJsonLines = @(Get-Content -LiteralPath $agentJsonPath -Encoding UTF8)
+        Test-ForbiddenGuidelineLines -File $agentJsonRel -Lines $agentJsonLines
+        $agentConfig = $null
+        try {
+            $agentConfig = ($agentJsonLines -join "`n") | ConvertFrom-Json
+        } catch [System.Exception] {
+            Add-GuidelineIssue -File $agentJsonRel -Rule "AGENT_JSON_INVALID" -Detail "JSON invalido em agent.json: $($_.Exception.Message)"
+            continue
+        }
+        $validTools = @($agentConfig.tools | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | ForEach-Object { ([string]$_).Trim() })
+        $accessMode = [string]$agentConfig.accessMode
+        if ($validTools.Count -eq 0 -or ($accessMode -notin @("read-only", "read-write"))) {
+            Add-GuidelineIssue -File $agentJsonRel -Rule "AGENT_JSON_SCHEMA_INVALID" -Detail "agent.json exige 'tools' nao vazio e 'accessMode' em ('read-only', 'read-write')."
+        }
+        if ($accessMode -eq "read-only") {
+            $writeToolNames = @("Edit", "Write", "NotebookEdit")
+            $jsonWriteTools = @($validTools | Where-Object { $_ -in $writeToolNames })
+            if ($jsonWriteTools.Count -gt 0) {
+                Add-GuidelineIssue -File $agentJsonRel -Rule "AGENT_READONLY_WRITE_TOOLS" -Detail "Agente read-only nao pode declarar ferramentas de escrita (Edit/Write/NotebookEdit) em agent.json."
+            }
+            if ($claudeToolsByName.ContainsKey($name)) {
+                $mdWriteTools = @($claudeToolsByName[$name] | Where-Object { $_ -in $writeToolNames })
+                if ($mdWriteTools.Count -gt 0) {
+                    Add-GuidelineIssue -File ".claude/agents/$name.md" -Rule "AGENT_READONLY_WRITE_TOOLS" -Detail "Agente read-only nao pode declarar ferramentas de escrita (Edit/Write/NotebookEdit) no frontmatter tools:."
+                }
+            }
+        }
+        if (($accessMode -eq "read-only") -and ($codexNames -contains $name)) {
+            $tomlPath = Join-Path $codexAgentsDir "$name.toml"
+            $tomlLines = @(Get-Content -LiteralPath $tomlPath -Encoding UTF8)
+            $inMultiline = $null
+            $sandboxValues = New-Object System.Collections.Generic.List[string]
+            foreach ($line in $tomlLines) {
+                if ($null -ne $inMultiline) {
+                    if ($line.Contains($inMultiline)) { $inMultiline = $null }
+                    continue
+                }
+                if ($line -match '^\s*sandbox_mode\s*=\s*["'']([^"'']+)["'']\s*(?:#.*)?$') {
+                    $sandboxValues.Add($Matches[1])
+                }
+                $firstDelim = $null
+                $firstIdx = -1
+                foreach ($delim in @("'''", '"""')) {
+                    $idx = $line.IndexOf($delim)
+                    if ($idx -ge 0 -and ($firstIdx -lt 0 -or $idx -lt $firstIdx)) {
+                        $firstIdx = $idx
+                        $firstDelim = $delim
+                    }
+                }
+                if ($null -ne $firstDelim) {
+                    $commentIdx = $line.IndexOf('#')
+                    if ($commentIdx -lt 0 -or $firstIdx -lt $commentIdx) {
+                        $delimCount = ([regex]::Matches($line, [regex]::Escape($firstDelim))).Count
+                        if (($delimCount % 2) -eq 1) {
+                            $inMultiline = $firstDelim
+                        }
+                    }
+                }
+            }
+            $hasValidReadOnlySandbox = ($sandboxValues.Count -gt 0) -and (@($sandboxValues | Where-Object { $_ -ne "read-only" }).Count -eq 0)
+            if (-not $hasValidReadOnlySandbox) {
+                Add-GuidelineIssue -File ".codex/agents/$name.toml" -Rule "CODEX_SANDBOX_MODE_MISSING" -Detail "Agente read-only exige sandbox_mode = 'read-only' no .toml."
+            }
+        }
+    }
+    foreach ($name in $codexNames) {
+        $tomlRel = ".codex/agents/$name.toml"
+        $tomlLines = @(Get-Content -LiteralPath (Join-Path $codexAgentsDir "$name.toml") -Encoding UTF8)
+        Test-ForbiddenGuidelineLines -File $tomlRel -Lines $tomlLines
+        if ($claudeNames -notcontains $name) {
+            Add-GuidelineIssue -File $tomlRel -Rule "AGENT_PARITY_ORPHAN" -Detail "Definicao Codex '$name' sem correspondente em .claude/agents/."
+        }
+    }
+    foreach ($name in $antigravityNames) {
+        if ($claudeNames -notcontains $name) {
+            Add-GuidelineIssue -File ".agents/agents/$name" -Rule "AGENT_PARITY_ORPHAN" -Detail "Definicao Antigravity '$name' sem correspondente em .claude/agents/."
         }
     }
 }
