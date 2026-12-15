@@ -20,13 +20,13 @@ Evite carregar toda a documentação do hub em tarefas simples. Leia apenas o qu
 - **Sempre ativo:** este `AGENTS.md` (e `CLAUDE.md` / `GEMINI.md` conforme o agente).
 - **Sob demanda:** `README.md`, `CONTEXT.md` (baseline v1.0.0; histórico antigo em `docs/historico/CONTEXT-history.md`), `SECURITY.md`, `docs/ai-native-context-monitor.md` (estado e armadilhas recentes) e `.github/skills/README.md` quando tocar arquitetura, governança, segurança ou skills.
 - **Subsistema:** `CLAUDE.md` de subpasta (`Orchestrator/`, `Dashboard/`, `Produção Beneficimento/`, `lib/`) e `.agents/rules/`.
-- **Logs de versão:** nunca leia `CHANGELOG.md` inteiro (~52k tokens); use busca por termo/versão ou trecho final.
+- **Logs de versão:** nunca leia `CHANGELOG.md` inteiro (~52k tokens); use busca por termo/versão ou trecho inicial.
 
 ## Idioma, Princípios e Encoding
 
 - **Idioma:** Português do Brasil em toda comunicação, commits, ADRs e documentação operacional; tom técnico e auditável.
 - **Princípios Comportamentais:** fonte única em `karpathy-guidelines` (Think Before Coding, Simplicity First, Surgical Changes, Goal-Driven Execution; ver `CLAUDE.md`).
-- **Encoding:** `.ps1`/`.psm1` em `UTF-8 with BOM`; `.md`, `.py`, `.js`, `.json`, `.txt`, `.sql`, `.html`, `.css` em `UTF-8` sem BOM. Markdown em PT-BR deve preservar acentuação sem mojibake.
+- **Encoding:** `.ps1`/`.psm1` em `UTF-8 with BOM`; `.md`, `.py`, `.js`, `.json`, `.toml`, `.txt`, `.sql`, `.html`, `.css` em `UTF-8` sem BOM. Markdown em PT-BR deve preservar acentuação sem mojibake.
 
 ## Skills Canônicas e Descoberta
 
@@ -43,7 +43,7 @@ Evite carregar toda a documentação do hub em tarefas simples. Leia apenas o qu
 
 - **Autonomia e paradas:** prossiga sem perguntar quando não houver decisão; pare antes de apagar dados/arquivos, force-push, reset destrutivo, ações externas (push, PR, comentários) ou alterações fora do repo. Em tarefas longas use `TASKS.md` (ignorado no Git) e encerre com **Bloqueado em mim**, **Alterado**, **Encontrado**; marque o que não foi confirmado e onde procurou.
 - **Dependências:** autorização permanente do dono para instalar pacotes dos locks/CI e módulos PS dos gates (fonte oficial, escopo de venv/usuário/contêiner — nunca fora do `.venv` na máquina de produção nem com credencial no comando; barreira de rede/classificador é parada, não contornar).
-- **Subagentes e revisores:** edição paralela só em `worktree` com escopos disjuntos e revisão de diff/hash pelo principal. Diretrizes: usar `diretrizes-verifier` + `Tools/Test-AgentGuidelines.ps1`. Revisores em `.claude/agents/` são restritos a leitura (`changelog-reviewer` tem `Bash` só para `git diff` por instrução).
+- **Subagentes e revisores:** edição paralela só em `worktree` com escopos disjuntos e revisão de diff/hash pelo principal. Diretrizes: usar `diretrizes-verifier` + `Tools/Test-AgentGuidelines.ps1`. Revisores (`*-reviewer`, `*-verifier`) e triagem (`ops-triager`) em `.claude/agents/` são restritos a leitura (`changelog-reviewer` e `ops-triager` têm `Bash` apenas para `git diff`/diagnóstico); especialistas executores declarados (`oracle-sql-specialist`, `automation-builder`, `dashboard-engineer`, `orchestrator-engineer`, `infra-whatsapp-engineer`) têm `tools:` explícitos de edição e política de economia de tokens.
 - **Engenharia:** manter idempotência, cleanup, tratamento de erro, observabilidade, Zero Trust, diffs pequenos e documentação viva atualizada (`README.md`, `CONTEXT.md`, `SECURITY.md`, `CHANGELOG.md`, `docs/ai-native-context-monitor.md`). Nunca expor segredos nem reverter trabalho alheio sem pedido explícito.
 
 ## Governança de Git e PR

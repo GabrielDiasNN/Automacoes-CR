@@ -153,4 +153,121 @@ Describe "Test-AgentGuidelines" {
         $r.ExitCode | Should -Be 1
         ([regex]::Matches($r.Output, "SUBAGENT_TOOLS_MISSING")).Count | Should -Be 2
     }
+
+    It "aprova paridade completa nos 3 harnesses ignorando code-review-agent" {
+        $dir = script:New-TestDir
+        script:New-Fixture -Dir $dir
+        New-Item -ItemType Directory -Path (Join-Path $dir ".codex/agents") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $dir ".agents/agents/rev") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $dir ".agents/agents/code-review-agent") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dir ".codex/agents/rev.toml") -Value "name = `"rev`"`nsandbox_mode = `"read-only`""
+        Set-Content -LiteralPath (Join-Path $dir ".agents/agents/rev/agent.json") -Value '{"name":"rev","accessMode":"read-only","tools":["Read","Grep"]}'
+        Set-Content -LiteralPath (Join-Path $dir ".agents/agents/code-review-agent/agent.json") -Value '{"name":"CodeReviewAgent"}'
+        $r = script:Invoke-Sut -Dir $dir
+        $r.ExitCode | Should -Be 0
+    }
+
+    It "reprova paridade quebrada ou orfao nos harnesses de agentes" {
+        $dir = script:New-TestDir
+        script:New-Fixture -Dir $dir
+        New-Item -ItemType Directory -Path (Join-Path $dir ".codex/agents") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $dir ".agents/agents/extra") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dir ".codex/agents/orfao.toml") -Value 'name = "orfao"'
+        Set-Content -LiteralPath (Join-Path $dir ".agents/agents/extra/agent.json") -Value '{"name":"extra","accessMode":"read-only","tools":["Read"]}'
+        $r = script:Invoke-Sut -Dir $dir
+        $r.ExitCode | Should -Be 1
+        ([regex]::Matches($r.Output, "AGENT_PARITY_MISSING")).Count | Should -Be 2
+        ([regex]::Matches($r.Output, "AGENT_PARITY_ORPHAN")).Count | Should -Be 2
+    }
+
+    It "reprova agent.json sem tools ou accessMode valido" {
+        $dir = script:New-TestDir
+        script:New-Fixture -Dir $dir
+        New-Item -ItemType Directory -Path (Join-Path $dir ".codex/agents") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $dir ".agents/agents/rev") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dir ".codex/agents/rev.toml") -Value "name = `"rev`"`nsandbox_mode = `"read-only`""
+        Set-Content -LiteralPath (Join-Path $dir ".agents/agents/rev/agent.json") -Value '{"name":"rev","accessMode":"invalido","tools":[]}'
+        $r = script:Invoke-Sut -Dir $dir
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match "AGENT_JSON_SCHEMA_INVALID"
+    }
+
+    It "reprova toml read-only sem sandbox_mode read-only" {
+        $dir = script:New-TestDir
+        script:New-Fixture -Dir $dir
+        New-Item -ItemType Directory -Path (Join-Path $dir ".codex/agents") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $dir ".agents/agents/rev") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dir ".codex/agents/rev.toml") -Value 'name = "rev"'
+        Set-Content -LiteralPath (Join-Path $dir ".agents/agents/rev/agent.json") -Value '{"name":"rev","accessMode":"read-only","tools":["Read"]}'
+        $r = script:Invoke-Sut -Dir $dir
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match "CODEX_SANDBOX_MODE_MISSING"
+    }
+
+    It "reprova frase proibida ou ajuste de sessao em definicoes de agentes" {
+        $dir = script:New-TestDir
+        script:New-Fixture -Dir $dir
+        New-Item -ItemType Directory -Path (Join-Path $dir ".codex/agents") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $dir ".agents/agents/rev") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dir ".claude/agents/rev.md") -Value "---`nname: rev`ntools: Read`n---`nAlways think step by step."
+        Set-Content -LiteralPath (Join-Path $dir ".codex/agents/rev.toml") -Value "name = `"rev`"`nsandbox_mode = `"read-only`"`ndeveloper_instructions = 'Use /fast'"
+        Set-Content -LiteralPath (Join-Path $dir ".agents/agents/rev/agent.json") -Value '{"name":"rev","accessMode":"read-only","tools":["Read"],"systemPrompt":"Use ultrathink"}'
+        $r = script:Invoke-Sut -Dir $dir
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match "GUIDELINE_THINK_PHRASE"
+        ([regex]::Matches($r.Output, "GUIDELINE_SESSION_SETTING")).Count | Should -Be 2
+    }
+
+    It "reprova toml read-only quando sandbox_mode aparece apenas dentro de developer_instructions" {
+        $dir = script:New-TestDir
+        script:New-Fixture -Dir $dir
+        New-Item -ItemType Directory -Path (Join-Path $dir ".codex/agents") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $dir ".agents/agents/rev") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dir ".codex/agents/rev.toml") -Value "name = `"rev`"`ndeveloper_instructions = '''`nsandbox_mode = `"read-only`"`n'''"
+        Set-Content -LiteralPath (Join-Path $dir ".agents/agents/rev/agent.json") -Value '{"name":"rev","accessMode":"read-only","tools":["Read"]}'
+        $r = script:Invoke-Sut -Dir $dir
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match "CODEX_SANDBOX_MODE_MISSING"
+    }
+
+    It "reprova toml read-only com sandbox_mode diferente de read-only mesmo citando read-only no texto" {
+        $dir = script:New-TestDir
+        script:New-Fixture -Dir $dir
+        New-Item -ItemType Directory -Path (Join-Path $dir ".codex/agents") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $dir ".agents/agents/rev") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dir ".codex/agents/rev.toml") -Value "name = `"rev`"`nsandbox_mode = `"workspace-write`"`ndeveloper_instructions = '''`nsandbox_mode = `"read-only`"`n'''"
+        Set-Content -LiteralPath (Join-Path $dir ".agents/agents/rev/agent.json") -Value '{"name":"rev","accessMode":"read-only","tools":["Read"]}'
+        $r = script:Invoke-Sut -Dir $dir
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match "CODEX_SANDBOX_MODE_MISSING"
+    }
+
+    It "reprova agente read-only com Edit ou Write em agent.json ou no frontmatter md" {
+        $dir = script:New-TestDir
+        script:New-Fixture -Dir $dir
+        New-Item -ItemType Directory -Path (Join-Path $dir ".codex/agents") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $dir ".agents/agents/rev") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dir ".claude/agents/rev.md") -Value "---`nname: rev`ntools: Read, Edit`n---`ncorpo"
+        Set-Content -LiteralPath (Join-Path $dir ".codex/agents/rev.toml") -Value "name = `"rev`"`nsandbox_mode = `"read-only`""
+        Set-Content -LiteralPath (Join-Path $dir ".agents/agents/rev/agent.json") -Value '{"name":"rev","accessMode":"read-only","tools":["Read","Write"]}'
+        $r = script:Invoke-Sut -Dir $dir
+        $r.ExitCode | Should -Be 1
+        ([regex]::Matches($r.Output, "AGENT_READONLY_WRITE_TOOLS")).Count | Should -Be 2
+    }
+
+    It "reprova agent.json malformado e pasta sem agent.json" {
+        $dir = script:New-TestDir
+        script:New-Fixture -Dir $dir
+        Set-Content -LiteralPath (Join-Path $dir ".claude/agents/semjson.md") -Value "---`nname: semjson`ntools: Read`n---`ncorpo"
+        New-Item -ItemType Directory -Path (Join-Path $dir ".codex/agents") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $dir ".agents/agents/rev") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $dir ".agents/agents/semjson") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dir ".codex/agents/rev.toml") -Value "name = `"rev`"`nsandbox_mode = `"read-only`""
+        Set-Content -LiteralPath (Join-Path $dir ".codex/agents/semjson.toml") -Value "name = `"semjson`"`nsandbox_mode = `"read-only`""
+        Set-Content -LiteralPath (Join-Path $dir ".agents/agents/rev/agent.json") -Value '{"name":"rev",'
+        $r = script:Invoke-Sut -Dir $dir
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match "AGENT_JSON_INVALID"
+        $r.Output | Should -Match "AGENT_PARITY_MISSING"
+    }
 }

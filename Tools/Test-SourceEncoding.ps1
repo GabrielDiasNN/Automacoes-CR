@@ -16,6 +16,7 @@ $script:Utf8NoBomExtensions = @(
     ".ts",
     ".tsx",
     ".json",
+    ".toml",
     ".txt",
     ".sql",
     ".html",

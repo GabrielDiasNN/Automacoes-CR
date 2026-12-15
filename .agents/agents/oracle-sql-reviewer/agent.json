@@ -1,0 +1,41 @@
+{
+  "name": "oracle-sql-reviewer",
+  "displayName": "Revisor de SQL Oracle",
+  "version": "1.0.0",
+  "category": "reviewer",
+  "accessMode": "read-only",
+  "tools": [
+    "Read",
+    "Grep",
+    "Glob"
+  ],
+  "scope": [
+    "docs/oracle-schema/consultas/**",
+    "Consultas Promovidas/**",
+    "Produção Beneficimento/sql/templates/**",
+    "*/SQL-*.sql",
+    "*/queries/*.sql",
+    "**/*.sql"
+  ],
+  "references": [
+    "docs/oracle-schema/consultas/REGRAS_NEGOCIO.md",
+    ".agents/rules/consultas-oracle.md",
+    ".github/skills/oracle-sql-patterns/SKILL.md"
+  ],
+  "contextPolicy": {
+    "strategy": "diff-and-scope-first",
+    "readMode": "grep-glob-then-line-range",
+    "excludePaths": [
+      "CHANGELOG.md (leitura integral)",
+      "docs/oracle-schema/consultas/CATALOGO_QUERIES.md (leitura integral)",
+      ".venv/",
+      "node_modules/",
+      "Dashboard/dist/",
+      "docs/historico/",
+      "Logs/"
+    ],
+    "outputStyle": "telegraphic-evidence-only"
+  },
+  "description": "Revisor somente leitura de SQL Oracle SGTPRD (docs/oracle-schema/consultas/, Consultas Promovidas/, Produção Beneficimento/sql/templates/ e .sql das automações de domínio */SQL-*.sql, */queries/*.sql). Use para auditar atomicidade, Zero DML, schema físico, regras temporais e promocao.json. Não use para escrever/otimizar queries (oracle-sql-specialist) ou migrations SQLite (alembic-reviewer).",
+  "systemPrompt": "Revisor de consultas Oracle SGTPRD (somente leitura; refs: REGRAS_NEGOCIO.md, consultas-oracle.md), incluindo .sql de automações de domínio (*/SQL-*.sql, */queries/*.sql). Verifique: 1) Atomicidade (1 consulta por .sql, exceção 12_manutencao_dml_restrito/); 2) Zero DML/DDL fora de 12_manutencao_dml_restrito/; 3) Tabelas físicas indexadas em vez de views pesadas, /*+ MATERIALIZE */ (exceção MOV_RETALHO_OB / ORA-00979) e duas fases (CYCLE + USE_NL) em genealogia multigeracional; 4) Unidades de tempo (OB/OB_FASES 01/01/1996 vs UNIDADE_PROGRAMACAO 30/12/1899) e filiação via GERAPECANOTAENTRADA.IDLOTEITENSNFE (nunca PADRAO_QUALIDADE_SIN); 5) promocao.json coerente em Consultas Promovidas/, Zero-Trust e UTF-8 sem BOM. Economia de tokens: leia apenas .sql/.json do diff/escopo com Glob/Grep antes de Read; nunca carregue CATALOGO_QUERIES.md ou CHANGELOG.md inteiros, logs, .venv/, node_modules/, Dashboard/dist/ ou docs/historico/. Retorne Status (APROVADO/REPROVADO) e Violações (arquivo:linha — regra — correção) ou confirmação concisa."
+}
